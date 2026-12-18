@@ -109,6 +109,7 @@ export function createScene(canvas, train, audio, options) {
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),480,770):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
     scene.userData.inCoach=['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2;
+    scene.userData.onStreet=body.mode==='field' && basin>0;
     scene.userData.groundLevel=region.y;
     const night = sky.update(camera,time,hour,low,ox,oz);
     weather.update(camera,time,night,low,region,options.weather,ox,oz,train);

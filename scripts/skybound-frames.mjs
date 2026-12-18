@@ -1,6 +1,7 @@
 // Reproducible in-engine art review. Uses the Vite-only journey handle and
 // the unmodified game renderer. No camera controls are shipped to players.
 import { createRequire } from 'node:module';
+import { localBookFixture } from './skybound-fixture.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
@@ -68,6 +69,7 @@ try {
   page.on('response',r=>{if(r.status()>=400) {errors.push([r.status(),new URL(r.url()).pathname]);console.error(errors.at(-1));}});
   page.setDefaultTimeout(90000);
   await page.routeWebSocket('**/*',()=>{});
+  await localBookFixture(page,address);
   await page.addInitScript(q=>{localStorage.setItem('train2.quality',q);localStorage.setItem('train2.cycle','0')},process.env.QUALITY||'high');
   if(process.env.NO_HDR) await page.addInitScript(()=>{
     const proto=WebGL2RenderingContext.prototype, get=proto.getExtension;
@@ -143,7 +145,17 @@ try {
     await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready);
     await page.evaluate(args=>frameAt(args,true),data);
     await page.waitForTimeout(450);
-    const stats=await page.evaluate(args=>frameAt(args,true),data);
+    // Let outstanding depth queries resolve before measuring submission.
+    const stats=await page.evaluate(async args=>{
+      for(let i=0;i<12;i++){
+        frameAt(args,true);
+        await new Promise(requestAnimationFrame);
+      }
+      return frameAt(args,true);
+    },data);
+    if(device.hdr && report.quality==='high' && ['street','grove','lake'].includes(name)){
+      assert.equal(stats.mirrored,name==='lake',name+' reflection visibility');
+    }
     await page.screenshot({path:dir+'/'+name+'.jpg',quality:96});
     const timing=samples?await page.evaluate(async ({data,samples})=>{
       const deltas=[];
@@ -161,7 +173,7 @@ try {
       return {fps:rounded(fps),p50:rounded(deltas[Math.floor(samples*.5)]),p95:rounded(deltas[Math.ceil(samples*.95)-1])};
     },{data,samples}):{};
     const {calls,triangles,geometries,textures}=stats;
-    report.frames[name]={calls,triangles,geometries,textures,...timing};
+    report.frames[name]={calls,triangles,geometries,textures,mirrored:stats.mirrored,...timing};
     console.log(name,calls,triangles,geometries,textures,timing);
     assert.deepEqual(errors,[]);
   }

@@ -183,6 +183,53 @@ export function createWater(scene,detail) {
       }
     `
   });
+  // Only water surviving the opaque depth test needs a planar reflection.
+  // Reuse the real water draw as the query. Never wait for the GPU, and
+  // keep the height-atlas fallback available as a bank comes into view.
+  const probes=new Map();
+  function visibleWater(mesh,renderer,camera) {
+    const gl=renderer.getContext();
+    let p=probes.get(mesh);
+    if(!p) {
+      const query=gl.createQuery();
+      if(!query) return true;
+      p={gl,query,visible:true,pending:false,open:false,delay:0,
+        eye:new T.Vector3(),rotation:new T.Quaternion()};
+      probes.set(mesh,p);
+    }
+    if(p.pending && gl.getQueryParameter(p.query,gl.QUERY_RESULT_AVAILABLE)) {
+      p.visible=gl.getQueryParameter(p.query,gl.QUERY_RESULT);
+      p.pending=false;
+      p.delay=p.visible?6:0;
+    }
+    // A camera cut, zoom or origin change invalidates an old occlusion.
+    const cut=p.eye.distanceToSquared(camera.position)>16 ||
+      Math.abs(p.rotation.dot(camera.quaternion))<.998 || p.fov!==camera.fov || p.aspect!==camera.aspect;
+    if(!p.pending && (cut || p.delay--<=0)) {
+      if(cut) p.visible=true;
+      p.eye.copy(camera.position);
+      p.rotation.copy(camera.quaternion);
+      p.fov=camera.fov;
+      p.aspect=camera.aspect;
+      p.open=true;
+    }
+    return cut || p.visible;
+  }
+  function endProbe() {
+    const p=probes.get(this);
+    if(!p?.open) return;
+    p.gl.endQuery(p.gl.ANY_SAMPLES_PASSED);
+    p.open=false;
+    p.pending=true;
+  }
+  function release(mesh) {
+    const p=probes.get(mesh);
+    if(p) {
+      p.gl.deleteQuery(p.query);
+      probes.delete(mesh);
+    }
+    mesh.geometry.dispose();
+  }
   let captured=false;
   function reflect(renderer,world,camera){
     if(captured || camera.position.y<=WATER+.05 || camera.position.y>125 ||
@@ -191,12 +238,19 @@ export function createWater(scene,detail) {
     const dx=center.x+this.parent.position.x-camera.position.x;
     const dz=center.z+this.parent.position.z-camera.position.z;
     if(dx*dx+dz*dz>340*340) return;
-    captured=true;
-    material.visible=false;
-    try {
-      mirror.onBeforeRender(renderer,world,camera);
-      uniforms.hasMirror.value=true;
-    } finally {material.visible=true;}
+    const visible=!this.userData.dawn || visibleWater(this,renderer,camera);
+    if(visible) {
+      captured=true;
+      material.visible=false;
+      try {
+        mirror.onBeforeRender(renderer,world,camera);
+        uniforms.hasMirror.value=true;
+        scene.userData.terrain.mirrored=true;
+      } finally {material.visible=true;}
+    }
+    // Begin *after* the nested reflection so its pixels cannot count.
+    const p=probes.get(this);
+    if(p?.open) p.gl.beginQuery(p.gl.ANY_SAMPLES_PASSED,p.query);
   }
   return {
     add(group,tile){
@@ -206,8 +260,10 @@ export function createWater(scene,detail) {
       const geometry=surface(tile);
       if(!geometry) return;
       const water=new T.Mesh(geometry,material);
+      water.userData.dawn=tile.dawn;
       water.renderOrder=1;
       water.onBeforeRender=reflect;
+      water.onAfterRender=endProbe;
       tiles.set(group,water);
       group.add(water);
     },
@@ -216,11 +272,12 @@ export function createWater(scene,detail) {
         setHeights(group.userData.waterCell);
         delete group.userData.waterCell;
       }
-      tiles.get(group)?.geometry.dispose();
+      if(tiles.has(group)) release(tiles.get(group));
       tiles.delete(group);
     },
     update(ox,oz,t,low) {
       captured=low;
+      if(scene.userData.terrain) scene.userData.terrain.mirrored=false;
       uniforms.hasMirror.value=false;
       uniforms.offset.value.set(ox%4096,oz%4096);
       uniforms.clock.value=t;
@@ -228,7 +285,7 @@ export function createWater(scene,detail) {
       uniforms.sunlight.value.copy(scene.userData.sunDirection);
     },
     dispose(){
-      for(const tile of tiles.values()) tile.geometry.dispose();
+      for(const tile of tiles.values()) release(tile);
       tiles.clear();
       relief.dispose();
       mirror.geometry.dispose();

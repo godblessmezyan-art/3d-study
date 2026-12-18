@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { localBookFixture } from './skybound-fixture.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
@@ -24,6 +25,7 @@ try{
   p.on('response',r=>{if(r.status()>=400) errors.push(r.status()+' '+new URL(r.url()).pathname);});
   p.setDefaultTimeout(65000);
   if(local) await p.routeWebSocket('**/*',()=>{});
+  await localBookFixture(p,address);
   let releaseImages;
   const masonry=/\/(?:stone_wall_02|cobblestone_floor_03|clay_roof_tiles|medieval_blocks_05)_.*\.jpg$/;
   let requested=0,loaded=0;
@@ -142,6 +144,7 @@ try{
       await act('bed');await settle();await shot('bed');
       await act('seat');await settle();await click('#read');
       await until(()=>document.querySelector('.tr-reader.tr-reading:not([hidden])'));await p.waitForTimeout(1600);
+      if(process.env.SKYBOUND_FIXTURE) await p.locator('.tr-body article h1').waitFor();
       await shot('reader');
       await click('[data-look]');await act('resume');await click('[data-leave]:visible');
       await until(()=>!document.querySelector('#train').inert);

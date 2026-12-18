@@ -307,7 +307,8 @@ export function createSky(scene) {
     const inside=scene.userData.inCoach;
     camera.getWorldDirection(forward);
     const altitude=Math.max(0,eye.y-(scene.userData.groundLevel||0));
-    const radius=inside?22:altitude<28?154:altitude<130?328:512;
+    const street=scene.userData.onStreet && altitude<16;
+    const radius=inside?22:street?104:altitude<28?154:altitude<130?328:512;
     const sc=sun.shadow.camera;
     if(sc.right!==radius) {
       Object.assign(sc,{left:-radius,right:radius,top:radius,bottom:-radius});
@@ -321,7 +322,7 @@ export function createSky(scene) {
     const step = radius*2 / sun.shadow.mapSize.x;
     right.set(light.z,0,-light.x).normalize();
     up.crossVectors(light,right);
-    const target = sun.target.position.copy(eye).addScaledVector(forward,radius*.68);
+    const target = sun.target.position.copy(eye).addScaledVector(forward,radius*(street?.48:.68));
     target.x += originX;
     target.z += originZ;
     for (const axis of [right,up]) {

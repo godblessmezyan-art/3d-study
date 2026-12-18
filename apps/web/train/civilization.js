@@ -102,7 +102,11 @@ export function createCivilization(scene){
     function part(name,color,x,y,z,w,h,d,angle=0,tilt=0,lean=0){
       const detail=name==='casement'||name==='balcony';
       const cell=detail?55:name==='cordon'?96:0;
-      const bin=cell?name+':'+Math.floor(x/cell)+':'+Math.floor(z/cell):name;
+      // Isolate thin mullions, brackets and battens. Keep the wide ledges
+      // casting shadows, but avoid sub-texel slivers in the sun and lake.
+      const slender=s.id==='0,0' && !far && name==='rib' &&
+        ((w<.36 && d<.36) || (h<.36 && (w<.36 || d<.36)));
+      const bin=slender?'rib:trim':cell?name+':'+Math.floor(x/cell)+':'+Math.floor(z/cell):name;
       const poses=batches[bin]??=[];
       o.position.set(x,y,z);o.rotation.set(tilt,angle,lean,'YXZ');
       o.scale.set(w,h,d);o.updateMatrix();
@@ -502,7 +506,10 @@ export function createCivilization(scene){
       poses.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
       mesh.castShadow=mesh.receiveShadow=!far && key!=='lamp'&&key!=='shade';
       if(['rotor','street','square','fruit','grain','promenade','produce'].includes(key)) mesh.castShadow=false;
-      if(key==='casement'||key==='balcony') {
+      if(bin==='rib:trim'){
+        mesh.castShadow=false;
+        mesh.layers.set(1);
+      } else if(key==='casement'||key==='balcony') {
         mesh.castShadow=false;
         mesh.layers.set(1);
         details.push({mesh,key,x:(Number(i)+.5)*55,z:(Number(j)+.5)*55});
