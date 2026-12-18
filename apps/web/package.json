@@ -7,6 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node scripts/copy-static-assets.mjs",
     "preview": "vite preview --host 0.0.0.0",
+    "preview:train": "vite preview --config vite.train.config.js --host 0.0.0.0",
     "build:train": "vite build --config vite.train.config.js",
     "dev:train": "vite --config vite.train.config.js"
   },
@@ -18,6 +19,7 @@
     "epubjs": "0.3.93",
     "gsap": "3.13.0",
     "marked": "^18.1.0",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "ws": "8.18.0"
   }
 }

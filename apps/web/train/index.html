@@ -32,6 +32,7 @@
         </div>
         <nav aria-label="列车工具">
           <button id="library" class="glass" data-icon="library" aria-label="随行书架">随行书架</button>
+          <button id="multiplayer" class="glass" data-icon="users" aria-label="双人联机">联机</button>
           <button id="sound" class="glass circle" data-icon="mute" aria-pressed="false" title="环境音" aria-label="环境音"></button>
           <button id="clean" class="glass circle" data-icon="eye" title="隐藏界面 (H)" aria-label="隐藏界面"></button>
           <button id="settings" class="glass circle" data-icon="settings" title="旅途设置与操作" aria-label="旅途设置与操作"></button>
@@ -39,6 +40,7 @@
       </header>
       <button id="read" class="glass" data-icon="book">翻开书本</button>
       <div id="joystick" aria-label="拖动行走"><i></i></div>
+      <button id="jump" class="glass" aria-label="跳跃">跳跃</button>
       <div class="telemetry">
         <div id="bearing" class="glass"><span id="course"></span><span id="alt"></span><span id="airspeed"></span></div>
         <button id="pilot" class="glass" title="取消巡航或降落" hidden></button>
@@ -94,9 +96,17 @@
     <label>昼夜变化<select id="cycle"><option value="0">固定时刻</option><option value="1">一小时一天</option><option value="3">二十分钟一天</option></select></label>
     <label>镜头过渡<select id="motion"><option value="1">自然</option><option value="0">减少动态</option></select></label>
     <p class="touch-help">拖动环顾，左下摇杆行走。车外可双指缩放。长按弯箭头转向，左右箭头横移，上下箭头升降。点航图选择空港，停稳后从车门下车。</p>
-    <p class="keyboard-help">拖动环顾，车外用滚轮缩放。WASD 行走，Shift 快走，E 互动。</p>
+    <p class="keyboard-help">拖动环顾，车外用滚轮缩放。WASD 行走，Shift 跑动，Space 跳跃，E 互动。</p>
     <p class="keyboard-help">1 书桌　2 漫步　3 驾驶　4 休息　V 车外　H 隐藏界面<br>M 航图　W / S 变速　A / D 转向　Q / E 升降　Z / X 横移　L 起降　空格悬停。选择空港可自动降落，落地后经车门下车。</p>
     <a href="/digital-study/">返回云天幻境</a>
+  </dialog>
+  <dialog class="panel" id="online" aria-labelledby="online-title">
+    <header><h2 id="online-title">双人联机</h2><button class="dismiss" aria-label="关闭" data-icon="close"></button></header>
+    <p id="online-status">输入房间号，邀请一位旅伴共同游览。每个房间最多两人。</p>
+    <label>旅人名字<input id="online-name" maxlength="18" placeholder="旅人"></label>
+    <label>房间号<input id="online-room" maxlength="32" autocomplete="off" placeholder="留空自动创建"></label>
+    <footer class="online-actions"><button id="online-join">创建 / 加入</button><button id="online-leave">离开房间</button></footer>
+    <p class="online-note">把地址栏中的房间链接发给另一位玩家。联机后可在车外看见对方的行走、跑动和跳跃。</p>
   </dialog>
 </body>
 </html>

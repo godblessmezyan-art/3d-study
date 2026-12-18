@@ -43,6 +43,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-radius:32px;
 }
 #library,#read {padding:0 17px;font-size:14px;letter-spacing:.085em}
+#multiplayer {padding:0 14px;font-size:14px;letter-spacing:.085em}
 .glass svg {width:20px;height:20px;color:var(--gold)}
 .hud .circle,.circle { display:grid; place-items:center; width:44px; height:44px; border-radius:50%;padding:0 }
 .hud button.glass:hover,.glass button:hover,#destination:hover .station-emblem {background:#36515be0; border-color:#f5cc86}
@@ -92,6 +93,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #tip:empty {display:none}
 #joystick {display:none;position:absolute;left:var(--side);bottom:max(5vh,env(safe-area-inset-bottom));width:110px;height:110px;border:1px solid #ffdf9966;border-radius:50%;background:#14232966;pointer-events:auto;touch-action:none;place-items:center}
 #joystick i {width:46%;height:46%;border-radius:50%;background:#ffe9ba4a;border:1px solid #fff6;pointer-events:none}
+#jump {display:none;position:absolute;right:var(--side);bottom:max(5vh,env(safe-area-inset-bottom));min-width:76px;min-height:44px;padding:0 14px;border-radius:24px;pointer-events:auto;color:var(--gold);letter-spacing:.08em}
 .panel {
   width:min(91vw,468px); max-height:88dvh; padding:24px; border-radius:18px;
   background:linear-gradient(155deg,#1a2a3dfc,#0b131ffc); box-shadow:0 10px 80px #090f1b8a;
@@ -103,11 +105,18 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 .panel .dismiss { width:42px; height:42px; border-radius:100%; display:grid; place-items:center; background:#ffffff0d }
 .panel p { font-size:13px; color:#d2d9e1; margin:20px 0 4px; line-height:1.8 }
 .panel a { display:inline-block; color:var(--gold); margin-top:18px; text-underline-offset:4px }
+.panel label input { width:min(52%,240px); color:var(--gold); background:#132030; border:1px solid #f2ce9044; border-radius:8px; padding:8px 10px; font:inherit }
+.online-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:18px }
+.online-actions button { border-radius:24px; padding:10px 17px; background:#ffffff0a; border:1px solid var(--edge); font-size:14px }
+#online-join { color:#232419; background:linear-gradient(130deg,#ffe6aa,#dab073) }
+#online-leave { color:#efc9a4 }
+.online-note { color:#b1c4c7!important; margin-top:13px!important; font-size:12px!important }
 .panel label { border-bottom:1px solid #fff2; min-height:60px }
 .panel select { color:var(--gold); padding:8px; background:#132030 }
 #hour {accent-color:var(--gold);width:39%}
 @media (pointer:coarse),(max-width:900px) {
   [data-view=walk] #joystick,[data-view=field] #joystick {display:grid}
+  [data-view=walk] #jump,[data-view=field] #jump {display:block}
   [data-view=walk] #destination,[data-view=field] #destination {display:none}
   :is([data-view=walk],[data-view=field]) .base {justify-content:flex-end}
 }
@@ -120,6 +129,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   .mast nav {gap:6px}
   .mast {top:max(2.5vh,env(safe-area-inset-top))}
   .hud .circle,#library {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
+  #multiplayer {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
   .hud .glass svg {width:18px;height:18px}
   .station-emblem {width:38px;height:38px}
   .station-emblem svg {width:26px;height:26px}
@@ -145,7 +155,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   .station-emblem {display:none}
   .tour button {min-width:42px;padding-inline:4px}
 }
-.limited :is(.tour,#destination,#clean,#sound,#joystick) {display:none}
+.limited :is(.tour,#destination,#clean,#sound,#joystick,#jump) {display:none}
 .limited #read {top:65%}
 #train.limited ~ .tr-reader [data-look] {display:none}
 @media (max-width:760px) {

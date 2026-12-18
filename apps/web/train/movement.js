@@ -17,7 +17,10 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = math.clamp;
 
 export function createMovement(t, coach, terrain) {
-  const body = { x:0,y:0,z:0,yaw:0,pitch:0,fov:0,mode:'seat',walking:false,door:false };
+  const body = {
+    x:0,y:0,z:0,yaw:0,pitch:0,fov:0,mode:'seat',walking:false,door:false,
+    grounded:true,running:false,speed:0,verticalVelocity:0,
+  };
   const eye = { ...body };
   const keys = new Set(), stick = {x:0,y:0};
   let step = 0, path = [], clock = 0, orbit = 1.06, elevation = .27, range = 32;
@@ -33,7 +36,8 @@ export function createMovement(t, coach, terrain) {
   };
   const set = (mode, preset=presets[mode]) => {
     const [x,y,z,yaw,pitch,fov] = preset;
-    Object.assign(body,{x,y,z,yaw,pitch,fov,mode});
+    Object.assign(body,{x,y,z,yaw,pitch,fov,mode,grounded:true,running:false,speed:0,verticalVelocity:0});
+    body.floorY=y;
   };
   set('seat');
   Object.assign(eye,body);
@@ -50,7 +54,7 @@ export function createMovement(t, coach, terrain) {
       orbit=1.06; elevation=.22; range=innerWidth<innerHeight?56:29;
       return;
     }
-    if (mode==='field') body.y = height(body.x,body.z);
+    if (mode==='field') body.y = body.floorY = height(body.x,body.z);
     if (instant || prev==='view') {
       Object.assign(eye,body);
     } else if (prev==='field' || mode==='field') {
@@ -63,6 +67,13 @@ export function createMovement(t, coach, terrain) {
       path.push({x:0,y:2.7,z:oldZ,yaw:body.z<oldZ?0:Math.PI,pitch:-.07});
       path.push({x:0,y:2.7,z:body.z,yaw:body.yaw,pitch:-.09});
     }
+  }
+
+  function jump() {
+    if (path.length || !body.grounded || !['walk','field'].includes(body.mode)) return false;
+    body.verticalVelocity = body.mode === 'field' ? 5.6 : 3.8;
+    body.grounded = false;
+    return true;
   }
 
   function drag(dx,dy) {
@@ -80,7 +91,8 @@ export function createMovement(t, coach, terrain) {
     const dx = +keys.has('KeyD')-keys.has('KeyA')+stick.x;
     const dz = +keys.has('KeyS')-keys.has('KeyW')+stick.y;
     if (!dx && !dz) return false;
-    const speed = (out ? (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 8 : 3.95) : 2.12);
+    const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const speed = (out ? (running ? 8 : 3.95) : (running ? 3.6 : 2.12));
     const scale = speed*dt/Math.max(1,Math.hypot(dx,dz));
     const x = b.x+scale*(dx*Math.cos(b.yaw)+dz*Math.sin(b.yaw));
     const z = b.z+scale*(dz*Math.cos(b.yaw)-dx*Math.sin(b.yaw));
@@ -92,7 +104,7 @@ export function createMovement(t, coach, terrain) {
         if (side<7.25 && z>6.27 && z<11 && side<4.3+.76*(z-6.27)) return false;
         const p = absolute(x,z);
         // Do not snap a walker to the valley floor past a cliff or a floating rim.
-        const rise=height(x,z)-b.y;
+        const rise=height(x,z)-b.floorY;
         return rise<=.38+speed*dt*1.3 && rise>=-1.15-speed*dt*1.3 && !terrain.blocked(p.x,p.z);
       }
       return Math.abs(x)<1.46 && z>-8.24 && z<9.32 &&
@@ -101,16 +113,36 @@ export function createMovement(t, coach, terrain) {
     const ox=b.x, oz=b.z;
     if(canStand(x,b.z)) b.x=x;
     if(canStand(b.x,z)) b.z=z;
-    if(out) b.y=height(b.x,b.z);
+    b.floorY = out ? height(b.x,b.z) : b.floorY;
     const dist=Math.hypot(b.x-ox,b.z-oz);
     step+=dist*3.3;
+    b.speed = dist / Math.max(dt, 1/120);
+    b.running = dist > 1e-5 && running;
     return dist>1e-5;
   }
   function update(dt, pose, reduced) {
     const b = body;
     if(reduced) path.length=0;
     const pending = path.length;
+    if (!pending && ['walk','field'].includes(b.mode)) {
+      b.floorY = b.mode === 'field' ? height(b.x,b.z) : b.floorY;
+      if (!b.grounded) {
+        b.verticalVelocity -= 16.5 * Math.min(dt,.05);
+        b.y += b.verticalVelocity * dt;
+        if (b.y <= b.floorY) {
+          b.y = b.floorY;
+          b.verticalVelocity = 0;
+          b.grounded = true;
+        }
+      } else {
+        b.y = b.floorY;
+      }
+    }
     b.walking = !pending && walk(dt);
+    if (!b.walking) {
+      b.speed = 0;
+      b.running = false;
+    }
     if (!pending && !pose.close) drag((keys.has('ArrowRight')-keys.has('ArrowLeft'))*dt*1.7,
       (keys.has('ArrowDown')-keys.has('ArrowUp'))*dt*1.2);
     const target = path[0] || b;
@@ -142,7 +174,7 @@ export function createMovement(t, coach, terrain) {
       fov:math.lerp(eye.fov+(innerHeight>innerWidth && b.mode==='seat'?10:0),42,close),
     };
   }
-  return { body,eye,clear,go,update,drag,zoom,keys,stick,
+  return { body,eye,clear,go,update,drag,zoom,jump,keys,stick,
     location(){ const p=absolute(body.x,body.z);return {...p,y:t.y+body.y,walking:body.mode==='field'}; },
     get transitioning(){return path.length>0;},
     get distance(){ return Math.hypot(body.x-1.8,body.z-3); }

@@ -14,12 +14,23 @@ pnpm dev
 
 开发服务器默认运行在 `http://127.0.0.1:5188/train-3D-2/`。生产构建使用 `pnpm build`，输出到 `apps/web/dist-train`。
 
+开发服务器已内置最多两人的联机房间。启动 `pnpm dev` 后点击右上角“联机”，创建房间并把地址栏中的 `#room=XXXXXX` 链接发给另一位玩家。进入车外后，两位玩家可以看到对方的角色、行走、跑动和跳跃。键盘操作使用 WASD 行走、Shift 跑动、Space 跳跃，触屏设备使用左下摇杆和右下跳跃按钮。
+
+静态部署时单独启动联机中继 `pnpm relay`，再将 `/train-multiplayer` 反向代理到 `127.0.0.1:5199`。仓库的 `deploy/train/openresty.conf` 已包含 WebSocket 代理示例。
+
 仓库包含列车阅读器依赖的客户端和样式。书库后端独立运行，开发代理默认转到 `http://127.0.0.1:3000`。如需连接已有书库，在启动 Vite 前将 `TRAIN_ORIGIN` 设为提供 `/digital-study/` 的站点源地址。
 
 ## 验证
 
 ```powershell
 pnpm verify
+```
+
+联机中继与运动检查可以单独运行。
+
+```powershell
+node scripts/verify-skybound-movement.mjs
+node scripts/verify-skybound-multiplayer.mjs
 ```
 
 浏览器回归测试需要设置 `SKYBOUND_URL`，Blender 网格检查需要本地 Blender 和 `BLENDER_BIN`。

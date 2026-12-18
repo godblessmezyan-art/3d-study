@@ -4,6 +4,8 @@
 
 本地在仓库根目录运行 `pnpm --filter @digital-study/web dev:train`，构建用 `pnpm --filter @digital-study/web build:train`。不要提交 `apps/web/dist-train/`。仓库的常规检查仍需运行 `pnpm build`。
 
+联机页面需要一个常驻的中继进程。部署机可运行 `pnpm relay`，再启用 `openresty.conf` 中的 `/train-multiplayer` WebSocket 路由。中继只保留房间内两位玩家的实时位置，不保存房间内容。
+
 ## 自动发布
 
 1. Actions 的构建任务以只读权限安装锁定依赖，只打包列车页面的 `index.html` 与 `assets/` 文件。发布任务使用全新 runner，不检出和执行仓库代码。

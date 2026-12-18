@@ -11,6 +11,7 @@ import { createTable } from './table.js';
 import { createFlowers } from './flowers.js';
 import { createObjects } from './objects.js';
 import { createMovement } from './movement.js';
+import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
 
 function readingDesk(parent) {
@@ -59,6 +60,11 @@ export function createScene(canvas, train, audio, options) {
   const blocked=(x,z)=>terrain.blocked(x,z)||cities.blocked(x,z);
   const motion = createMovement(train,coach,{blocked});
   const car=coach.group;
+  const remoteTraveler = createTraveler();
+  remoteTraveler.root.visible = false;
+  scene.add(remoteTraveler.root);
+  let remote = null;
+  const remoteVisual = { x: 0, y: 1.65, z: 0, yaw: 0 };
   scene.add(car);
   const ray = new T.Raycaster();
   const cabin = new T.PointLight(0xffbc69,.58,6);
@@ -108,6 +114,22 @@ export function createScene(canvas, train, audio, options) {
     // Keep this light rig local to the original capital, including at the
     // world origin seam. Distant provinces can share its culture and seed.
     const outside=body.mode==='field'||body.mode==='view';
+    const remoteOutside = remote?.mode === 'field';
+    remoteTraveler.root.visible = Boolean(remoteOutside && body.mode === 'field' && remote);
+    if (remoteTraveler.root.visible) {
+      const remoteDistance = Math.hypot((remote.x || 0) - p.x, (remote.z || 0) - p.z);
+      remoteTraveler.root.visible = remoteDistance < 150;
+      if (remoteTraveler.root.visible) {
+        const smoothing = 1 - Math.exp(-dt * 12);
+        remoteVisual.x += ((remote.x || 0) - remoteVisual.x) * smoothing;
+        remoteVisual.y += ((remote.y || 1.65) - remoteVisual.y) * smoothing;
+        remoteVisual.z += ((remote.z || 0) - remoteVisual.z) * smoothing;
+        remoteVisual.yaw += (((Number.isFinite(remote.yaw) ? remote.yaw : 0) - remoteVisual.yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) * smoothing;
+        remoteTraveler.root.position.set(remoteVisual.x - ox, remoteVisual.y - 1.65, remoteVisual.z - oz);
+        remoteTraveler.root.rotation.y = remoteVisual.yaw;
+        remoteTraveler.update(dt, remote);
+      }
+    }
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),480,770):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
     scene.userData.inCoach=['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2;
@@ -160,10 +182,12 @@ export function createScene(canvas, train, audio, options) {
       for (const u of Object.values(m.uniforms||{})) if (u.value?.isTexture) free(u.value);
       free(m);
     });
+    remoteTraveler.dispose();
     film.dispose();
     renderer.dispose();
   }
   return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,
+    setRemote(value) { remote = value?.state ? {...value.state, name:value.peerName} : null; },
     get low(){return low;},
     get failed(){return scene.userData.terrain.failed;},
     limit(value=true){limited=value;resize();},

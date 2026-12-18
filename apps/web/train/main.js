@@ -5,6 +5,7 @@ import { createReader } from './reader.js';
 import { createFlightControl, distance } from './navigation.js';
 import { createChart } from './chart.js';
 import { createAmbience } from './ambience.js';
+import { createMultiplayer } from './multiplayer.js';
 
 const $ = id => document.getElementById(id);
 const root = $('train'), canvas = $('scene');
@@ -24,6 +25,16 @@ const settings = {
 };
 let hour = 8.6, cycle = +pref('cycle',1);
 let world, motion, title='无尽旅途', mode='seat', lastView='seat';
+let onlinePeers=0;
+const multiplayer = createMultiplayer({onEvent(event) {
+  if (event.type === 'state') world?.setRemote(event);
+  if (event.type === 'welcome') onlinePeers=event.count||1;
+  if (event.type === 'peer-joined') onlinePeers=2;
+  if (event.type === 'peer-present') onlinePeers=2;
+  if (event.type === 'peer-left') { onlinePeers=1; world?.setRemote(null); }
+  if (event.type === 'full') { onlinePeers=0; world?.setRemote(null); }
+  if (event.type !== 'state') renderOnline(event);
+}});
 const touch = matchMedia('(pointer:coarse)');
 const fingers = new Map();
 let peeking=false, busy=false, feedback, menu='', pendingExit=false;
@@ -47,6 +58,37 @@ function notice(text) {
   $('tip').textContent=text;
   feedback=setTimeout(()=>{$('tip').textContent='';},3000);
 }
+function renderOnline(event = {}) {
+  const status = $('online-status');
+  if (!status) return;
+  const count = event.count;
+  const messages = {
+    offline: multiplayer.room ? '正在等待联机服务…' : '输入房间号，邀请一位旅伴共同游览。每个房间最多两人。',
+    connecting: '正在连接房间 ' + (multiplayer.room || '') + '…',
+    connected: (count === 2 || onlinePeers === 2) ? '两位旅人已会合，可以从车门下车游览。' : '房间已创建，等待另一位旅人加入。',
+    full: '这个房间已经有两位旅人。请使用另一个房间号。',
+  };
+  status.textContent = messages[event.value || multiplayer.status] || (event.type === 'peer-left' ? '旅伴已离开房间。' : status.textContent);
+  $('online-room').value = multiplayer.room;
+}
+function showOnline() {
+  $('online-name').value = multiplayer.name;
+  renderOnline();
+  if (!$('online').open) $('online').showModal();
+}
+$('multiplayer').onclick=showOnline;
+$('jump').onclick=()=>{ if (mode==='walk' || mode==='field') motion?.jump(); };
+$('online-join').onclick=()=>{
+  multiplayer.setName($('online-name').value);
+  const room=multiplayer.join($('online-room').value);
+  $('online-room').value=room;
+  notice('已进入房间 '+room+'，把地址栏中的链接发给旅伴');
+};
+$('online-leave').onclick=()=>{
+  multiplayer.leave();
+  world?.setRemote(null);
+  renderOnline();
+};
 function occupy(value) {
   root.classList.toggle('occupied',value);
   root.inert=value;
@@ -195,7 +237,7 @@ function act(name) {
   }
   if(name==='door' && !stopped()) notice('舱门已锁定，降落后才可下车');
   go(name);
-  if(name==='walk') notice(touch.matches?'左下摇杆行走，拖动环顾':'WASD 行走，拖动环顾，E 互动');
+  if(name==='walk') notice(touch.matches?'左下摇杆行走，拖动环顾':'WASD 行走，Shift 跑动，Space 跳跃，E 互动');
   if(name==='view') notice(touch.matches?'拖动环绕列车，双指缩放':'拖动环绕列车，滚轮缩放');
 }
 function interact() {
@@ -270,6 +312,7 @@ function keyboard(e) {
   if(['KeyR','KeyM'].includes(code) && !e.repeat) return $('destination').click();
   if(code==='Space') {
     e.preventDefault();
+    if(!e.repeat && (mode==='walk' || mode==='field')) return motion.jump();
     if(!e.repeat && !stopped()) drive.stop();
     return;
   }
@@ -417,6 +460,20 @@ function tick(now) {
         root.classList.add('rendered');
       }
     }
+    if (motion && multiplayer.connected) {
+      const local = motion.location();
+      multiplayer.sendState({
+        x: local.x, y: local.y, z: local.z,
+        yaw: train.yaw + motion.body.yaw,
+        pitch: motion.body.pitch,
+        trainX: train.x, trainY: train.y, trainZ: train.z, trainYaw: train.yaw,
+        speed: motion.body.speed || 0,
+        mode: motion.body.mode,
+        grounded: motion.body.grounded,
+        running: motion.body.running,
+        jumping: !motion.body.grounded,
+      });
+    }
     hud();
   } catch(e) {fallback(e);}
 }
@@ -434,6 +491,7 @@ async function boot() {
     root.classList.remove('limited');
     prev=performance.now();
     frame=requestAnimationFrame(tick);
+    if (multiplayer.room) multiplayer.connect();
     if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go};
   } catch(error) {fallback(error);}
 }
@@ -450,6 +508,7 @@ window.addEventListener('pagehide',e=>{
   cancelAnimationFrame(frame);
   audio.dispose();
   world?.dispose();
+  multiplayer.destroy();
 });
 controls();
 void boot();
