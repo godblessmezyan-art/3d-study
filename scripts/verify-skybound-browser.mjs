@@ -1,0 +1,165 @@
+import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const address=process.env.SKYBOUND_URL || 'http://127.0.0.1:5194/train-3D-2/';
+const url=new URL(address);
+const local=['127.0.0.1','localhost'].includes(url.hostname);
+const mobile=process.argv.includes('--mobile');
+const cold=process.argv.includes('--cold');
+const prefix=(process.env.SKYBOUND_PREFIX || (local?'verified-':'public-'))+(mobile?'phone-':'');
+assert.match(prefix,/^[a-z0-9-]+$/i);
+await mkdir('.shots',{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,
+  args:process.env.SKYBOUND_GPU ? ['--enable-gpu','--disable-background-timer-throttling'] : ['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling']});
+try{
+  const p=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:760},
+    hasTouch:mobile,isMobile:mobile});
+  const errors=[];
+  let losing=false;
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',m=>{
+    if(m.type()==='error' && !(losing&&m.text().includes('WebGL context lost'))) errors.push(m.text().slice(0,500));
+  });
+  p.on('response',r=>{if(r.status()>=400) errors.push(r.status()+' '+new URL(r.url()).pathname);});
+  p.setDefaultTimeout(65000);
+  if(local) await p.routeWebSocket('**/*',()=>{});
+  let releaseImages;
+  const masonry=/\/(?:stone_wall_02|cobblestone_floor_03|clay_roof_tiles|medieval_blocks_05)_.*\.jpg$/;
+  let requested=0,loaded=0;
+  if(cold){
+    const hold=new Promise(resolve=>{releaseImages=resolve;});
+    await p.route(masonry,async route=>{
+      requested++;
+      await hold;
+      await route.continue();
+    });
+    p.on('requestfinished',r=>{if(masonry.test(r.url())) loaded++;});
+  }
+  const click=s=>mobile?p.locator(s).first().tap():p.locator(s).first().click();
+  const act=name=>click('[data-action="'+name+'"]');
+  const until=condition=>p.waitForFunction(condition);
+  async function settle(){
+    if(local) await until(()=>{
+      const j=window.journey;
+      if(!j) return false;
+      const {body:b,eye:e}=j.motion;
+      return j.world.stats().pending===0 && !j.motion.transitioning &&
+        (b.mode==='view'||Math.hypot(e.x-b.x,e.y-b.y,e.z-b.z)<.03);
+    });
+    else await p.waitForTimeout(1800);
+  }
+  async function shot(name){
+    await p.waitForTimeout(650);
+    await p.screenshot({path:'.shots/'+prefix+name+'.jpg',quality:94,animations:'disabled'});
+    console.log(name,await p.locator('#train').getAttribute('data-view'),errors,local ? await p.evaluate(()=>journey.world.low?'low':'full'):'');
+    assert.equal(errors.length,0);
+  }
+  await p.goto(address,{waitUntil:'domcontentloaded'});
+  await until(()=>document.querySelector('#train.rendered,#train.limited'));
+  assert.equal(await p.locator('#train.limited').count(),0);
+  await settle();
+  if(cold){
+    await shot('waiting-for-masonry');
+    releaseImages();
+    assert.equal(requested,12);
+    for(let i=0;i<180 && loaded<12;i++) await p.waitForTimeout(250);
+    assert.equal(loaded,12);
+  }
+  await shot('desk');
+  if(process.argv.includes('--realms')){
+    for(const [index,id] of ['0,-1','-1,0','-1,-1','1,0','1,1','0,1','-1,1'].entries()){
+      await click('#destination');await click('#home');await click('[data-id="'+id+'"]');await click('#warp');
+      await p.waitForTimeout(1800);await settle();await shot('area'+(index+1));
+    }
+  }else{
+    await click('#destination');await shot('map');await click('#route .dismiss');
+    await act('view');await settle();await shot('exterior');
+    if(mobile){
+      const controls=await p.locator('#drive [data-key]').count();
+      assert.equal(controls,6);
+      if(local){
+        const input=await p.context().newCDPSession(p);
+        const finger=(id,x,y=365)=>({x,y,id});
+        async function touch(type,...touchPoints){await input.send('Input.dispatchTouchEvent',{type,touchPoints});}
+        const before=await p.evaluate(()=>Math.hypot(journey.motion.eye.x,journey.motion.eye.z));
+        await touch('touchStart',finger(1,140),finger(2,250));
+        await touch('touchMove',finger(1,88),finger(2,302));
+        await touch('touchEnd');
+        await p.waitForFunction(d=>Math.hypot(journey.motion.eye.x,journey.motion.eye.z)<d-4,before);
+        const key=await p.locator('[data-key=KeyZ]').boundingBox();
+        await touch('touchStart',finger(1,key.x+key.width/2,key.y+key.height/2));
+        await until(()=>journey.train.drift<-.5);
+        await touch('touchEnd');await until(()=>journey.train.drift===0);
+      }
+      await act('cab');await settle();await shot('cab');
+      for(const [width,height] of [[320,640],[844,390],[667,375]]){
+        await p.setViewportSize({width,height});await p.waitForTimeout(450);
+        const bad=await p.evaluate(()=>Array.from(document.querySelectorAll('#drive button,#tour button,#settings,#destination')).filter(b=>{
+          const r=b.getBoundingClientRect();
+          return r.width && (r.left<0||r.right>innerWidth||r.bottom>innerHeight||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)));
+        }).map(b=>b.outerHTML.slice(0,75)));
+        await shot('width'+width);assert.deepEqual(bad,[]);
+      }
+    }else{
+      await act('cab');await settle();await shot('cab');
+      await click('#power'); await until(()=>document.querySelector('#airspeed').textContent!=='0 km/h');
+      await click('#brake');
+      await click('#destination');await click('#home');await click('[data-id="0,0"]');await click('#depart');
+      if(local) await p.evaluate(()=>{const d=journey.drive;for(let i=0;i<600&&!d.train.landed;i++) d.update(.08);});
+      await p.waitForFunction(()=>document.querySelector('#land').textContent==='起飞',null,{timeout:180000});
+      await settle();await shot('port');
+      await act('door');await settle();await act('exit');await until(()=>document.querySelector('#train').dataset.view==='field');
+      await settle();await shot('field');
+      if(local && process.argv.includes('--arcades')){
+        // Walk the real movement controller from the door. The route
+        // crosses both porticoes in each direction, then returns on foot.
+        for(const [u,v,frame] of [[153,-3.75],[153,0],[51.2,0,'high-street'],
+          [51.2,-22,'north-court'],[51.2,22,'south-court'],[51.2,0],
+          [153,0],[153,-3.75],[175,-3.75]]){
+          const delta=await p.evaluate(([u,v])=>{
+            const {train,motion,pose}=journey;
+            motion.clear();
+            motion.keys.add('KeyW');
+            motion.keys.add('ShiftLeft');
+            try{
+              for(let i=0;i<950;i++){
+                const pt=motion.location();
+                const dx=u-395-pt.x, dz=v-48-pt.z, d=Math.hypot(dx,dz);
+                if(d<.01) return d;
+                motion.body.yaw=Math.atan2(-dx,-dz)-train.yaw;
+                motion.update(Math.min(1/40,d/8),pose,false);
+              }
+              return Infinity;
+            }finally{motion.clear();}
+          },[u,v]);
+          assert.ok(delta<.01,'walker blocked before '+u+','+v);
+          await settle();
+          if(frame) await shot(frame);
+        }
+      }
+      await act('board');await settle();await act('lounge');await settle();await shot('lounge');
+      await act('bed');await settle();await shot('bed');
+      await act('seat');await settle();await click('#read');
+      await until(()=>document.querySelector('.tr-reader.tr-reading:not([hidden])'));await p.waitForTimeout(1600);
+      await shot('reader');
+      await click('[data-look]');await act('resume');await click('[data-leave]:visible');
+      await until(()=>!document.querySelector('#train').inert);
+      await click('#settings');await p.selectOption('#weather','aurora');await click('#options .dismiss');
+      await settle();await shot('aurora');
+      if(local){
+        losing=true;
+        await p.evaluate(()=>{
+          window.lose=document.getElementById('scene').getContext('webgl2').getExtension('WEBGL_lose_context');
+          window.lose.loseContext();
+        });
+        await until(()=>document.querySelector('#train.limited'));
+        assert.ok(await p.locator('#library').isVisible());
+        await p.waitForTimeout(900);await p.evaluate(()=>window.lose.restoreContext());
+        await until(()=>document.querySelector('#train.rendered'));losing=false;await settle();await shot('restored');
+      }
+    }
+  }
+  assert.deepEqual(errors,[]);
+  console.log('PASS',prefix);
+} finally {await browser.close();}

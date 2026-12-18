@@ -1,0 +1,20 @@
+packages:
+  - apps/*
+
+overrides:
+  '@xmldom/xmldom': 0.8.15
+  multer: 2.3.0
+  source-map-js: 1.2.2
+
+# pnpm 11 blocks dependency install scripts unless they are explicitly trusted.
+# Keep this policy narrow: frontend/Workers native binaries plus the existing
+# Prisma toolchain required by the traditional NestJS + MySQL deployment.
+allowBuilds:
+  '@nestjs/core': false # Funding-message hook; not required at runtime.
+  '@prisma/client': true
+  '@prisma/engines': true
+  core-js: false # epub.js compatibility dependency; distributed output is already built.
+  es5-ext: false # Optional legacy compatibility hook; no install-time execution needed.
+  esbuild: true
+  prisma: true
+  workerd: true

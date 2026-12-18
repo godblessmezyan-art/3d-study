@@ -1,0 +1,23 @@
+{
+  "name": "@digital-study/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build && node scripts/copy-static-assets.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "build:train": "vite build --config vite.train.config.js",
+    "dev:train": "vite --config vite.train.config.js"
+  },
+  "devDependencies": {
+    "vite": "7.1.5"
+  },
+  "dependencies": {
+    "dompurify": "^3.4.16",
+    "epubjs": "0.3.93",
+    "gsap": "3.13.0",
+    "marked": "^18.1.0",
+    "three": "0.180.0"
+  }
+}

@@ -1,0 +1,331 @@
+@import '../css/epub-reader.css';
+
+.tr-reader, .tr-dialog, .tr-toast {
+  --ink: #21453f;
+  --paper: #fcf6e9;
+  --gold: #997041;
+  --rule: #b798603f;
+  --serif: Georgia, 'Songti SC', 'Noto Serif CJK SC', SimSun, serif;
+  color: var(--ink);
+  font: 15px/1.55 system-ui, sans-serif;
+  text-align: left;
+  letter-spacing: normal;
+}
+.tr-reader *, .tr-dialog, .tr-dialog * { box-sizing: border-box }
+.tr-reader[hidden], .tr-reader [hidden], .tr-toast:empty { display: none }
+.tr-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  padding: max(4vh, env(safe-area-inset-top)) max(3vw, env(safe-area-inset-left)) max(4vh, env(safe-area-inset-bottom)) max(3vw, env(safe-area-inset-right));
+  outline: 0;
+  display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  place-items: center;
+  background: #0e1b1c5c;
+  overscroll-behavior: contain;
+}
+.tr-paper, .tr-dialog {
+  border: 1px solid #c1aa77;
+  background: linear-gradient(to right, #9763271c, transparent 2.2%, transparent 98%, #97632712), var(--paper);
+  border-radius: 5px 9px 9px 5px;
+  overflow: hidden;
+  box-shadow: 0 1px #e8d9b7, 0 2px #978263, 0 4px #ebdabb, 0 6px 0 2px #173b35,
+    0 0 0 4px #234740, 0 16px 55px #160d0580;
+}
+.tr-paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 810px);
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  max-height: 1140px;
+  user-select: text;
+}
+.tr-reader.tr-reading {
+  cursor: pointer;
+  background: radial-gradient(ellipse at center, transparent 42%, #090e1640);
+  transition: opacity .48s ease;
+}
+.tr-reading .tr-spread { cursor: auto }
+@starting-style {
+  .tr-reader.tr-reading { opacity:0 }
+}
+/* The layout stays intact so EPUB's iframe never gets a zero-sized viewport. */
+.tr-reader[inert] {
+  pointer-events: none;
+  opacity: 0;
+  transition-duration: .42s;
+}
+:is(html, body)[data-motion="off"] .tr-reader { transition: none }
+.tr-reader button, .tr-dialog button {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink);
+  font: 500 14px/1.45 system-ui, sans-serif;
+  padding: 8px 10px;
+  min-height: 40px;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.tr-reader button:disabled, .tr-dialog button:disabled { opacity: .4; cursor: default }
+.tr-reader button:is(:hover, [aria-current=true], [aria-pressed=true]):not(:disabled),
+.tr-dialog button:hover { background: #84623217 }
+.tr-reader a, .tr-dialog a { color: var(--ink); text-underline-offset: .25em }
+.tr-reader :focus-visible, .tr-dialog :focus-visible { outline: 2px solid #ab7a37; outline-offset: -2px }
+.tr-paper > header, .tr-paper > footer, .tr-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 7px 18px;
+  background: #dfca9c1c;
+}
+.tr-paper > header, .tr-dialog header { border-bottom: 1px solid var(--rule) }
+.tr-paper > header [data-look] {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: #755327;
+  white-space: nowrap;
+}
+.tr-paper > header [data-look] svg { width: 18px; height: 18px }
+@media (max-width: 389px) {
+  .tr-paper > header [data-look] svg { display: none }
+}
+.tr-source {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 15px/1.6 var(--serif);
+}
+.tr-source select {
+  font: inherit;
+  max-width: 100%;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: 8px 0;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.tr-paper > footer { border-top: 1px solid var(--rule); padding-block: 4px }
+.tr-paper > footer input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  background: linear-gradient(#b5985f91, #b5985f91) center / 100% 2px no-repeat;
+  border: 0;
+  appearance: none;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.tr-paper > footer input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 1px solid #a8854b;
+}
+.tr-paper > footer output { width: 3.8em; text-align: center; font: 14px Georgia, serif; color: var(--gold) }
+.tr-paper [data-size] { font: 17px Georgia, serif }
+.tr-body { min-height: 0; position: relative; flex: 1; display: flex; flex-direction: column }
+.tr-message, .tr-dialog p { text-align: center; font: 17px/1.7 var(--serif) }
+.tr-message { margin: auto; padding: 28px }
+.tr-message button, .tr-tools button { border: 1px solid var(--rule) }
+.tr-body > article, .tr-titles, .tr-dialog nav, .tr-entries {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #bb996975 transparent;
+}
+.tr-body > article {
+  height: 100%;
+  padding: clamp(24px, 4vh, 70px) clamp(21px, 6vw, 82px) 54px;
+  font: 19px/1.94 var(--serif);
+  color: #332e25;
+  letter-spacing: .025em;
+  overflow-wrap: anywhere;
+  scroll-padding-top: 1em;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.tr-body > article > :first-child { margin-top: 0 }
+.tr-body > article h1, .tr-body > article h2, .tr-body > article h3 {
+  color: var(--ink);
+  line-height: 1.5;
+  margin: 1.4em 0 .8em;
+  font-size: 1.3em;
+}
+.tr-body > article h1 { text-align: center; font-size: 1.6em; letter-spacing: .09em }
+.tr-body > article h1::after {
+  display: block;
+  content: '───  ✧  ───';
+  color: var(--gold);
+  font: 14px/2 Georgia, serif;
+  margin-top: .7em;
+}
+.tr-body > article h1 + p { text-align: center; color: var(--gold) }
+.tr-body > article h3 { font-size: 1.14em }
+.tr-body > article p { margin: 0 0 1.1em; text-align: justify }
+.tr-body > article blockquote { margin: 1.5em 0; border-left: 2px solid #c4a46c; padding-left: 1em; color: #755b3e }
+.tr-body > article pre { white-space: pre-wrap; font: inherit }
+.tr-body > article :is(ul,ol) { padding-inline-start: 1.45em }
+.tr-body > article ::selection { background: #f3d786 }
+.tr-body > article table { border-collapse: collapse; font-size: .92em }
+.tr-body > article td, .tr-body > article th { padding: 6px 10px; border: 1px solid #d8c6a4 }
+.tr-body .note-table-wrap { overflow-x: auto }
+.tr-paper > header h2 { margin: 0 auto 0 8px; letter-spacing: .08em; font: 600 21px var(--serif) }
+.tr-tools { padding: 17px 24px; display: flex; gap: 12px }
+.tr-tools input, .tr-dialog input, .tr-dialog textarea {
+  padding: 10px 14px;
+  width: 100%;
+  min-width: 0;
+  font: 16px/1.6 var(--serif);
+  background: #fffaf1;
+  color: #332e25;
+  border: 1px solid #c3a77980;
+  border-radius: 5px;
+}
+.tr-titles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  padding: 0 20px 22px;
+  column-gap: 20px;
+}
+.tr-titles .tr-message { grid-column: 1/-1 }
+.tr-titles button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  text-align: left;
+  padding: 14px 12px;
+  font: 600 17px/1.4 var(--serif);
+  border-bottom: 1px solid var(--rule);
+}
+.tr-titles button span { overflow-wrap: anywhere }
+.tr-titles small { display: block; font: 12px/1.5 system-ui, sans-serif; color: #736047; margin-top: 4px }
+.tr-titles i {
+  width: 38px;
+  height: 54px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 2px 4px 4px 2px;
+  background: linear-gradient(90deg, #fff1, #0003 9%, #fff2 11%, transparent 14%), #24493f;
+  color: #e8c180;
+  box-shadow: inset 0 -2px 0 #b59667, 0 2px 3px #2311054a;
+  outline: 1px solid #f9ca7866;
+  outline-offset: -5px;
+  font: 18px Georgia, serif;
+}
+.tr-titles button:nth-child(3n) i { background-color: #723d30 }
+.tr-titles button:nth-child(4n+2) i { background-color: #23425a }
+.tr-titles button:nth-child(5n+4) i { background-color: #826234 }
+.tr-dialog {
+  width: min(88vw, 460px);
+  max-height: 82vh;
+  max-height: 82dvh;
+  overflow: auto;
+  margin: auto;
+  padding: 16px 24px 24px;
+}
+.tr-dialog::backdrop { background: #19160d6b }
+.tr-dialog header { background: none; margin-bottom: 12px; padding: 0 0 10px; font: 600 20px var(--serif) }
+.tr-dialog form { display: grid; gap: 8px }
+.tr-dialog input, .tr-dialog textarea { display: block; margin-top: 6px }
+.tr-dialog textarea { min-height: 110px; resize: vertical }
+.tr-dialog small { color: #874a20 }
+.tr-dialog .tr-confirm, .tr-dialog .tr-confirm:hover { width: 100%; color: var(--paper); background: var(--ink) }
+.tr-dialog nav button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border-bottom: 1px solid var(--rule);
+  font: 16px/1.6 var(--serif);
+  padding: 12px 4px;
+  overflow-wrap: anywhere;
+}
+.tr-toast {
+  position: fixed;
+  z-index: 5000;
+  bottom: 14%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 20px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.tr-body .epub-reader { position: absolute; z-index: 1; background: transparent; color: var(--ink) }
+.tr-body .epub-reader-stage { padding: 0; background: transparent }
+.tr-body .epub-view { box-shadow: none; border: none }
+.tr-body .epub-reader-header, .tr-body .epub-reader-footer {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  border-color: var(--rule);
+}
+.tr-body .epub-reader-header { grid-template-columns: minmax(0,1fr) auto }
+.tr-body .epub-reader-header [data-back], .tr-body .epub-reader-header small { display: none }
+.tr-body .epub-reader-header strong, .tr-body .epub-reader-footer span { color: var(--ink) }
+.tr-body .epub-reader-footer input { accent-color: var(--ink) }
+.tr-body .epub-selection-toolbar { background: var(--paper) }
+.tr-body .epub-reader.fullscreen [data-back] { display: inline-grid }
+.tr-body .epub-reader.fullscreen .epub-reader-header { grid-template-columns: auto minmax(0,1fr) auto }
+.tr-reader:has(.epub-reader.fullscreen) {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.tr-reader .tr-spread:has(.epub-reader.fullscreen) { width: 100%; max-height: none; border-radius: 0 }
+@media (max-width: 700px) {
+  .tr-reader { padding: max(3vh, env(safe-area-inset-top)) 10px max(3vh, env(safe-area-inset-bottom)) }
+  .tr-paper > header, .tr-paper > footer { gap: 0; padding: 4px 5px }
+  .tr-source, .tr-source select { font-size: 14px }
+  .tr-paper > header button, .tr-paper > footer button { padding-inline: 8px }
+  .tr-tools { padding: 12px }
+  .tr-titles { grid-template-columns: minmax(0,1fr); padding-inline: 12px }
+  .tr-dialog { padding: 12px 18px 18px }
+  .tr-body .epub-reader-header nav button { font-size: 0 }
+  .tr-body .epub-reader-header [data-focus] { display: none }
+}
+@media (max-height: 540px) {
+  .tr-reader { padding-block: 10px 14px }
+  .tr-paper > header, .tr-paper > footer { padding-block: 0 }
+  .tr-paper > header button, .tr-paper > footer button { min-height: 34px; padding-block: 4px }
+}
+/* Continuous mode can append a zero-width section during the initial layout. */
+.tr-body .epub-container > .epub-view,
+.tr-body .epub-container > .epub-view > iframe { width: 100% !important }
+/* epub.js itself compensates for chapters prepended above the viewport. */
+.tr-body .epub-container { overflow-anchor: none }
+.tr-body > article > p:first-child:has(+ h1) {
+  color: #635640;
+  padding-inline: .6em;
+  font-size: .91em;
+  line-height: 1.8;
+}
+.tr-body > article > .tr-itinerary {
+  color: #745f3d;
+  padding-block: .65em;
+  border-block: 1px solid var(--rule);
+  text-align: center;
+  text-wrap: balance;
+  word-break: keep-all;
+  line-height: 1.8;
+  font-size: .82em;
+}
+.tr-body > article > p:has(+ h2) { margin-bottom: .3em }
+.tr-body > article > p + h2 { margin-top: .8em }

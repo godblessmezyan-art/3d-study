@@ -1,0 +1,218 @@
+import { Quaternion, Vector3 } from 'three';
+
+// Keep Web Audio's listener at the origin. Transform each emitter to the
+// listener frame so that moving the world origin introduces no audio jump.
+function engine() {
+  const ctx = new AudioContext();
+  const mix = ctx.createGain();
+  mix.gain.value = 0;
+  mix.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+  const noise = ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i=0; i<samples.length; ++i) samples[i] = 2*Math.random()-1;
+
+  const emitters = [];
+  function emitter(x,y,z,near) {
+    const node = ctx.createPanner();
+    node.panningModel = 'HRTF';
+    node.distanceModel = 'inverse';
+    node.refDistance = near;
+    node.rolloffFactor = 1.1;
+    node.connect(mix);
+    emitters.push({node, local:new Vector3(x,y,z)});
+    return node;
+  }
+  const front = emitter(0,.43,-6.8,5);
+  const rear = emitter(0,.43,6.8,5);
+  const roof = emitter(0,3.55,-9.4,7);
+
+  function voice(target, volume, type, frequency, q=0.7) {
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    gain.connect(target);
+    let source, pitch;
+    if (type === 'sine' || type === 'triangle') {
+      source = ctx.createOscillator();
+      source.type = type;
+      pitch = source.frequency;
+      source.connect(gain);
+    } else {
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = q;
+      pitch = filter.frequency;
+      source = ctx.createBufferSource();
+      source.buffer = noise;
+      source.loop = true;
+      source.connect(filter).connect(gain);
+    }
+    pitch.value = frequency;
+    return {source,pitch,amp:gain.gain};
+  }
+  function sustain(target,type,frequency) {
+    const v = voice(target,0,type,frequency);
+    v.source.start(0, v.source.buffer ? Math.random()*3 : undefined);
+    return v;
+  }
+  function pulse(target,type,hz,endHz,peak,start,attack,duration,q) {
+    const {source,pitch,amp} = voice(target,0,type,hz,q);
+    amp.setValueAtTime(0,start);
+    amp.linearRampToValueAtTime(peak,start+attack);
+    amp.exponentialRampToValueAtTime(.00001,start+duration);
+    pitch.setValueAtTime(hz,start);
+    pitch.exponentialRampToValueAtTime(endHz,start+duration*.64);
+    source.start(start,source.buffer ? Math.random()*3 : undefined);
+    source.stop(start+duration+.01);
+  }
+
+  const rolling = sustain(rear,'lowpass',260);
+  const motor = sustain(front,'sine',49);
+  const gears = sustain(front,'triangle',107);
+  const hiss = sustain(front,'bandpass',900);
+  const breeze = [-.75,.75].map(pan => {
+    const node = ctx.createStereoPanner();
+    node.pan.value = pan;
+    node.connect(mix);
+    return sustain(node,'lowpass',440);
+  });
+  const woods = ctx.createPanner();
+  woods.panningModel = 'equalpower';
+  woods.refDistance = 8;
+  woods.connect(mix);
+  const song = new Vector3(10,6,-9);
+  const pos = new Vector3(), eye = new Vector3(), inverse = new Quaternion();
+  let prev = -1, distance = 0, footstep = 0, chirp = 0, lastHorn = -5;
+  let hornGain = .6;
+
+  function horn() {
+    const now = ctx.currentTime;
+    if (now-lastHorn < 1.25) return false;
+    lastHorn = now;
+    // A small three-chime air horn and a diffuse, delayed valley reflection.
+    for (const hz of [246.94,311.13,369.99]) {
+      const {source,amp,pitch} = voice(roof,0,'triangle',hz*.95);
+      amp.setValueAtTime(0,now);
+      amp.linearRampToValueAtTime(.048*hornGain,now+.058);
+      amp.linearRampToValueAtTime(.041*hornGain,now+.49);
+      amp.exponentialRampToValueAtTime(.00001,now+.96);
+      pitch.setTargetAtTime(hz,now,.032);
+      pitch.setTargetAtTime(hz*.953,now+.49,.093);
+      source.start(now);
+      source.stop(now+1);
+      pulse(roof,'sine',hz*.995,hz*.98,.012*hornGain,now+.31,.22,1.65);
+    }
+    return true;
+  }
+
+  const rain=sustain(mix,'highpass',1900);
+  let lastThunder=-5;
+  function update(camera,trainGroup,speed,outside,night,walking,precipitation=0,thunder=false) {
+    const now = ctx.currentTime;
+    const dt = prev < 0 ? 0 : Math.min(.25,now-prev);
+    prev = now;
+    const smooth = (param,value,fade=.09) => param.setTargetAtTime(value,now,fade);
+    smooth(rain.amp,(outside?.054:.023)*precipitation,.25);
+    if(thunder && now-lastThunder>3){
+      lastThunder=now;
+      pulse(woods,'lowpass',223,52,1.15,now+.54,.093,3.1);
+      pulse(mix,'lowpass',115,31,.65,now+.92,.21,4);
+    }
+    camera.getWorldPosition(eye);
+    camera.getWorldQuaternion(inverse).invert();
+    trainGroup.updateWorldMatrix(true,false);
+    function place(node) {
+      pos.applyQuaternion(inverse);
+      if (node.positionX) {
+        smooth(node.positionX,pos.x,.025);
+        smooth(node.positionY,pos.y,.025);
+        smooth(node.positionZ,pos.z,.025);
+      } else node.setPosition(pos.x,pos.y,pos.z);
+    }
+    for (const {local,node} of emitters) {
+      pos.copy(local).applyMatrix4(trainGroup.matrixWorld).sub(eye);
+      place(node);
+    }
+    pos.copy(song);
+    place(woods);
+
+    const v = Math.abs(speed);
+    const load = Math.min(v/35,1);
+    const moving = Math.min(v/2,1);
+    hornGain = outside ? 1 : .6;
+    smooth(motor.pitch, 46 + 26*load);
+    smooth(motor.amp,.007 + .021*load);
+    smooth(gears.pitch, 105 + 113*load);
+    smooth(gears.amp,.009*moving + .002*load);
+    smooth(rolling.pitch, 164 + 160*load);
+    smooth(rolling.amp,(.20*moving+.33*load)*(outside?1:.77));
+    smooth(hiss.pitch,520 + 840*load);
+    smooth(hiss.amp,(.02*moving+.075*load)*(outside?1:.42));
+    for (const [i,wind] of breeze.entries()) {
+      const gust = .5+.29*Math.sin(.43*now+2*i)+.21*Math.sin(now*.78-i);
+      smooth(wind.pitch,(outside?420:235)+gust*330,.25);
+      smooth(wind.amp,(outside?.09:.023)*(.5+gust)+.051*load,.25);
+    }
+
+    // Paired harmonic chimes follow the engine's changing load.
+    distance += dt;
+    if(distance>9 && moving>.2) {
+      distance=0;
+      for (const [i,hz] of [329.63,493.88,659.25].entries()) {
+        pulse(i===1 ? rear : front,'sine',hz,hz*.997,.008*load,now+i*.38,.16,2.8);
+      }
+    }
+    if (walking && now >= footstep) {
+      footstep = now + .40;
+      pulse(mix,'lowpass',outside ? 1400 : 515,204,.17,now,.02,.22);
+      pulse(mix,'sine',114,66,.011,now,.012,.21);
+    }
+    if (now >= chirp) {
+      chirp = now + 3 + Math.random()*8;
+      const side = Math.random()*Math.PI*2;
+      song.set(14*Math.sin(side),5,14*Math.cos(side));
+      const gain = (outside?.021:.004) * (1-.75*moving);
+      const pitch = 1850+Math.random()*550;
+      const cricket = night>.6;
+      for (let i=0; i<(cricket?6:3); ++i) {
+        const hz = cricket?3400:pitch*(i===1?1.31:1);
+        pulse(woods,'sine',hz,cricket?3520:hz*(i===2?.77:1.43),
+          gain*(cricket?.19:.85),now+i*(cricket?.095:.168),.018,cricket?.092:.24);
+      }
+    }
+  }
+  return { ctx, mix, update, horn };
+}
+
+export function createAmbience() {
+  let audio, enabled = false, pause;
+  async function sync() {
+    if (!audio) return;
+    clearTimeout(pause);
+    const {ctx,mix} = audio;
+    const play = enabled && !document.hidden;
+    mix.gain.setTargetAtTime(+play,ctx.currentTime,.035);
+    if (play) await ctx.resume();
+    else pause = setTimeout(() => { void ctx.suspend(); },160);
+  }
+  document.addEventListener('visibilitychange', sync);
+  async function toggle() {
+    audio ??= engine();
+    enabled = !enabled;
+    try { await sync(); }
+    catch (error) { enabled = false; throw error; }
+    return enabled;
+  }
+  function dispose() {
+    document.removeEventListener('visibilitychange',sync);
+    clearTimeout(pause);
+    enabled = false;
+    if (audio) void audio.ctx.close();
+    audio = null;
+  }
+  return {
+    toggle, dispose,
+    update(...args) { if (enabled && !document.hidden) audio.update(...args); },
+    horn() { return enabled && audio.horn(); },
+  };
+}
+

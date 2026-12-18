@@ -1,0 +1,31 @@
+# ---- 迭代证据截图（非源码，不入库）----
+.shots/
+
+# ---- 操作系统 / 系统生成 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 编辑器 / IDE ----
+.vscode/
+.idea/
+.vs/
+
+# ---- 依赖 ----
+node_modules/
+.env
+.env.*
+!.env.example
+
+# ---- 构建产物 ----
+dist/
+build/
+coverage/
+
+# ---- 临时文件 ----
+*.log
+.tmp/
+.wrangler/
+runtime-data/
+git-mirror/
+dist-train/

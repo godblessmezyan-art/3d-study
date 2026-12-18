@@ -1,0 +1,3 @@
+# Blender emits LF and the MCP verification compares the exact bytes.
+heritage/loggia-mesh.js text eol=lf
+wildlife/sunfalcon.js text eol=lf

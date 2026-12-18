@@ -1,0 +1,506 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { site, nearby, randomAt } from './atlas.js';
+import { foil, whaleSkin } from './wildlife/whale.js';
+import { sunfalcon } from './wildlife/falcon.js';
+import { createFlora } from './flora.js';
+import { processionalWalk, royalTrees } from './heritage/plan.js';
+import { riseAt } from './heritage/hill.js';
+import { createIslands } from './levitation.js';
+
+const sin=Math.sin,cos=Math.cos,pi=Math.PI;
+// Bake the detailed static parts of each creature into a single draw. Moving
+// membranes, tails and legs are posed independently around their joints.
+function artist(coarse=false) {
+  const parts=[];
+  function piece(g,tint,x,y,z,rx=0,ry=0,rz=0) {
+    g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);
+    const c=new T.Color(tint),rgb=[];
+    for(let i=0;i<g.attributes.position.count;i++)rgb.push(c.r,c.g,c.b);
+    if(!g.hasAttribute('color')) g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    g.deleteAttribute('uv');
+    parts.push(g.index?g.toNonIndexed():g);
+    if(g.index)g.dispose();
+  }
+  function oval(x,y,z,a,b,c,tint,rz=0,ry=0) {
+    piece(new T.SphereGeometry(1,coarse?7:18,coarse?5:11).scale(a,b,c),tint,x,y,z,0,ry,rz);
+  }
+  function curve(points,r,color) {
+    piece(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),20,r,7,false),color,0,0,0);
+  }
+  function finish() {
+    const g=mergeGeometries(parts); parts.forEach(p=>p.dispose());
+    return new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.66}));
+  }
+  return {piece,oval,curve,finish};
+}
+// Sweep elliptical ribs along the spine. Pigment and throat pleats follow
+// the skin, so they stay attached as the whale banks and changes scale.
+function whaleBody(piece,oval,curve) {
+  const profile=new T.CatmullRomCurve3([
+    [-4.82,.045,.09],[-4.18,.26,.34],[-3.13,.51,.55],[-1.79,.99,.91],
+    [-.36,1.35,1.14],[1.41,1.52,1.30],[3.2,1.40,1.29],[4.36,1.08,1.06],
+    [5.13,.63,.65],[5.46,.025,.025]
+  ].map(v=>new T.Vector3(...v)));
+  const pos=[],rgb=[],indices=[],rows=74,n=48;
+  const blue=new T.Color(0x286180), pearl=new T.Color(0xc4e4e1), color=new T.Color();
+  for(let i=0;i<=rows;i++) {
+    const {x,y,z}=profile.getPoint(i/rows);
+    for(let j=0;j<n;j++) {
+      const a=2*pi*j/n, up=cos(a), side=sin(a);
+      const wave=.05*sin(x*3+side*4)+.026*sin(7*x-3*up);
+      const belly=1-T.MathUtils.smoothstep(up+wave,-.39,-.17);
+      const grooves=belly*Math.max(0,cos(a*28))*T.MathUtils.smoothstep(x,-1,1);
+      const light=.92+.18*up+.062*sin(a*5-x*2)+.055*randomAt(i,j,31);
+      const spot=up>-.16 && randomAt(i,j,211)>.981 ? .126 : 0;
+      color.copy(blue).lerp(pearl,belly).multiplyScalar(light-.28*grooves);
+      rgb.push(color.r+spot*.3,color.g+spot,color.b+spot);
+      pos.push(x,.10*sin(x*.8)+y*up*(1-.021*grooves),z*side);
+      if(i<rows) {
+        const k=i*n+j, next=i*n+(j+1)%n;
+        indices.push(k,next,k+n,k+n,next,next+n);
+      }
+    }
+  }
+  const skin=new T.BufferGeometry();
+  skin.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  skin.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  skin.setIndex(indices);skin.computeVertexNormals();piece(skin,0xffffff,0,0,0);
+  for(const side of [-1,1]) {
+    curve([[3.49,-.31,1.23*side],[4.4,-.29,1.04*side],[5.1,-.21,.68*side],[5.46,-.106,0]],.021,0x163649);
+    oval(3.88,-.02,1.194*side,.131,.111,.073,0x11314c);
+    oval(3.93,.021,1.25*side,.036,.03,.028,0xb5fff9);
+  }
+}
+function leviathan(kind) {
+  const root=new T.Group(), {oval,curve,finish,piece}=artist();
+  const whale=kind===0;
+  const upper=whale?0x335d79:0x57283b;
+  const lower=0xdf9147;
+  const len=whale?5.2:3.8;
+  const r=.66;
+  if(whale) whaleBody(piece,oval,curve);
+  else {
+    oval(.3,0,0,len,r,r*.86,upper);
+    oval(.68,-.32*r,0,len*.9,r*.79,r*.81,lower);
+    curve([[2,0,0],[3.8,.12,0],[4.65,.92,0],[5.64,1.16,0]],.4,upper);
+    oval(5.89,1.22,0,.83,.42,.44,upper);
+    for(const side of [-1,1]) {
+      curve([[5.86,1.37,side*.23],[5.43,1.66,side*.47],[4.82,1.94,side*.62]],.089,0xefce93);
+      oval(6.12,1.32,.35*side,.12,.066,.085,0xffbb3f);
+    }
+    for(let i=0;i<18;i++) piece(new T.ConeGeometry(.21,.72,10),0xaa5440,3-i*.45,.7+.1*cos(i*.3),0,0,0,.67);
+    curve([[-2,0,0],[-4,-.08,0],[-6,-.65,.37],[-8,.1,1.2]],.24,upper);
+  }
+  const body=finish(),song={value:0};
+  root.add(body);
+  const wings=[], tail=new T.Group();
+  tail.position.x=whale?-4.48:-len*.78;
+  root.add(tail);
+  for(const side of [-1,1]) {
+    const a=artist();
+    if(whale) a.piece(foil(side,true),upper,0,0,0);
+    else a.oval(-1.04,.06,side*.43,1.23,.125,.38,upper,0,-side*.28);
+    tail.add(a.finish());
+    const w=artist();
+    if(whale) w.piece(foil(side),upper,0,0,0);
+    else {
+      const p=[],faces=[];
+      for(let j=0;j<=10;j++) for(let i=0;i<=36;i++) {
+        const f=i/36, v=j/10,span=6.7;
+        const edge=2.45*sin(f*pi*.95)-1.23*f;
+        const chord=3.64*Math.pow(1-f,.49)*(1-.18*Math.abs(sin(f*pi*5)));
+        p.push(edge-v*chord,1.16*sin(f*pi*.9)+.25*sin(v*pi)+.08*sin(f*81)*v,side*span*f);
+        const k=i+37*j;
+        if(i<36 && j<10)faces.push(k,k+1,k+37,k+37,k+1,k+38);
+      }
+      const skin=new T.BufferGeometry();
+      skin.setAttribute('position',new T.Float32BufferAttribute(p,3));skin.setIndex(faces);skin.computeVertexNormals();
+      w.piece(skin,0x9b4851,0,0,0);
+      const sample=(i,j)=>p.slice((i+37*j)*3,(i+37*j)*3+3);
+      w.curve([0,8,18,27,36].map(i=>sample(i,0)),.09,upper);
+      for(const i of [6,13,20,28,35]) w.curve([sample(16,0),sample(i,5),sample(i,10)],.043,upper);
+    }
+    const wing=w.finish();
+    if(whale) wing.position.set(1.28,-.41,side*.91);
+    else wing.position.set(.77,0,side*.35);
+    root.add(wing);wings.push([side,wing]);
+  }
+  if(whale) root.traverse(m=>{if(m.isMesh) whaleSkin(m,song);});
+  root.scale.setScalar(whale?4.7:2.8);
+  return {root,animate(t) {
+    song.value=t;
+    for(const [side,wing] of wings)wing.rotation.x=side*(whale?.42+.19*sin(t*.86):.5*sin(t*1.65)-.24);
+    tail.rotation.z=.26*sin(t*(whale?.93:1.66));
+    tail.rotation.y=(whale?.073:.2)*cos(t);
+  }};
+}
+function merchant(coarse) {
+  const a=artist(),gold=0xe0a14a,canvas=0xf4dfb6,navy=0x1d4262,ruby=0xaf4334;
+  // Sewn gores narrow to metal cuffs. The keel and stabilizers share the
+  // same longitudinal station coordinates at both levels of detail.
+  const stations=[[-9.2,.15],[-7.4,1.28],[-5.7,2.21],[-3.5,2.83],[0,3.02],[3.9,2.89],[6.23,2.23],[7.7,1.37],[8.5,.13]];
+  const n=coarse?12:24;
+  const p=[],rgb=[],color=new T.Color();
+  function point(x,y,z,tint,brightness=1) {
+    p.push(x,y,z);
+    color.set(tint).multiplyScalar(brightness);
+    rgb.push(color.r,color.g,color.b);
+  }
+  for(let i=1;i<stations.length;i++) for(let j=0;j<n;j++) {
+    const dye=i===1||i===8?gold:i===2||i===7?navy:j%3===1?ruby:canvas;
+    for(const [l,k] of [[0,0],[0,1],[1,0],[1,0],[0,1],[1,1]]) {
+      const [x,r]=stations[i-1+l],t=(j+k)*pi*2/n;
+      point(x,.82+r*sin(t),r*cos(t),dye,.83+.17*sin(t));
+    }
+  }
+  for(const side of [-1,1]) {
+    point(-5.9,.88,1.1*side,navy);point(-10.4,.41,3.65*side,gold);point(-8.7,.37,0,ruby);
+    point(-5.8,1,0,navy);point(-9.8,.92+3.53*side,0,ruby);point(-9,.83,0,gold);
+  }
+  const silk=new T.BufferGeometry();
+  silk.setAttribute('position',new T.Float32BufferAttribute(p,3));
+  silk.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  silk.computeVertexNormals();a.piece(silk,canvas,0,0,0);
+  const box=(x,y,z,w,h,d,tint,angle=0)=>a.piece(new T.BoxGeometry(w,h,d),tint,x,y,z,0,0,angle);
+  box(.39,-3.9,0,8.3,1.32,2.18,navy);
+  box(.39,-4.43,0,8.65,.18,2.25,gold);
+  box(.17,-4.74,0,7.48,.49,1.76,0x613c2e);
+  for(const sign of [-1,1]) {
+    box(.39+4.58*sign,-3.71,0,2.36,.66,2.07,navy,.42*sign);
+    for(const x of [-3,3]) box(x,-2.36,sign*1.09,.087,2.6,.096,gold,.25*Math.sign(x));
+  }
+  if(!coarse) {
+    for(const [x,r] of stations) a.piece(new T.TorusGeometry(r,.057,4,24),gold,x,.82,0,0,pi/2);
+    for(const side of [-1,1]) {
+      for(const x of [-3,3]) a.curve([[x,-3.61,side],[x*1.14,-1.84,1.68*side],[x*1.38,.72,side*2.82]],.041,gold);
+      for(let j=-4;j<=4;j++) box(j*.82+.32,-3.8,side*1.099,.42,.45,.084,0xffd484);
+    }
+  }
+  return a.finish();
+}
+// Dynamic instances are compacted into the visible prefix each frame.
+// Refresh bounds after both origin shifts and changes to the active prefix.
+function instances(model,capacity,label,shadow=false) {
+  const m=new T.InstancedMesh(model.geometry,model.material,capacity);
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  m.castShadow=shadow;
+  m.name=label;
+  m.count=0;
+  return m;
+}
+function upload(mesh) {
+  mesh.visible=mesh.count>0;
+  if(!mesh.visible) return;
+  mesh.computeBoundingSphere();
+  mesh.instanceMatrix.needsUpdate=true;
+  if(mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+}
+// Tailored travelling uniform. Build the garment from elliptical cross
+// sections so the waist, hem and shoulders share a continuous silhouette.
+function outfit(a,b,coat) {
+  const gold=0xf2bd5e, cloth=new T.Color(coat).multiplyScalar(1.38);
+  const velvet=new T.Color(coat).multiplyScalar(.47), leather=0x533329;
+  const boots=0x39272a, linen=0xffedcb, hair=0x442a22, skin=0xe7ab83;
+  function form(dst,rows,tint,folds=0,n=16) {
+    const p=[],f=[];
+    for(let i=0;i<rows.length;i++) {
+      const [y,w,d,z=0]=rows[i];
+      for(let j=0;j<n;j++) {
+        const u=j*2*pi/n, q=1+folds*sin(7*u+y*3);
+        p.push(w*sin(u)*q,y,z+d*cos(u)*q);
+        if(i) {
+          const k=(i-1)*n+j,h=(i-1)*n+(j+1)%n;
+          f.push(k,h,k+n,k+n,h,h+n);
+        }
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    geo.setIndex(f);geo.computeVertexNormals();dst.piece(geo,tint,0,0,0);
+  }
+  const strip=(color,x,y,z,w,h,d,angle=0)=>a.piece(new T.BoxGeometry(w,h,d),color,x,y,z,0,0,angle);
+  form(a,[[.57,.243,.173],[.69,.224,.161],[.92,.161,.118],[1,.154,.114],
+    [1.24,.193,.139],[1.337,.206,.119],[1.39,.142,.1],[1.4,.058,.065]],cloth,.023,28);
+  form(a,[[.589,.245,.177],[.607,.241,.174]],gold,.023,28);
+  form(a,[[.907,.172,.128],[.979,.167,.124]],leather);
+  strip(gold,0,.944,.129,.084,.062,.015);
+  strip(boots,0,.944,.137,.059,.04,.009);
+  strip(gold,0,.944,.145,.019,.022,.004);
+  strip(velvet,0,.748,.149,.028,.318,.01);
+  strip(gold,.013,.749,.157,.006,.31,.009);
+  // Ivory cravat, velvet lapels, braided sash and enamel rank badge.
+  a.oval(0,1.308,.122,.072,.095,.035,linen);
+  strip(leather,-.003,1.168,.151,.044,.491,.016,-.695);
+  strip(gold,-.001,1.158,.161,.005,.485,.007,-.695);
+  form(a,[[1.324,.154,.138],[1.389,.114,.113],[1.443,.106,.094]],velvet);
+  form(a,[[1.428,.11,.099],[1.445,.108,.098]],gold);
+  a.oval(0,1.459,0,.073,.098,.078,skin);
+  for(const s of [-1,1]){
+    strip(velvet,s*.069,1.296,.133,.054,.198,.015,-s*.49);
+    strip(gold,s*.05,1.291,.146,.009,.184,.01,-s*.49);
+    for(let j=0;j<4;j++) a.oval(s*.054,1.012+j*.064,.134,.009,.009,.009,gold);
+    a.oval(s*.209,1.234,-.019,.075,.18,.079,cloth,s*.17);
+    a.oval(s*.201,1.355,-.015,.096,.038,.115,velvet,-s*.11);
+    a.oval(s*.21,1.341,-.01,.094,.019,.114,gold,-s*.16);
+    const arm=s<0?.25:.19;
+    a.piece(new T.CylinderGeometry(.062,.048,.247,10),coat,s*.227,1.012,.015, -arm,0,-s*.1);
+    for(let j=0;j<2;j++) a.piece(new T.CylinderGeometry(.054,.054,.014,10),gold,s*(.216+.002*j),.918+j*.032,.034,-arm,0,-s*.1);
+    a.oval(s*.214,.851,.058,.044,.071,.051,leather,-s*.12);
+    a.oval(s*.186,.863,.094,.019,.032,.022,leather,s*.38);
+  }
+  strip(gold,-.139,1.259,.115,.049,.049,.026,.785);
+  strip(0x77e2cf,-.139,1.26,.132,.033,.033,.014,.785);
+  strip(leather,-.182,.886,.079,.103,.119,.08,-.12);
+  strip(0x885032,-.182,.913,.124,.107,.05,.02,-.12);
+  a.oval(-.182,.9,.14,.012,.012,.009,gold);
+  // Shaped jaw, brow line, eyelids, ears, nose and a slight smile.
+  form(a,[[1.449,.03,.04,.044],[1.466,.067,.079,.034],[1.513,.094,.099,.024],
+    [1.561,.109,.107,.014],[1.625,.11,.11,.006],[1.683,.077,.085]],skin,0,20);
+  a.oval(0,1.583,-.053,.122,.134,.102,hair);
+  a.oval(0,1.546,.122,.016,.028,.017,0xd89873);
+  for(const s of [-1,1]){
+    a.oval(s*.102,1.547,.004,.02,.033,.021,skin);
+    a.oval(s*.099,1.59,.018,.016,.052,.043,hair,s*.13);
+    a.oval(s*.043,1.565,.112,.017,.007,.006,linen);
+    a.oval(s*.042,1.565,.118,.007,.008,.004,0x34251f);
+    a.oval(s*.044,1.583,.111,.025,.005,.005,hair,-s*.11);
+    a.oval(s*.012,1.507,.121,.014,.0035,.003,0x873f32,s*.16);
+  }
+  // Peaked air-port cap with polished visor and a winged pin.
+  form(a,[[1.617,.12,.121],[1.66,.141,.145],[1.696,.154,.163],
+    [1.716,.138,.152],[1.738,.06,.078],[1.74,0,0]],velvet,0,24);
+  form(a,[[1.637,.135,.135],[1.654,.143,.145]],gold,0,24);
+  a.oval(0,1.615,.106,.139,.011,.104,boots);
+  for(const s of [-1,1]) strip(gold,s*.034,1.674,.15,.056,.011,.012,s*.24);
+  strip(gold,0,1.675,.159,.031,.031,.01,.785);
+  form(b,[[-.38,.066,.072],[-.207,.077,.079],[.024,.085,.087]],0x34313a);
+  form(b,[[-.57,.061,.073],[-.447,.056,.066],[-.305,.072,.074],[-.274,.075,.079]],boots);
+  form(b,[[-.301,.079,.084],[-.274,.079,.084]],leather);
+  form(b,[[-.65,.068,.124,.046],[-.619,.069,.125,.046]],0x221c1c);
+  form(b,[[-.62,.069,.125,.046],[-.57,.065,.114,.042],[-.534,.06,.077,.012]],leather);
+  b.oval(0,-.56,.063,.064,.041,.089,leather);
+}
+function contactShadows(root) {
+  const geometry=new T.PlaneGeometry(1.46,1.28).rotateX(-pi*.5);
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    vertexShader:`varying vec2 v;void main(){
+      v=position.xz;
+      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:`varying vec2 v;void main(){
+      vec2 foot=vec2(abs(v.x)-.101,(v.y-.045)*.57);
+      float d=length(v*vec2(1.,1.17));
+      float a=.38*(1.-smoothstep(.02,.65,d))+.49*(1.-smoothstep(.035,.163,length(foot)));
+      gl_FragColor=vec4(.048,.039,.047,a);
+    }`
+  });
+  const dark=instances({geometry,material},32,'resident-contact');
+  root.add(dark);
+  return dark;
+}
+function paving(kind,x,z) {
+  if(Math.hypot(x-172,z)<27.4) return .275;
+  if(x>24.5 && x<169.5 && Math.abs(z)<6) return .235;
+  const r=Math.hypot(x,z);
+  if(![1,3,5].includes(kind) && [46,67,88,109].some(a=>Math.abs(r-a)<a*.033)) return .152;
+  if(Math.min(Math.abs(x),Math.abs(z))<5 && r>33 && r<143) return .12;
+  return 0;
+}
+function figures(root,coat,coarse) {
+  const a=artist(true), b=artist(true);
+  if(!coarse) outfit(a,b,coat);
+  else {
+    a.piece(new T.CylinderGeometry(.207,.247,.83,16),coat,0,1,0);
+    a.oval(0,1.565,0,.115,.15,.12,0xdeb58c);
+    a.oval(0,1.665,-.025,.143,.084,.132,0x493025);
+    a.oval(0,1.646,0,.186,.025,.165,coat);
+    a.oval(0,1.38,0,.232,.052,.124,0xc09243);
+    for(const s of [-1,1]) a.oval(s*.224,1.136,0,.062,.306,.08,coat,s*.11);
+    b.oval(0,-.29,0,.086,.35,.094,0x382d29);
+  }
+  const torso=a.finish(),leg=b.finish();
+  if(coat===robes[0]) {
+    // Only the dyed cloth changes livery. Separate the wool from skin,
+    // buttons, cravat and belt once, before the geometry is uploaded.
+    const rgb=torso.geometry.attributes.color;
+    const wool=new Float32Array(rgb.count), dye=new T.Color(coat);
+    for(let i=0;i<rgb.count;i++) {
+      const exposure=rgb.getZ(i)/dye.b;
+      if(Math.abs(rgb.getX(i)-dye.r*exposure)<1e-6 && Math.abs(rgb.getY(i)-dye.g*exposure)<1e-6)
+        wool[i]=exposure;
+    }
+    torso.geometry.setAttribute('wool',new T.BufferAttribute(wool,1));
+    torso.material.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute float wool;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+        #include <color_vertex>
+        vColor.xyz=wool>0.?instanceColor*wool:color;
+      `);
+    };
+  }
+  const models=[torso,leg,leg].map(m=>instances(m,32,coarse?'resident-far':'resident-near',!coarse));
+  // The uniform dye shader needs the instance colour attribute even
+  // during precompilation, before the first resident enters the frustum.
+  if(coat===robes[0]) models[0].setColorAt(0,livery[0]);
+  root.add(...models);
+  return models;
+}
+const robes=[0x335779,0x5fa9aa,0x478467,0x45668c,0xca603c,0x602539,0x19545c,0x73647f];
+const livery=[0x335779,0x7d3541,0x31665c,0x68526f,0x405788,0x8d6332,0x4a3942].map(c=>new T.Color(c));
+function residents(kind) {
+  const root=new T.Group(), coat=robes[kind];
+  const detail=figures(root,coat,false), distant=figures(root,coat,true), shadow=contactShadows(root), all=[...detail,...distant,shadow];
+  const person=new T.Object3D(),tmp=new T.Object3D();
+  const lines=['钟楼上能看到整条金色河谷。','我们用凝结的云露为浮岛补水。','世界树的种子会跟着季风远行。','等星星出来，抬头看看北方。','水比黄金贵，沿绿洲走才不会迷路。','小心山口，入夜后常有龙群经过。','满潮时，鲸群会在港外换气。','别忘了回望遗迹，巨像还守着旧城。'];
+  const people=[];
+  return {root,people,update(s,t,night,low,visible) {
+    const count=night>.6?10:32;
+    for(const m of all) m.count=0;
+    people.length=0;
+    for(let i=0;i<count;i++){
+      const u=t*.086+i*5.18, r=i<6?0:49+Math.floor(i%4)*21;
+      const x=i<6?162-i*4+sin(u)*5:r*cos(u*.5), z=i<6?((i%2?-1:1)*(6+i*.73)):r*sin(u*.5);
+      const [px,pz,py]=kind===0 && i>=6 ? processionalWalk(i,t) :
+        [i===0?175:x,i===0?-8:z,paving(kind,i===0?175:x,i===0?-8:z)];
+      const lift=s.id==='0,0'?riseAt(px,pz):0;
+      people.push({x:px+s.x,z:pz+s.z,y:s.y+lift,line:i%3===1?s.lore:lines[kind]});
+      // Keep all inhabitants interactive, independent of visual quality.
+      const d=visible(root.position.x+px,root.position.y+lift+.9,root.position.z+pz,1.1,low?165:275);
+      if(d===Infinity) continue;
+      const models=d<(low?23:41) ? detail : distant;
+      const slot=models[0].count;
+      for(const m of models) m.count++;
+      if(kind===0) {
+        models[0].setColorAt(slot,livery[(i*3)%livery.length]);
+        const breadth=.92+.17*randomAt(i,88), stature=.955+.106*randomAt(i,18);
+        person.scale.set(breadth,stature,breadth);
+      }
+      const pavingY=s.id==='0,0' && i>=6?.143:py;
+      person.position.set(px,pavingY+lift,pz);person.rotation.y=i===0?0:i<6?Math.sign(cos(u))*pi/2:-u*.5;person.updateMatrix();
+      models[0].setMatrixAt(slot,person.matrix);
+      if(models===detail) {
+        tmp.position.set(0,.006/person.scale.y,0);
+        tmp.rotation.set(0,0,0);tmp.updateMatrix();
+        shadow.setMatrixAt(shadow.count++,tmp.matrix.premultiply(person.matrix));
+      }
+      for(let l=1;l<=2;l++){
+        tmp.position.set(l===1?-.108:.108,.65,0);
+        tmp.rotation.x=i===0?0:sin(t*4.7+i)*(l===1?-.39:.39);tmp.updateMatrix();
+        models[l].setMatrixAt(slot,tmp.matrix.premultiply(person.matrix));
+      }
+    }
+    all.forEach(upload);
+  }};
+}
+export function createLife(scene) {
+  const floating=createIslands(scene), flora=createFlora();
+  const avenue=new T.Group();
+  let gardenSite, gardenLow;
+  function clearGarden(){
+    for(const tree of avenue.children) tree.dispose();
+    avenue.clear();
+  }
+  const flock=[leviathan(0),leviathan(1),sunfalcon()];
+  const traders=instances(merchant(false),18,'trader-near');
+  const distantShips=instances(merchant(true),18,'trader-far');
+  const frustum=new T.Frustum(),clip=new T.Matrix4(),sphere=new T.Sphere();
+  const eye=new T.Vector3();
+  let cull=false;
+  function visible(x,y,z,r,limit) {
+    sphere.center.set(x,y,z);
+    sphere.radius=r;
+    const d=eye.distanceTo(sphere.center);
+    // Keep nearby shadow casters even when just outside the screen.
+    if(d>limit || (cull && d>24 && !frustum.intersectsSphere(sphere))) return Infinity;
+    return d;
+  }
+  const position=new T.Object3D();
+  let routes=[],origin='';
+  function traffic(s,ox,oz,time,low){
+    if(origin!==s.id) {
+      origin=s.id;routes=[];
+      for(const a of nearby(s.x,s.z,3650)) for(const [i,j] of [[1,0],[0,1]]) {
+        const b=site(a.i+i,a.j+j);
+        routes.push({a,b,phase:randomAt(a.i,a.j,87+i)*pi*2});
+      }
+    }
+    traders.count=distantShips.count=0;
+    for(const {a,b,phase} of routes) {
+      const w=time*.019+phase,f=.5-.5*cos(w), bow=-43*sin(pi*f);
+      // Keep the traffic lane clear of the ceremonial spire at both
+      // ends. Move around the north side instead of crossing its crown.
+      const px=a.x+(b.x-a.x)*f+bow, pz=a.z+(b.z-a.z)*f+bow-118;
+      const py=Math.max(a.y,b.y)+159+69*sin(pi*f);
+      const d=visible(px-ox,py,pz-oz,12,low?980:1450);
+      if(d===Infinity) continue;
+      const batch=d<(low?110:216) ? traders : distantShips;
+      if(batch.count>=18) continue;
+      position.rotation.y=(sin(w)<0?pi:0)-Math.atan2(b.z-a.z,b.x-a.x);
+      position.position.set(px-ox,py,pz-oz);
+      position.updateMatrix();
+      batch.setMatrixAt(batch.count++,position.matrix);
+    }
+    upload(traders);upload(distantShips);
+  }
+  const towns=new Map();
+  const root=new T.Group();scene.add(root);
+  root.add(avenue,traders,distantShips,...flock.map(f=>f.root));
+  let crowd=[];
+  return {
+    near(p){return crowd.find(n=>Math.hypot(n.x-p.x,n.z-p.z)<4.7 && Math.abs(p.y-n.y)<4);},
+    update(x,z,ox,oz,time,night,low,s,camera) {
+      cull=!!camera;
+      if(camera) {
+        camera.updateMatrixWorld();
+        eye.setFromMatrixPosition(camera.matrixWorld);
+        clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(clip);
+      } else eye.set(x-ox,s.y,z-oz);
+      floating.update(x,z,ox,oz,time,night,low);
+      const dx=s.x-ox,dz=s.z-oz;
+      const len=Math.hypot(x-s.x,z-s.z);
+      avenue.visible=s.kind===0 && len<775;
+      if(avenue.visible) {
+        const economical=low || len>(gardenLow?290:335);
+        if(s.id!==gardenSite || gardenLow!==economical) {
+          clearGarden();
+          flora.avenue(avenue,royalTrees(s),economical,s.id==='0,0');
+          gardenSite=s.id;
+          gardenLow=economical;
+        }
+        avenue.position.set(dx,s.y,dz);
+        flora.update(time,ox,oz);
+      }
+      const species=[[0,2],[0,2],[2],[0,2],[2],[1,2],[0,2],[1]][s.kind];
+      for(const [idx,f] of flock.entries()){
+        f.root.visible=species.includes(idx) && len<970;
+        if(!f.root.visible) continue;
+        const t=time*(idx===0?.026:idx===1?.104:.181)+[.33,1.47,-1.08][idx], radius=[251,224,168][idx];
+        f.root.position.set(dx+radius*cos(t),s.y+[86,129,78][idx]+11*sin(t*2),dz+radius*sin(t));
+        f.root.rotation.set(0,-t-pi/2,.09*cos(2*t),'YXZ');
+        f.animate(time);
+      }
+      // Prepare the home crowd during the same load as the tree avenue.
+      // Visibility, animation and interaction still start at 330 metres.
+      if((len<330 || (s.id==='0,0' && avenue.visible)) && !towns.has(s.kind)){
+        const town=residents(s.kind);
+        root.add(town.root);towns.set(s.kind,town);
+      }
+      for(const town of towns.values()) town.root.visible=false;
+      crowd=[];
+      if(len<330){
+        const town=towns.get(s.kind);
+        town.root.visible=true;town.root.position.set(dx,s.y,dz);
+        town.update(s,time,night,low,visible);crowd=town.people;
+      }
+      traffic(s,ox,oz,time,low);
+    },
+    dispose(){
+      floating.dispose();clearGarden();flora.dispose();scene.remove(root);
+      const list=new Set();
+      root.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.isMesh){list.add(o.geometry);list.add(o.material);}});
+      for(const item of list)item.dispose();
+    }
+  };
+}

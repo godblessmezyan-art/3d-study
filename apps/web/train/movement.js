@@ -1,0 +1,150 @@
+import { MathUtils as math } from 'three';
+import { WATER } from './land.js';
+import { surface } from './navigation.js';
+
+const presets = {
+  seat: [-.22,2.48,.135,1.45,-.177,66],
+  look: [-1.17,2.64,.05,1.43,.06,63],
+  walk: [0,2.73,.34,.092,-.08,75],
+  cab: [0,2.69,-8.05,0,-.17,75],
+  lounge: [1.02,2.40,-4.21,1.51,-.06,74],
+  bed: [-1.07,2.22,8.03,-.34,-.065,73],
+  door: [.34,2.68,3,-Math.PI/2,-.20,78],
+  field: [3.75,1.38,3,-1.40,-.05,76],
+  view: [0,0,0,0,0,57],
+};
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = math.clamp;
+
+export function createMovement(t, coach, terrain) {
+  const body = { x:0,y:0,z:0,yaw:0,pitch:0,fov:0,mode:'seat',walking:false,door:false };
+  const eye = { ...body };
+  const keys = new Set(), stick = {x:0,y:0};
+  let step = 0, path = [], clock = 0, orbit = 1.06, elevation = .27, range = 32;
+  const blocked = [...coach.obstacles,[-1.77,-.57,-1.18,1.18]];
+  const absolute = (x,z) => ({
+    x:t.x+x*Math.cos(t.yaw)+z*Math.sin(t.yaw),
+    z:t.z+z*Math.cos(t.yaw)-x*Math.sin(t.yaw)
+  });
+  const height = (x,z) => {
+    const p = absolute(x,z);
+    const g = surface(p.x,p.z);
+    return Math.max(g+1.65, WATER+.43)-t.y;
+  };
+  const set = (mode, preset=presets[mode]) => {
+    const [x,y,z,yaw,pitch,fov] = preset;
+    Object.assign(body,{x,y,z,yaw,pitch,fov,mode});
+  };
+  set('seat');
+  Object.assign(eye,body);
+  const clear = () => { keys.clear(); stick.x = stick.y = 0; };
+  function go(mode, instant = false) {
+    const prev = body.mode, oldZ = eye.z;
+    clear();
+    path = [];
+    if (mode === 'walk') {
+      const z = prev==='lounge' ? -4.21 : prev === 'cab' ? -7.14 : prev === 'bed' ? 6.7 : prev === 'door' || prev === 'field' ? 3 : .35;
+      set('walk',[0,2.73,z,prev==='cab' ? Math.PI : prev==='field' ? Math.PI/2 : 0,-.085,75]);
+    } else set(mode);
+    if (mode==='view') {
+      orbit=1.06; elevation=.22; range=innerWidth<innerHeight?56:29;
+      return;
+    }
+    if (mode==='field') body.y = height(body.x,body.z);
+    if (instant || prev==='view') {
+      Object.assign(eye,body);
+    } else if (prev==='field' || mode==='field') {
+      const fromTrain = mode==='field';
+      const yaw = fromTrain ? -Math.PI/2 : Math.PI/2;
+      const steps = [[1.42,2.7],[2.12,2.24],[2.68,1.63]];
+      if (!fromTrain) steps.reverse();
+      for (const [x,y] of steps) path.push({x,y,z:3,yaw,pitch:-.20});
+    } else if (Math.abs(body.z-oldZ)>1.9) {
+      path.push({x:0,y:2.7,z:oldZ,yaw:body.z<oldZ?0:Math.PI,pitch:-.07});
+      path.push({x:0,y:2.7,z:body.z,yaw:body.yaw,pitch:-.09});
+    }
+  }
+
+  function drag(dx,dy) {
+    if (body.mode==='view') {
+      orbit -= dx; elevation=clamp(elevation+dy,-.03,1.32);
+    } else {
+      body.yaw = wrap(body.yaw-dx);
+      body.pitch = clamp(body.pitch-dy,-1.48,1.4);
+    }
+  }
+  function zoom(delta) { range = clamp(range+delta,17,79); }
+  function walk(dt) {
+    const b = body, out = b.mode==='field';
+    if (b.mode!=='walk' && !out) return false;
+    const dx = +keys.has('KeyD')-keys.has('KeyA')+stick.x;
+    const dz = +keys.has('KeyS')-keys.has('KeyW')+stick.y;
+    if (!dx && !dz) return false;
+    const speed = (out ? (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 8 : 3.95) : 2.12);
+    const scale = speed*dt/Math.max(1,Math.hypot(dx,dz));
+    const x = b.x+scale*(dx*Math.cos(b.yaw)+dz*Math.sin(b.yaw));
+    const z = b.z+scale*(dz*Math.cos(b.yaw)-dx*Math.sin(b.yaw));
+    function canStand(x,z) {
+      if (out) {
+        const side=Math.abs(x);
+        if (side<2.08 && z>-13.89 && z<10.52) return false;
+        if (side<5.06 && z>5.24 && z<10.19) return false;
+        if (side<7.25 && z>6.27 && z<11 && side<4.3+.76*(z-6.27)) return false;
+        const p = absolute(x,z);
+        // Do not snap a walker to the valley floor past a cliff or a floating rim.
+        const rise=height(x,z)-b.y;
+        return rise<=.38+speed*dt*1.3 && rise>=-1.15-speed*dt*1.3 && !terrain.blocked(p.x,p.z);
+      }
+      return Math.abs(x)<1.46 && z>-8.24 && z<9.32 &&
+        !blocked.some(([l,r,f,k])=> x>l-.15 && x<r+.15 && z>f-.15 && z<k+.15);
+    }
+    const ox=b.x, oz=b.z;
+    if(canStand(x,b.z)) b.x=x;
+    if(canStand(b.x,z)) b.z=z;
+    if(out) b.y=height(b.x,b.z);
+    const dist=Math.hypot(b.x-ox,b.z-oz);
+    step+=dist*3.3;
+    return dist>1e-5;
+  }
+  function update(dt, pose, reduced) {
+    const b = body;
+    if(reduced) path.length=0;
+    const pending = path.length;
+    b.walking = !pending && walk(dt);
+    if (!pending && !pose.close) drag((keys.has('ArrowRight')-keys.has('ArrowLeft'))*dt*1.7,
+      (keys.has('ArrowDown')-keys.has('ArrowUp'))*dt*1.2);
+    const target = path[0] || b;
+    b.door = t.landed && (b.mode==='door' || b.mode==='field' || (pending && target.z===3 && target.x>1));
+    if(b.mode==='view') {
+      const dist = range*Math.cos(elevation);
+      eye.x=dist*Math.sin(orbit); eye.z=dist*Math.cos(orbit);
+      eye.y=Math.max(height(eye.x,eye.z)+.25, 2.1+range*Math.sin(elevation));
+      eye.yaw=orbit; eye.pitch=-Math.atan2(eye.y-1.8,dist); eye.fov=b.fov;
+    } else {
+      const k = reduced ? 1 : 1-Math.exp(-dt*(pending ? 8 : b.walking ? 20 : 12));
+      const aim = reduced ? 1 : 1-Math.exp(-dt*(pending ? 7 : 18));
+      for(const key of ['x','y','z']) eye[key]+= (target[key]-eye[key])*k;
+      eye.yaw=wrap(eye.yaw+wrap(target.yaw-eye.yaw)*aim);
+      eye.pitch+=(target.pitch-eye.pitch)*aim;
+      eye.fov+=(b.fov-eye.fov)*k;
+      if(pending && Math.hypot(target.x-eye.x,target.z-eye.z)<.20) path.shift();
+    }
+    const close = pose.close;
+    const walkBob = b.walking ? .032*Math.sin(step*2) : 0;
+    const ride = b.mode==='view' || b.mode==='field' ? 0 : Math.min(t.speed/16,1);
+    clock += dt;
+    const bob = reduced ? 0 : walkBob + .008*Math.sin(clock*3.2)*ride;
+    const p = absolute(math.lerp(eye.x,-1.01,close), math.lerp(eye.z,innerWidth<innerHeight ? .04 : .22,close));
+    return {
+      x:p.x, z:p.z, y:t.y+math.lerp(eye.y+bob,2.59,close),
+      yaw:t.yaw+eye.yaw+wrap(Math.PI/2-eye.yaw)*close,
+      pitch:math.lerp(eye.pitch,-1.39,close),
+      fov:math.lerp(eye.fov+(innerHeight>innerWidth && b.mode==='seat'?10:0),42,close),
+    };
+  }
+  return { body,eye,clear,go,update,drag,zoom,keys,stick,
+    location(){ const p=absolute(body.x,body.z);return {...p,y:t.y+body.y,walking:body.mode==='field'}; },
+    get transitioning(){return path.length>0;},
+    get distance(){ return Math.hypot(body.x-1.8,body.z-3); }
+  };
+}

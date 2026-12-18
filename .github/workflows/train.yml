@@ -1,0 +1,80 @@
+name: Reading train preview
+
+on:
+  push:
+    branches: [codex/train]
+
+permissions: {}
+concurrency:
+  group: train-preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm install -g pnpm@11.19.0
+      - run: pnpm --filter @digital-study/web install --frozen-lockfile
+      - run: pnpm --filter @digital-study/web build:train
+      - name: Pack train files only
+        working-directory: apps/web/dist-train
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          with zipfile.ZipFile("train.zip", "x") as z:
+              for path in [pathlib.Path("index.html"), *sorted(pathlib.Path("assets").glob("*"))]:
+                  if path.is_symlink() or not path.is_file():
+                      raise ValueError(path)
+                  z.write(path)
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: train
+          path: apps/web/dist-train/train.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: train
+      - name: Send a signed archive to the restricted train account
+        env:
+          DEPLOY_KEY: ${{ secrets.TRAIN_PREVIEW_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/key"
+          unset DEPLOY_KEY
+          trap 'rm -f "$RUNNER_TEMP/key"' EXIT
+          echo "wxhappylife.top ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPtcYkOQpuY4O8mXm5udFnStOj8ME5BTgEDLYU5sZDww" > "$RUNNER_TEMP/hosts"
+          digest="$(sha256sum train.zip | cut -d' ' -f1)"
+          token="$(curl -fsS --get --data-urlencode "audience=urn:digital-study:train:$digest" \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er .value)"
+          echo "::add-mask::$token"
+          { printf '%s\n' "$token"; cat train.zip; } | ssh -T -i "$RUNNER_TEMP/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -o ConnectTimeout=30 \
+            studytrain@wxhappylife.top publish
+      - name: Check the public revision
+        run: |
+          curl -fsS --retry 3 --max-time 30 "https://wxhappylife.top/train/version.json?$GITHUB_SHA" \
+            | jq -e --arg sha "$GITHUB_SHA" '.sha == $sha'
+          curl -fsS --retry 3 --max-time 30 -o /dev/null https://wxhappylife.top/train/

@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {cityPlan,compatible,processionalWalk} from '../apps/web/train/heritage/plan.js';
+import {capitals} from '../apps/web/train/atlas.js';
+import {createCivilization} from '../apps/web/train/civilization.js';
+import {surface,createFlightControl} from '../apps/web/train/navigation.js';
+import {riseAt} from '../apps/web/train/heritage/hill.js';
+
+const T=createRequire(new URL('../apps/web/package.json',import.meta.url))('three');
+const scene=new T.Scene(), cities=createCivilization(scene);
+const control=createFlightControl(()=>{});
+const seen=new Set(), disposed=new Set();
+let paths=0;
+const first=cityPlan(capitals[0]);
+assert.deepEqual(first,cityPlan(capitals[0]),'rebuilding a district preserves every lot and tree');
+const dawnTriangles=[];
+
+// Footprints are oriented along each lot, rather than along world axes.
+// Test separation against both pairs of local axes.
+function footprint({x,z,w,d,a,type}) {
+  const c=Math.cos(a),s=Math.sin(a);
+  return {x,z,axes:[[c,-s,d/2],[s,c,(type==='field'?w:Math.min(w,13.8))/2]]};
+}
+function separate(a,b) {
+  return [...a.axes,...b.axes].some(([u,v])=>{
+    const span=q=>q.axes.reduce((n,[i,j,r])=>n+r*Math.abs(i*u+j*v),0);
+    return Math.abs((a.x-b.x)*u+(a.z-b.z)*v)>=span(a)+span(b);
+  });
+}
+function checkPlan(plan) {
+  const {lots,fields,mills,roads}=plan;
+  assert.ok(lots.length>200 && roads.length>=8 && mills.length>=2 && fields.length>20);
+  assert.ok(plan.removed>0,'WFC propagation never pruned a neighbour');
+  assert.equal(new Set(lots.map(l=>l.type)).size,6);
+  for(const [i,lot] of lots.entries()) for(const j of lot.links) {
+    assert.ok(lots[j].links.includes(i),'missing reverse adjacency');
+    assert.ok(compatible(lot.type,lots[j].type),'conflicting lots '+i+' and '+j);
+  }
+  const plots=[...lots,...fields.map(f=>({...f,type:'field'})),...mills.map(m=>({...m,w:7,d:7}))].map(footprint);
+  for(const [i,a] of plots.entries()) for(let j=0;j<i;j++) {
+    if(Math.hypot(a.x-plots[j].x,a.z-plots[j].z)>62) continue;
+    assert.ok(separate(a,plots[j]),'overlapping lots '+i+' and '+j);
+  }
+}
+checkPlan(first);
+assert.ok(first.lots.length>=300);
+assert.equal(first.fields.filter(f=>f.crop===2).length,7);
+for(const [x,y,z] of first.trees) assert.equal(y,riseAt(x,z));
+const home=capitals[0];
+// Starting outside the detail band must not put the standby model in
+// the scene. Reuse it on the way in, release both on region unload.
+cities.update(home.x+705,home.z,0,0,0,0,false);
+const prepared=cities.capitalModel();
+assert.ok(prepared && !prepared.parent);
+assert.equal(cities.capitalModel(),prepared);
+assert.equal(surface(home.port.x,home.port.z),home.y);
+assert.ok(Math.abs(surface(home.x,home.z)-home.y-10.6)<1e-5);
+for(let u=44;u<145;u+=.5) {
+  const y=surface(home.x+u,home.z);
+  const next=surface(home.x+u+.5,home.z);
+  assert.ok(Math.abs(y-home.y-riseAt(u,0))<.02,'terrain and pavement disagree');
+  assert.ok(y-next>=-1e-6 && y-next<.12,'uneven processional slope');
+}
+for(let i=1;i<=8;i++) checkPlan(cityPlan({...capitals[0],i,j:-i}));
+for(const s of capitals){
+  control.approach(s);
+  const p=control.train;
+  // The valley must not interrupt the line of sight to the approach lights.
+  for(let i=0;i<=100;i++) {
+    const u=i/100, x=p.x+(s.port.x-p.x)*u, z=p.z+(s.port.z-p.z)*u;
+    assert.ok(surface(x,z)<p.y+(s.y+8-p.y)*u,s.name+' approach');
+    paths++;
+  }
+  for(const offset of [0,870,0]){
+    const ox=Math.round((s.x+offset)/256)*256,oz=Math.round(s.z/256)*256;
+    cities.update(s.x+offset,s.z,ox,oz,2,.2,false);
+    const group=scene.children.find(g=>g.position.x+ox===s.x && g.position.z+oz===s.z);
+    assert.ok(group,s.capital);
+    for(const mesh of group.children){
+      assert.ok(mesh.isInstancedMesh && mesh.count>0);
+      mesh.computeBoundingSphere();
+      assert.ok(Number.isFinite(mesh.boundingSphere.radius));
+      assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+      assert.ok(mesh.instanceColor.array.every(Number.isFinite));
+      for(const obj of [mesh,mesh.geometry,mesh.material]){
+        if(seen.has(obj)) continue;
+        seen.add(obj);obj.addEventListener('dispose',()=>disposed.add(obj));
+      }
+    }
+    if(s.kind===0) {
+      assert.equal(cities.capitalModel(),prepared);
+      assert.equal(prepared.parent,offset?null:scene);
+      const loggia=group.children.find(m=>m.name==='loggia');
+      assert.equal(loggia?.count??0,offset?0:2);
+      for(let n=-3;n<=3;n++){
+        const a=Math.PI+n*Math.PI/8;
+        assert.ok(cities.blocked(s.x-39+11.83*Math.cos(a),s.z-11.83*Math.sin(a)),'choir buttress');
+      }
+      if(!offset) for(const {x,z,a,type} of first.lots) if(type==='garden'){
+        for(const side of [-1,1]) {
+          assert.ok(cities.blocked(s.x+x+Math.sin(a)*1.6*side,s.z+z+Math.cos(a)*1.6*side),'garden seat');
+        }
+      }
+      for(const {x,z,a,w,d,crop} of first.fields) if(crop===2) {
+        const rows=Math.floor((w-2)/3.2);
+        for(let n=0;n<rows;n++){
+          const v=(n-(rows-1)/2)*3.2;
+          assert.ok(cities.blocked(s.x+x+v*Math.sin(a),s.z+z+v*Math.cos(a)),'vine row');
+          if(n===rows-1) break;
+          for(let u=2-d/2;u<d/2-2;u+=.5){
+            assert.ok(!cities.blocked(s.x+x+u*Math.cos(a)+(v+1.6)*Math.sin(a),
+              s.z+z-u*Math.sin(a)+(v+1.6)*Math.cos(a)),'vineyard aisle');
+          }
+        }
+      }
+      for(const side of [-1,1]){
+        const z=side*16.45;
+        for(const aisle of [-4.2,0,4.2]) for(let dz=-5;dz<5;dz+=.25){
+          assert.ok(!cities.blocked(s.x+51.2+aisle,s.z+z+dz),'arcade blocked');
+        }
+        assert.ok(cities.blocked(s.x+51.2+2.1,s.z+z+3.05),'missing column collision');
+      }
+      const triangles=group.children.reduce((sum,m)=>sum+m.count*
+        (m.geometry.index?.count??m.geometry.attributes.position.count)/3,0);
+      dawnTriangles.push(triangles);
+      for(const {a,start,finish} of first.roads) for(let i=start;i<=finish;i++) {
+        assert.ok(!cities.blocked(s.x+Math.cos(a)*i,s.z+Math.sin(a)*i),'blocked radial street');
+      }
+      if(offset===0) for(let i=6;i<32;i++) for(let t=0;t<450;t+=4) {
+        const [x,z]=processionalWalk(i,t);
+        assert.ok(!cities.blocked(s.x+x,s.z+z),'resident enters building');
+      }
+    }
+    if(!offset){
+      for(let dx=0;dx<=16;dx+=.5) assert.ok(!cities.blocked(s.port.x+3,s.port.z-dx),'door to market '+s.capital);
+      for(let dx=59;dx<=171;dx++) assert.ok(!cities.blocked(s.x+dx,s.z),'processional road '+s.capital);
+    }
+  }
+}
+assert.equal(dawnTriangles[0],dawnTriangles[2],'detail lost after LOD transition');
+assert.ok(dawnTriangles[1]<dawnTriangles[0]*.25,'distant skyline simplification');
+// A quality switch must preserve all instances and restore full detail.
+function market(low) {
+  cities.update(home.x+100,home.z,0,0,0,0,low,home.y+8);
+  const group=scene.children.find(g=>g.position.x===home.x && g.position.z===home.z);
+  return group.children.filter(m=>/^(awning|produce|casement|balcony)\b/.test(m.name))
+    .map(m=>[m.count,(m.geometry.index?.count??m.geometry.attributes.position.count)/3]);
+}
+const full=market(false), compact=market(true);
+assert.notEqual(cities.capitalModel(),prepared,'unloaded models must leave the cache');
+assert.ok(full.length>4);
+assert.ok(full.every(([n,t],i)=>n===compact[i][0] && t>compact[i][1]));
+assert.deepEqual(market(false),full);
+const vine=first.fields.find(f=>f.crop===2);
+function grapeDetail(height) {
+  cities.update(home.x+vine.x,home.z+vine.z,0,0,0,0,false,height);
+  const group=scene.children.find(g=>g.position.x===home.x && g.position.z===home.z);
+  return Math.max(...group.children.filter(m=>m.name.startsWith('cordon:')).map(m=>m.geometry.index.count));
+}
+assert.ok(grapeDetail(home.y+2)>grapeDetail(home.y+240),'distant grape clusters still drawn');
+console.log('Dawn',first.lots.length,'lots',first.fields.length,'fields',first.mills.length,'mills',
+  first.trees.length,'trees',first.removed,'propagations',dawnTriangles,'triangles');
+// Keep far buildings in world space in the distance band where removal is deferred.
+const coast=capitals[6];
+cities.update(coast.x+1703,coast.z,1280,1792,0,0,false);
+const old=scene.children.find(g=>g.position.x+1280===coast.x && g.position.z+1792===coast.z);
+assert.ok(old);
+cities.update(coast.x+1743,coast.z,1536,1792,0,0,false);
+assert.equal(old.position.x+1536,coast.x);
+cities.dispose();
+assert.equal(scene.children.length,0);assert.equal(seen.size,disposed.size);
+console.log('cities',capitals.length,'sightline samples',paths,'released',seen.size);

@@ -1,0 +1,85 @@
+import { closest, site, capitals, SCALE, randomAt, WORLD } from './atlas.js';
+import { distance } from './navigation.js';
+
+export function createChart(drive, player, onDepart, notify) {
+  const t=drive.train;
+  const $=id=>document.getElementById(id);
+  const chart=$('route'), plane=$('plane'), found=new Set();
+  try {
+    for(const id of JSON.parse(localStorage.getItem('skybound.visited') || '[]')) found.add(id);
+  } catch { /* Private session. */ }
+  let center=capitals[0], selected=center, rows, now, lastDiscovery='';
+  function paint() {
+    rows=[];
+    for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) rows.push(site(center.i+i,center.j+j));
+    const toXY=p=>[(p.x-center.x)/SCALE*186+300,(p.z-center.z)/SCALE*115+186];
+    const paths=[], labels=[], contours=[];
+    for(const s of rows) {
+      const [x,y]=toXY(s);
+      for(const [i,j] of [[1,0],[0,1]]) {
+        const [u,v]=toXY(site(s.i+i,s.j+j));
+        paths.push('<path d="M'+x+' '+y+' Q'+((x+u)/2-20)+' '+((y+v)/2-23)+' '+u+' '+v+'"/>');
+      }
+      for(let ring=0;ring<6;ring++) {
+        let path='';
+        for(let k=0;k<80;k++) {
+          const a=k*Math.PI/40, r=1+.1*Math.sin(a*4+s.seed*11)+.06*Math.cos(a*7+s.kind)+randomAt(k,ring,s.kind)*.04;
+          path+=(k?'L':'M')+(x+(45+ring*11)*r*Math.cos(a)).toFixed(1)+' '+(y+(23+ring*8)*r*Math.sin(a)).toFixed(1);
+        }
+        contours.push('<path d="'+path+'Z" fill="'+s.color+'" fill-opacity=".021" stroke="'+s.color+'" stroke-opacity=".12" stroke-width=".7"/>');
+      }
+      labels.push('<button data-id="'+s.id+'" style="--hue:'+s.color+';left:'+x/6+'%;top:'+y/3.72+'%"><i></i>'+s.name+'<small>'+(found.has(s.id)?'✦ ':'')+s.capital+'</small></button>');
+    }
+    plane.innerHTML='<svg viewBox="0 0 600 372" preserveAspectRatio="none">'+contours.join('')+
+      '<g stroke="#f3d697" stroke-dasharray="3 5" opacity=".57" fill="none">'+paths.join('')+'</g></svg>'+
+      labels.join('')+'<span id="locator" title="所在位置">▲</span>';
+    for(const el of plane.querySelectorAll('button')) el.onclick=()=>choose(rows.find(s=>s.id===el.dataset.id));
+    $('continent').textContent=WORLD+'　/　'+center.continent;
+    choose(selected);
+    now=0;
+  }
+  function choose(s) {
+    selected=s;
+    for(const b of plane.querySelectorAll('button')) b.setAttribute('aria-current',String(s.id===b.dataset.id));
+    $('city').textContent=s.capital;
+    $('lore').textContent=s.lore;
+    $('wonder').textContent=(found.has(s.id)?'已发现 · ':'待发现 · ')+s.landmark;
+    now=0;
+  }
+  function open() {
+    center=closest(player().x,player().z);
+    selected=t.destination || center;
+    if(t.destination) center=selected;
+    paint();
+    $('depart').hidden=$('warp').hidden=player().walking;
+    $('abort').hidden=!t.destination;
+    chart.showModal();
+    update();
+  }
+  $('depart').onclick=()=>{chart.close();onDepart(selected,false);};
+  $('warp').onclick=()=>{chart.close();onDepart(selected,true);};
+  $('abort').onclick=()=>{chart.close();drive.stop();notify('已取消航线，正在悬停');};
+  $('home').onclick=()=>{center=capitals[0];selected=center;paint();};
+  $('here').onclick=()=>{center=closest(player().x,player().z);selected=center;paint();};
+  for (const el of chart.querySelectorAll('[data-pan]')) el.onclick=()=>{
+    const [di,dj]=el.dataset.pan.split(',').map(Number);
+    center=site(center.i+di*3,center.j+dj*3);selected=center;paint();
+  };
+  function update() {
+    const p=player(), s=closest(p.x,p.z);
+    if(distance(p,s)<260 && Math.abs(p.y-s.y)<136 && s.id!==lastDiscovery && !found.has(s.id)) {
+      found.add(s.id);lastDiscovery=s.id;
+      try {localStorage.setItem('skybound.visited',JSON.stringify([...found].slice(-1600)));} catch {}
+      notify('发现地标　✦　'+s.landmark);
+    }
+    if(!chart.open || performance.now()-now<150) return s;
+    now=performance.now();
+    const x=50+(p.x-center.x)*31/SCALE, y=50+(p.z-center.z)*30.91/SCALE;
+    Object.assign($('locator').style,{left:x+'%',top:y+'%',transform:'translate(-50%,-50%) rotate('+t.heading+'deg)'});
+    const d=distance(p,selected.port);
+    $('distance').textContent=d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km';
+    $('visited').textContent='已发现 '+found.size+' 处地标';
+    return s;
+  }
+  return {open, update};
+}
