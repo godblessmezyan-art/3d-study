@@ -3,6 +3,8 @@ import {pastureKit,pastureMaterials,fieldGeometry,cordon} from './farmland.js';
 import {loggiaKit} from './loggia.js';
 import {promenade} from './quarter.js';
 import {balcony,casement} from './joinery.js';
+import {windowRooms,windowView} from './windows.js';
+import {flowerBox,flowers,standard,embroidery,cooperage,barrel} from './market.js';
 
 // Geometry axes on the houses: local +X faces the street, +Z follows
 // the lot frontage. Each pitched roof has a ridge and two closed ends.
@@ -86,6 +88,7 @@ export function kit() {
     ...loggiaKit(),
     clay:pitch(.21), limestone:new T.BoxGeometry(), render:new T.BoxGeometry(),
     promenade:promenade(),casement:casement(),balcony:balcony(),
+    flowerBox:flowerBox(),pennant:standard(),board:new T.BoxGeometry(),cask:barrel(),
     produce:new T.IcosahedronGeometry(1,1),
     awning:awning(),
     archway:archway(),
@@ -139,17 +142,20 @@ const processionalStone=`
 
 function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
   const m=new T.MeshStandardMaterial({...maps,roughness:.89});
+  const townhouse=finish==='plaster';
+  const varyings='varying vec3 bay; varying vec3 extent;\n'+(townhouse?'varying vec3 windowEye;\n':'');
   if(finish==='piazza') m.vertexColors=true;
   if(finish==='piazza') m.emissive.setHex(0xffa357);
   m.normalScale.setScalar(finish==='plaster'?.46:paving?.77:.84);
   m.customProgramCacheKey=()=>'masonry:'+[paving,curve,homes,finish].join('/');
   m.onBeforeCompile=sh=>{
-    sh.vertexShader='varying vec3 bay; varying vec3 extent;\n'+sh.vertexShader.replace(
+    sh.vertexShader=varyings+sh.vertexShader.replace(
       '#include <uv_vertex>',`#include <uv_vertex>
       vec3 scaleM=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
       vec3 localM=position*scaleM;
       vec3 worldM=(instanceMatrix*vec4(position,1.)).xyz;
       bool endGable=abs(normal.x)>.5;
+      ${townhouse?windowView:''}
       bay=vec3(endGable?localM.z:localM.x,localM.y+.5*scaleM.y,worldM.y);
       ${finish==='piazza'?'bay.xy=worldM.xz;':''}
       extent=vec3(endGable?scaleM.z:scaleM.x,scaleM.y,instanceMatrix[3].x);
@@ -160,7 +166,7 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
         vAoMapUv=vMapUv;
         vRoughnessMapUv=vMapUv;
       #endif`);
-    sh.fragmentShader='varying vec3 bay; varying vec3 extent;\n'+sh.fragmentShader.replace(
+    sh.fragmentShader=varyings+sh.fragmentShader.replace(
       '#include <color_fragment>',`#include <color_fragment>
       #ifdef USE_MAP
         vec3 wash=diffuseColor.rgb;
@@ -214,8 +220,9 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
         diffuseColor.rgb*=1.-.52*fade*(1.-smoothstep(-aa,aa+.022,below));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.355,.241),fade*(1.-smoothstep(-aa,aa,sill)));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.129,.074,.037),recess*fade);
-        float skylight=smoothstep(-.12,.26,p.y)*(.52+.48*age);
         float shade=.5+.5*smoothstep(.035,.109,-reveal);
+        ${townhouse?windowRooms:`
+        float skylight=smoothstep(-.12,.26,p.y)*(.52+.48*age);
         vec3 glass=mix(vec3(.018,.033,.043),vec3(.15,.285,.385),skylight)*shade;
         diffuseColor.rgb=mix(diffuseColor.rgb,glass,pane*fade);
         // Soft folds just behind the glass. Vary how far each curtain
@@ -226,6 +233,7 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
         vec3 fabric=mix(vec3(.27,.16,.105),vec3(.44,.363,.24),age);
         diffuseColor.rgb=mix(diffuseColor.rgb,fabric*folds*shade,veil*pane*.76);
         totalEmissiveRadiance=emissive*pane*step(.42,age)*fade*shade*(1.-veil*.48);
+        `}
       `:''}`);
     if(finish==='piazza') {
       sh.uniforms.pavingRain=rain;
@@ -374,12 +382,21 @@ export function paints(rain={value:0}) {
       diffuseColor.rgb*=1.+slats.y*(bevel*.72-.43)*(1.-smoothstep(.021,.095,fwidth(slats.x)));`);
   };
   const seconds={value:0};
+  const oak=cooperage();
+  const produce=new T.MeshStandardMaterial({roughness:.48,emissive:0xffae53});
+  produce.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      totalEmissiveRadiance=emissive*diffuseColor.rgb;`);
+  };
   const materials={...pastureMaterials(seconds),awning:canvas,fruit:timber,archway:wall,steeple:tile,ashlar:wall,street,square:street,facade,drum:dressed(stone,false,true),
     slate:tile,hip:tile,rib:timber,reveal:timber,lancet:glass,rose:glass,banner:silk,
     limestone:dressed(blocks,false,false,false,'limestone'),promenade:dressed(pavers,true,false,false,'piazza',rain),
-    loggia,render,clay,casement:joinery,balcony:joinery,produce:timber};
+    loggia,render,clay,casement:joinery,balcony:joinery,produce,board:oak,cask:oak,
+    flowerBox:flowers(),pennant:embroidery(seconds)};
   return {materials,update(night,time){
     seconds.value=time;
+    oak.emissiveIntensity=.78*night;
+    produce.emissiveIntensity=.34*night;
     facade.emissiveIntensity=1.55*night;
     render.emissiveIntensity=facade.emissiveIntensity;
     materials.promenade.emissiveIntensity=night*1.27;

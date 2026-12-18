@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {cityPlan,compatible,processionalWalk} from '../apps/web/train/heritage/plan.js';
+import {bazaar,cityPlan,compatible,processionalWalk} from '../apps/web/train/heritage/plan.js';
 import {capitals} from '../apps/web/train/atlas.js';
 import {createCivilization} from '../apps/web/train/civilization.js';
 import {surface,createFlightControl} from '../apps/web/train/navigation.js';
@@ -92,6 +92,21 @@ for(const s of capitals){
       assert.equal(prepared.parent,offset?null:scene);
       const loggia=group.children.find(m=>m.name==='loggia');
       assert.equal(loggia?.count??0,offset?0:2);
+      const flags=group.getObjectByName('pennant');
+      assert.equal(flags?.count??0,offset?0:80);
+      const boxes=group.children.filter(m=>m.name.startsWith('flowerBox:'));
+      assert.equal(boxes.length>0,!offset);
+      if(!offset) {
+        for(const m of [flags,...boxes]){
+          assert.equal(m.layers.mask,2);
+          assert.equal(m.castShadow,false);
+          assert.ok(m.geometry.index.count/3<410);
+          assert.ok(m.geometry.attributes.normal.array.every(Number.isFinite));
+        }
+        for(const {x,side} of bazaar) {
+          assert.ok(!cities.blocked(s.x+x-1.17,s.z+side*6.14),'market counter is inaccessible');
+        }
+      }
       for(let n=-3;n<=3;n++){
         const a=Math.PI+n*Math.PI/8;
         assert.ok(cities.blocked(s.x-39+11.83*Math.cos(a),s.z-11.83*Math.sin(a)),'choir buttress');
@@ -127,8 +142,11 @@ for(const s of capitals){
         assert.ok(!cities.blocked(s.x+Math.cos(a)*i,s.z+Math.sin(a)*i),'blocked radial street');
       }
       if(offset===0) for(let i=6;i<32;i++) for(let t=0;t<450;t+=4) {
-        const [x,z]=processionalWalk(i,t);
+        const [x,z,,yaw,step,stride]=processionalWalk(i,t,true);
         assert.ok(!cities.blocked(s.x+x,s.z+z),'resident enters building');
+        const [x2,z2]=processionalWalk(i,t+.001,true);
+        assert.ok((x2-x)*Math.sin(yaw)+(z2-z)*Math.cos(yaw)>0,'pedestrian facing backwards');
+        assert.ok(Number.isFinite(step) && stride>=0 && stride<=1);
       }
     }
     if(!offset){
@@ -143,6 +161,7 @@ assert.ok(dawnTriangles[1]<dawnTriangles[0]*.25,'distant skyline simplification'
 function market(low) {
   cities.update(home.x+100,home.z,0,0,0,0,low,home.y+8);
   const group=scene.children.find(g=>g.position.x===home.x && g.position.z===home.z);
+  assert.equal(group.children.some(m=>m.name.startsWith('flowerBox:') && m.visible),!low);
   return group.children.filter(m=>/^(awning|produce|casement|balcony)\b/.test(m.name))
     .map(m=>[m.count,(m.geometry.index?.count??m.geometry.attributes.position.count)/3]);
 }

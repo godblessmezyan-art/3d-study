@@ -118,6 +118,21 @@ const finish=`
     vec3 light=haze*mix(vec3(.53,.74,.96),vec3(1.,.74,.56),amber*.7);
     light+=vec3(1.,.71,.4)*shaft*(.24+.32*amber);
     vec3 aerial=mix(c,light,extinction);
+    // The last few hundred metres of the view cross bands of damp air
+    // in the valley. Integrate the density along the segment, so looking
+    // down onto the town stays clear and peaks rise above the mist.
+    if(basin>0. && d>265. && night<1.) {
+      float nearD=max(265.,d*.48);
+      float lowY=max(0.,world.y);
+      float highY=max(0.,eyeWorld[3].y+ray.y*(nearD/d));
+      float span=abs(highY-lowY)/58.;
+      float mean=exp(-min(lowY,highY)/58.)*
+        (span<.005?1.-span*.5:(1.-exp(-span))/span);
+      float banks=smoothstep(265.,645.,d)*(.27+.73*grazing)*mean;
+      float optical=banks*(.5+.49*amber)*(1.-.75*storm);
+      vec3 mist=mix(haze*vec3(.82,.94,1.1),vec3(1.,.59,.28),amber*(.21+.6*shaft));
+      aerial=mix(aerial,mist,basin*(1.-night)*(1.-exp(-optical)));
+    }
     if(basin>0. && solar.y>.01) {
       float path=textureLod(glow,coord,.45).a;
       float direct=smoothstep(.01,.14,solar.y)*(1.-storm);

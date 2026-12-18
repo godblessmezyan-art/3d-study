@@ -7,7 +7,7 @@ import { SIZE, WATER } from '../apps/web/train/land.js';
 import { seamMask } from '../apps/web/train/geology/seams.js';
 import { createWater } from '../apps/web/train/water.js';
 import { createFlora } from '../apps/web/train/flora.js';
-import { royalTrees } from '../apps/web/train/heritage/plan.js';
+import { bazaar, royalTrees } from '../apps/web/train/heritage/plan.js';
 import { riseAt } from '../apps/web/train/heritage/hill.js';
 
 const T=createRequire(new URL('../apps/web/package.json',import.meta.url))('three');
@@ -229,6 +229,21 @@ for(const site of capitals) {
   economy=Math.max(economy,low);
 }
 assert.ok(ships>0);
+const home=capitals[0];
+for(const low of [false,true]) for(const night of [0,1]) {
+  life.update(home.x+93,home.z,0,0,22,night,low,home);
+  const greetings=new Set();
+  for(const {x,z,side,bed} of bazaar){
+    const trader=life.near({x:home.x+x-1.17,y:home.y+bed+1.72,z:home.z+side*6.14});
+    assert.equal(Boolean(trader?.vendor),!night);
+    if(!night){
+      assert.ok(Math.abs(trader.z-home.z-z+side*.27)<1e-6);
+      assert.ok(Math.abs(trader.y-home.y-bed-.12)<1e-6);
+      greetings.add(trader.line);
+    }
+  }
+  assert.equal(greetings.size,night?0:6);
+}
 scene.traverse(mesh=>{
   for(const obj of [mesh.isInstancedMesh?mesh:null,mesh.geometry,mesh.material]) {
     if(!obj || resources.has(obj)) continue;

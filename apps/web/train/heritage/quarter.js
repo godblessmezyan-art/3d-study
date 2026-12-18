@@ -129,6 +129,7 @@ export function townhouse(lot,frame,block,far,belfry){
     }
   }
   const paint=[0x336459,0x6a3628,0x294d5b,0x5b6841][Math.floor((seed*23)%4)];
+  const blooms=[0xff4557,0xffb831,0xfff4d6,0xd75392];
   function bays(face,count,spacing,offset,front){
     for(let i=0;i<floors;i++) for(let j=0;j<count;j++){
       const u=(j+.5-count/2)*spacing, y=3.55*(i+.565);
@@ -136,6 +137,14 @@ export function townhouse(lot,frame,block,far,belfry){
       face('casement',paint,offset,y,u,1,1,spacing);
       if(i===1 && (palazzo || j===0 && seed>.35)) {
         face('balcony',cream,offset,y-1.23,u,1,1,spacing*.86);
+      }
+      // Group the flowers along individual windowsills instead of
+      // repeating a row on every floor. Keep shop awnings clear.
+      const busy=x>60 && Math.abs(z)<36;
+      const occupied=(seed*73+j*.618+i*.39)%1;
+      if(i>0 && i<4 && !bell && occupied<(busy?.39:country?.12:.15)){
+        const dye=blooms[(Math.floor(seed*41)+i)%4];
+        face('flowerBox',dye,offset+.133,y-.926,u,1,1,Math.min(1.2,spacing*.377));
       }
     }
   }

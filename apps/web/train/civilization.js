@@ -18,7 +18,8 @@ const palettes=[
 const TAU=Math.PI*2;
 // At 640 x 360 across the lake these details are narrower than a pixel.
 // Preserve silhouettes, the stained glass and major gold ornaments.
-const dryDetails=new Set(['cordon','oriel','produce','grain','promenade','shade','post','reveal']);
+const dryDetails=new Set(['cordon','oriel','produce','grain','promenade','shade','post','reveal','board','cask']);
+const frontage=new Set(['casement','balcony','flowerBox']);
 export function createCivilization(scene,daylight){
   const stone=new T.MeshStandardMaterial({roughness:.73});
   // Metric masonry coordinates keep the joint spacing uniform on scaled
@@ -108,7 +109,7 @@ export function createCivilization(scene,daylight){
     let iter=0;
     const rand=()=>randomAt(++iter,s.i,s.j+541);
     function part(name,color,x,y,z,w,h,d,angle=0,tilt=0,lean=0){
-      const detail=name==='casement'||name==='balcony';
+      const detail=frontage.has(name);
       const cell=detail?55:name==='cordon'?96:0;
       // Isolate thin mullions, brackets and battens. Keep the wide ledges
       // casting shadows, but avoid sub-texel slivers in the sun and lake.
@@ -515,10 +516,11 @@ export function createCivilization(scene,daylight){
       poses.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
       mesh.castShadow=mesh.receiveShadow=!far && key!=='lamp'&&key!=='shade';
       if(['rotor','street','square','fruit','grain','promenade','produce'].includes(key)) mesh.castShadow=false;
-      if(bin==='rib:trim'){
+      if(bin==='rib:trim' || key==='pennant'){
         mesh.castShadow=false;
         mesh.layers.set(1);
-      } else if(key==='casement'||key==='balcony') {
+        if(key==='pennant') details.push({mesh,key,x:91,z:0});
+      } else if(frontage.has(key)) {
         mesh.castShadow=false;
         mesh.layers.set(1);
         details.push({mesh,key,x:(Number(i)+.5)*55,z:(Number(j)+.5)*55});
@@ -582,9 +584,10 @@ export function createCivilization(scene,daylight){
           active.set(s.id,item);
         }
         for(const detail of item.details){
-          const reach=low?58:104;
+          const flowers=detail.key==='flowerBox', flags=detail.key==='pennant';
+          const reach=flags?160:flowers?(low?0:71):low?58:104;
           detail.mesh.visible=Math.hypot(x-s.x-detail.x,z-s.z-detail.z,height-s.y-12)<reach;
-          detail.mesh.geometry=(low?compact:shapes)[detail.key];
+          detail.mesh.geometry=low && compact[detail.key] ? compact[detail.key] : shapes[detail.key];
         }
         for(const {mesh,key} of item.adaptive){
           const {center,radius}=mesh.boundingSphere;

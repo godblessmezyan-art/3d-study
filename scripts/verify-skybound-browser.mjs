@@ -116,7 +116,11 @@ try{
       if(local && process.argv.includes('--arcades')){
         // Walk the real movement controller from the door. The route
         // crosses both porticoes in each direction, then returns on foot.
-        for(const [u,v,frame] of [[153,-3.75],[153,0],[51.2,0,'high-street'],
+        const counters=[114.83,94.83,74.83].flatMap(x=>[
+          [x,0],[x,6.14,'vendor'],[x,-6.14,'vendor'],[x,0]
+        ]);
+        const greetings=new Set();
+        for(const [u,v,frame] of [[153,-3.75],[153,0],...counters,[51.2,0,'high-street'],
           [51.2,-22,'north-court'],[51.2,22,'south-court'],[51.2,0],
           [153,0],[153,-3.75],[175,-3.75]]){
           const delta=await p.evaluate(([u,v])=>{
@@ -137,8 +141,19 @@ try{
           },[u,v]);
           assert.ok(delta<.01,'walker blocked before '+u+','+v);
           await settle();
-          if(frame) await shot(frame);
+          if(frame==='vendor'){
+            const line=await p.evaluate(()=>{
+              const person=journey.world.creatures.near(journey.motion.location());
+              return person?.vendor && person.line;
+            });
+            assert.ok(line,'missing vendor at '+u+','+v);
+            await act('talk');
+            assert.equal(await p.locator('#tip').textContent(),line);
+            greetings.add(line);
+            if(greetings.size===3) await shot('vendor');
+          } else if(frame) await shot(frame);
         }
+        assert.equal(greetings.size,6,'each stall has its own greeting');
       }
       await act('board');await settle();await act('lounge');await settle();await shot('lounge');
       await act('bed');await settle();await shot('bed');

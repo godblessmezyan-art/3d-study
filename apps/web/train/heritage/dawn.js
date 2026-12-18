@@ -1,8 +1,9 @@
-import {planFor} from './plan.js';
+import {planFor,bazaar as stalls} from './plan.js';
 import {farms} from './farmland.js';
 import {piazza,townhouse} from './quarter.js';
 import {riseAt,hill} from './hill.js';
 import {dressPortal} from './portal.js';
+import {festoon} from './market.js';
 
 const {PI,sin,cos,atan2}=Math;
 const TAU=2*PI;
@@ -383,17 +384,24 @@ export function buildDawn(s,emit,block,far) {
       const wares=[[0xce7320,0xf9b245,0x982e1c],[0x7da746,0x98aa43,0xd4b343],
         [0x6d3040,0xba3523,0xe89037],[0x638138,0xcbb751,0x83a234]];
       for(let i=0;i<3;i++) {
-        const x=76+i*20,z=side*9;
+        const stall=stalls[i+(side===1?3:0)],{x,z}=stall;
         // Level roof and uprights on a stepped stone trading platform.
-        const bed=royal?riseAt(x-2,z)+.1:0;
+        const bed=royal?stall.bed:0;
+        const board=royal?'board':'rib';
         const at=frame(0,0,0,bed);
         if(royal) at('limestone',0xc9ae8c,x,-.87,z,8.12,1.98,4.67);
         const height=3.02+.14*(i+side),rise=1.27+.14*((i+2*side+4)%3);
-        at('rib',oak,x,.58,z,7.8,.94,3.81);
+        if(royal && !far) {
+          at(board,oak,x,.58,z-side*1.33,7.8,.94,1.16);
+          at(board,0xc88d57,x,1.069,z-side*1.34,7.99,.102,1.34);
+          at(board,0x72492d,x,.46,z+side*1.61,7.66,.7,.57);
+          at(board,0xc28e5d,x,.843,z+side*1.61,7.82,.083,.65);
+          for(const j of [-1,1]) at(board,oak,x+j*3.79,.461,z,.152,.69,3.66);
+        } else at('rib',oak,x,.58,z,7.8,.94,3.81);
         at(far?'hip':'awning',dyes[i],x,height,z,8.7,rise,4.94);
         block(x,z,3.94,2);
         if(far) continue;
-        for(const y of [.21,.98]) at('rib',0xb48655,x,y,z-side*1.98,7.86,.13,.16);
+        for(const y of [.21,.98]) at(board,0xb48655,x,y,z-side*1.98,7.86,.13,.16);
         for(const j of [-1,1]) {
           const u=x+j*4.39;
           at('rib',oak,x+j*3.94,(height+rise)*.5,z,.16,height+rise,.16);
@@ -402,8 +410,12 @@ export function buildDawn(s,emit,block,far) {
             at('rib',0x92653c,x+j*3.82,height+rise*.4,z+edge*1.12,.09,.13,2.67,0,edge*.48);
           }
           const cask=royal?frame(0,0,0,riseAt(u,z)+.14):at;
-          cask('drum',0x7c502e,u,.59,z,.47,1.18,.47);
-          for(const y of [.14,.84,1.11]) cask('gold',brass,u,y,z,.5,.062,.5);
+          cask(royal?'cask':'drum',royal?0x986239:0x7c502e,u,.59,z,.47,1.18,.47);
+          if(royal) cask('gold',oak,u,1.147,z,.43,.041,.43);
+          for(const y of [.14,.84,1.11]){
+            const radius=royal?(y===.84?.48:.456):.5;
+            cask('gold',brass,u,y,z,radius,.062,radius);
+          }
           block(u,z,.54);
         }
         const hook=x+side*3.28;
@@ -412,9 +424,9 @@ export function buildDawn(s,emit,block,far) {
         at('roof',brass,hook,height-.69,z-side*2.08,.25,.22,.25);
         for(let j=-3;j<=3;j++) {
           const u=x+j*1.05, colors=wares[(j+2*i+side+8)%wares.length];
-          at('rib',j%2?0x96643c:0x81502a,x+j*1.11,.58,z-side*1.94,1.08,.89,.13);
-          at('rib',0x986939,u,1.12,z-side*1.29,.98,.15,.87);
-          at('rib',0xc29460,u,1.24,z-side*1.71,.98,.15,.073);
+          at(board,j%2?0x96643c:0x81502a,x+j*1.11,.58,z-side*1.94,1.08,.89,.13);
+          at(board,0x986939,u,1.12,z-side*1.29,.98,.15,.87);
+          at(board,0xc29460,u,1.24,z-side*1.71,.98,.15,.073);
           for(const k of [-1,0,1]) {
             const r=.11+.019*((k+j+5)%3);
             at(royal?'produce':'fruit',colors[k+1],u+.251*k,1.19+r,z-side*(1.35-.18*(k===0)),r,r*(i===0?.69:1),r);
@@ -457,6 +469,7 @@ export function buildDawn(s,emit,block,far) {
         at('gold',gold,x,4.24,v,.51,.18,.51);
         if(royal) {
           // Cast brass hoops and a six-sided cage around the opal glass.
+          if(i<4) festoon(frame(0,0,0),x,side);
           for(const [y,r,h] of [[.39,.41,.09],[1.09,.23,.14],[3.85,.21,.11],[5.08,.54,.095]])
             at('gold',brass,x,y,v,r,h,r);
           for(let j=0;j<6;j++) {

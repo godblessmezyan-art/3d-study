@@ -4,7 +4,7 @@ import { site, nearby, randomAt } from './atlas.js';
 import { foil, whaleSkin } from './wildlife/whale.js';
 import { sunfalcon } from './wildlife/falcon.js';
 import { createFlora } from './flora.js';
-import { processionalWalk, royalTrees } from './heritage/plan.js';
+import { bazaar, processionalWalk, royalTrees } from './heritage/plan.js';
 import { riseAt } from './heritage/hill.js';
 import { createIslands } from './levitation.js';
 
@@ -198,7 +198,7 @@ function upload(mesh) {
 }
 // Tailored travelling uniform. Build the garment from elliptical cross
 // sections so the waist, hem and shoulders share a continuous silhouette.
-function outfit(a,b,coat) {
+function outfit(a,b,coat,vendor=false) {
   const gold=0xf2bd5e, cloth=new T.Color(coat).multiplyScalar(1.38);
   const velvet=new T.Color(coat).multiplyScalar(.47), leather=0x533329;
   const boots=0x39272a, linen=0xffedcb, hair=0x442a22, skin=0xe7ab83;
@@ -220,6 +220,31 @@ function outfit(a,b,coat) {
     geo.setIndex(f);geo.computeVertexNormals();dst.piece(geo,tint,0,0,0);
   }
   const strip=(color,x,y,z,w,h,d,angle=0)=>a.piece(new T.BoxGeometry(w,h,d),color,x,y,z,0,0,angle);
+  if(vendor) {
+    // Rolled sleeves, canvas apron and the dyed ribbon of a sun hat.
+    form(a,[[.57,.23,.16],[.97,.162,.13],[1.32,.204,.138],[1.41,.071,.074]],linen,.034,22);
+    form(a,[[.586,.239,.17],[.96,.173,.134],[1.012,.176,.138]],coat,.025,20);
+    form(a,[[.96,.182,.139],[1.016,.181,.147]],leather);
+    strip(cloth,0,1.154,.144,.26,.319,.012);
+    strip(velvet,0,1.094,.154,.17,.112,.015);
+    strip(0xeeba68,0,1.143,.165,.17,.014,.009);
+    a.oval(0,1.434,0,.084,.088,.083,skin);
+    form(a,[[1.331,.15,.131],[1.394,.109,.103],[1.439,.086,.084]],coat);
+    for(const s of [-1,1]){
+      strip(leather,.112*s,1.324,.135,.032,.125,.019,-s*.19);
+      a.oval(.11*s,1.29,.157,.012,.012,.008,gold);
+      a.oval(.209*s,1.216,.024,.081,.176,.085,linen,s*.148);
+      a.oval(.227*s,1.126,.046,.093,.064,.09,0xdabe91);
+      a.oval(.224*s,1.019,.113,.056,.14,.065,skin,.11*s);
+      a.oval(.207*s,.922,.143,.061,.073,.064,skin);
+    }
+    portrait();
+    form(a,[[1.628,.244,.25],[1.655,.194,.209],[1.67,.15,.148],
+      [1.75,.142,.141],[1.79,.09,.092],[1.799,.001,.001]],0xdfab60,.016,24);
+    form(a,[[1.66,.159,.161],[1.705,.153,.155]],coat,0,24);
+    form(a,[[1.625,.245,.251],[1.638,.246,.252]],0x9f642d,0,24);
+    return;
+  }
   form(a,[[.57,.243,.173],[.69,.224,.161],[.92,.161,.118],[1,.154,.114],
     [1.24,.193,.139],[1.337,.206,.119],[1.39,.142,.1],[1.4,.058,.065]],cloth,.023,28);
   form(a,[[.589,.245,.177],[.607,.241,.174]],gold,.023,28);
@@ -254,18 +279,21 @@ function outfit(a,b,coat) {
   strip(leather,-.182,.886,.079,.103,.119,.08,-.12);
   strip(0x885032,-.182,.913,.124,.107,.05,.02,-.12);
   a.oval(-.182,.9,.14,.012,.012,.009,gold);
-  // Shaped jaw, brow line, eyelids, ears, nose and a slight smile.
-  form(a,[[1.449,.03,.04,.044],[1.466,.067,.079,.034],[1.513,.094,.099,.024],
-    [1.561,.109,.107,.014],[1.625,.11,.11,.006],[1.683,.077,.085]],skin,0,20);
-  a.oval(0,1.583,-.053,.122,.134,.102,hair);
-  a.oval(0,1.546,.122,.016,.028,.017,0xd89873);
-  for(const s of [-1,1]){
-    a.oval(s*.102,1.547,.004,.02,.033,.021,skin);
-    a.oval(s*.099,1.59,.018,.016,.052,.043,hair,s*.13);
-    a.oval(s*.043,1.565,.112,.017,.007,.006,linen);
-    a.oval(s*.042,1.565,.118,.007,.008,.004,0x34251f);
-    a.oval(s*.044,1.583,.111,.025,.005,.005,hair,-s*.11);
-    a.oval(s*.012,1.507,.121,.014,.0035,.003,0x873f32,s*.16);
+  portrait();
+  function portrait() {
+    // Shaped jaw, brow line, eyelids, ears, nose and a slight smile.
+    form(a,[[1.449,.03,.04,.044],[1.466,.067,.079,.034],[1.513,.094,.099,.024],
+      [1.561,.109,.107,.014],[1.625,.11,.11,.006],[1.683,.077,.085]],skin,0,20);
+    a.oval(0,1.583,-.053,.122,.134,.102,hair);
+    a.oval(0,1.546,.122,.016,.028,.017,0xd89873);
+    for(const s of [-1,1]){
+      a.oval(s*.102,1.547,.004,.02,.033,.021,skin);
+      a.oval(s*.099,1.59,.018,.016,.052,.043,hair,s*.13);
+      a.oval(s*.043,1.565,.112,.017,.007,.006,linen);
+      a.oval(s*.042,1.565,.118,.007,.008,.004,0x34251f);
+      a.oval(s*.044,1.583,.111,.025,.005,.005,hair,-s*.11);
+      a.oval(s*.012,1.507,.121,.014,.0035,.003,0x873f32,s*.16);
+    }
   }
   // Peaked air-port cap with polished visor and a winged pin.
   form(a,[[1.617,.12,.121],[1.66,.141,.145],[1.696,.154,.163],
@@ -321,33 +349,48 @@ function figures(root,coat,coarse) {
     b.oval(0,-.29,0,.086,.35,.094,0x382d29);
   }
   const torso=a.finish(),leg=b.finish();
-  if(coat===robes[0]) {
+  const parts=[torso,leg,leg];
+  if(coat===robes[0] && !coarse) {
+    const vendor=artist(true);
+    outfit(vendor,null,coat,true);
+    parts.push(vendor.finish());
+  }
+  for(const body of parts) if(coat===robes[0] && body!==leg) {
     // Only the dyed cloth changes livery. Separate the wool from skin,
     // buttons, cravat and belt once, before the geometry is uploaded.
-    const rgb=torso.geometry.attributes.color;
+    const rgb=body.geometry.attributes.color;
     const wool=new Float32Array(rgb.count), dye=new T.Color(coat);
     for(let i=0;i<rgb.count;i++) {
       const exposure=rgb.getZ(i)/dye.b;
       if(Math.abs(rgb.getX(i)-dye.r*exposure)<1e-6 && Math.abs(rgb.getY(i)-dye.g*exposure)<1e-6)
         wool[i]=exposure;
     }
-    torso.geometry.setAttribute('wool',new T.BufferAttribute(wool,1));
-    torso.material.onBeforeCompile=shader=>{
+    body.geometry.setAttribute('wool',new T.BufferAttribute(wool,1));
+    body.material.onBeforeCompile=shader=>{
       shader.vertexShader='attribute float wool;\n'+shader.vertexShader.replace('#include <color_vertex>',`
         #include <color_vertex>
         vColor.xyz=wool>0.?instanceColor*wool:color;
       `);
     };
   }
-  const models=[torso,leg,leg].map(m=>instances(m,32,coarse?'resident-far':'resident-near',!coarse));
+  const models=parts.map((m,i)=>i===3?instances(m,bazaar.length,'resident-vendor',true):
+    instances(m,32,coarse?'resident-far':'resident-near',!coarse));
   // The uniform dye shader needs the instance colour attribute even
   // during precompilation, before the first resident enters the frustum.
-  if(coat===robes[0]) models[0].setColorAt(0,livery[0]);
+  if(coat===robes[0]){
+    models[0].setColorAt(0,livery[0]);
+    models[3]?.setColorAt(0,livery[0]);
+  }
   root.add(...models);
   return models;
 }
 const robes=[0x335779,0x5fa9aa,0x478467,0x45668c,0xca603c,0x602539,0x19545c,0x73647f];
 const livery=[0x335779,0x7d3541,0x31665c,0x68526f,0x405788,0x8d6332,0x4a3942].map(c=>new T.Color(c));
+const marketLines=[
+  '今早的果子刚从西坡送来，露水还没干呢。','走上坡顶就到教堂了，别错过门上的玫瑰窗。',
+  '穿过城门，沿着麦田走，就能看见风车。','河谷的葡萄熟了，傍晚来尝尝新榨的葡萄汁吧。',
+  '挑一串金黄的吧，带上列车正好当点心。','抬头看，灯下的星纹和教堂的花窗是一对。'
+];
 function residents(kind) {
   const root=new T.Group(), coat=robes[kind];
   const detail=figures(root,coat,false), distant=figures(root,coat,true), shadow=contactShadows(root), all=[...detail,...distant,shadow];
@@ -356,29 +399,42 @@ function residents(kind) {
   const people=[];
   return {root,people,update(s,t,night,low,visible) {
     const count=night>.6?10:32;
+    const royal=s.id==='0,0';
     for(const m of all) m.count=0;
     people.length=0;
     for(let i=0;i<count;i++){
       const u=t*.086+i*5.18, r=i<6?0:49+Math.floor(i%4)*21;
       const x=i<6?162-i*4+sin(u)*5:r*cos(u*.5), z=i<6?((i%2?-1:1)*(6+i*.73)):r*sin(u*.5);
-      const [px,pz,py]=kind===0 && i>=6 ? processionalWalk(i,t) :
+      // Reuse six daytime residents and the same instanced animation
+      // batches. The public interaction point follows each visible figure.
+      const vendor=royal && i>=10 && i%4===2 ? bazaar[(i-10)/4] : null;
+      const [px,pz,py,yaw,step,stride]=vendor?
+        [vendor.x-1.17,vendor.z-vendor.side*.27,0,
+          (vendor.side>0?pi:0)+.23*sin(t*.68+i),0,0]:
+        kind===0 && i>=6 ? processionalWalk(i,t,royal) :
         [i===0?175:x,i===0?-8:z,paving(kind,i===0?175:x,i===0?-8:z)];
-      const lift=s.id==='0,0'?riseAt(px,pz):0;
-      people.push({x:px+s.x,z:pz+s.z,y:s.y+lift,line:i%3===1?s.lore:lines[kind]});
+      const lift=vendor?vendor.bed+.12:royal?riseAt(px,pz):0;
+      const line=vendor?marketLines[(i-10)/4]:i%3===1?s.lore:lines[kind];
+      people.push({x:px+s.x,z:pz+s.z,y:s.y+lift,line,vendor:!!vendor});
       // Keep all inhabitants interactive, independent of visual quality.
       const d=visible(root.position.x+px,root.position.y+lift+.9,root.position.z+pz,1.1,low?165:275);
       if(d===Infinity) continue;
-      const models=d<(low?23:41) ? detail : distant;
-      const slot=models[0].count;
-      for(const m of models) m.count++;
+      const models=d<(vendor?(low?12:22):low?23:41) ? detail : distant;
+      const torso=vendor && models===detail ? models[3] : models[0];
+      const upper=torso.count++;
+      const slot=models[1].count++;
+      models[2].count++;
       if(kind===0) {
-        models[0].setColorAt(slot,livery[(i*3)%livery.length]);
+        torso.setColorAt(upper,livery[(i*3)%livery.length]);
         const breadth=.92+.17*randomAt(i,88), stature=.955+.106*randomAt(i,18);
         person.scale.set(breadth,stature,breadth);
       }
-      const pavingY=s.id==='0,0' && i>=6?.143:py;
-      person.position.set(px,pavingY+lift,pz);person.rotation.y=i===0?0:i<6?Math.sign(cos(u))*pi/2:-u*.5;person.updateMatrix();
-      models[0].setMatrixAt(slot,person.matrix);
+      const walking=royal && i>=6 && !vendor;
+      const swing=walking?sin(step)*stride:vendor||i===0?0:sin(t*4.7+i);
+      person.position.set(px,py+lift,pz);
+      person.rotation.y=yaw??(i===0?0:i<6?Math.sign(cos(u))*pi/2:-u*.5);
+      person.updateMatrix();
+      torso.setMatrixAt(upper,person.matrix);
       if(models===detail) {
         tmp.position.set(0,.006/person.scale.y,0);
         tmp.rotation.set(0,0,0);tmp.updateMatrix();
@@ -386,7 +442,16 @@ function residents(kind) {
       }
       for(let l=1;l<=2;l++){
         tmp.position.set(l===1?-.108:.108,.65,0);
-        tmp.rotation.x=i===0?0:sin(t*4.7+i)*(l===1?-.39:.39);tmp.updateMatrix();
+        tmp.rotation.x=swing*(l===1?-.39:.39);
+        if(walking) {
+          // Follow the grade under each boot, including on the steepest
+          // section. Lift the swinging foot and keep the support foot down.
+          const advance=-.65*sin(tmp.rotation.x)*person.scale.y;
+          const foot=riseAt(px+advance*sin(yaw),pz+advance*cos(yaw));
+          const liftFoot=.046*Math.max(0,cos(step)*(l===1?1:-1))*stride;
+          tmp.position.y=.65*cos(tmp.rotation.x)+(foot-lift+liftFoot)/person.scale.y;
+        }
+        tmp.updateMatrix();
         models[l].setMatrixAt(slot,tmp.matrix.premultiply(person.matrix));
       }
     }
@@ -448,7 +513,11 @@ export function createLife(scene) {
   root.add(avenue,traders,distantShips,...flock.map(f=>f.root));
   let crowd=[];
   return {
-    near(p){return crowd.find(n=>Math.hypot(n.x-p.x,n.z-p.z)<4.7 && Math.abs(p.y-n.y)<4);},
+    near(p){
+      // At a counter, keep the vendor selectable as passers-by walk past.
+      const close=(n,r)=>Math.hypot(n.x-p.x,n.z-p.z)<r && Math.abs(p.y-n.y)<4;
+      return crowd.find(n=>n.vendor && close(n,3.1))??crowd.find(n=>close(n,4.7));
+    },
     update(x,z,ox,oz,time,night,low,s,camera) {
       cull=!!camera;
       if(camera) {

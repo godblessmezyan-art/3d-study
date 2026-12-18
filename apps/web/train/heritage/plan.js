@@ -1,13 +1,31 @@
 import { randomAt } from '../atlas.js';
 import { riseAt } from './hill.js';
 
+// Stall decks are level on the sloping road. Use the same datum for
+// the vendor's soles and for the physical platform under the counter.
+export const bazaar=Array.from({length:6},(_,n)=>{
+  const side=n<3?-1:1,x=76+n%3*20,z=side*9;
+  return {x,z,side,bed:riseAt(x-2,z)+.1};
+});
+
 // Local coordinates in metres. Pilgrims keep to the cloister and the east road.
-export function processionalWalk(i,t) {
+export function processionalWalk(i,t,royal=false) {
   const phase=t*.014+i*5.18;
-  if(i%2) return [98+37*Math.sin(phase*1.9), (i%4===1?1:-1)*(1.2+i%3),.235];
+  if(i%2) {
+    const a=phase*1.9, side=i%4===1?1:-1;
+    const x=98+37*sin(a),lane=side*(1.2+i%3);
+    if(!royal) return [x,lane,.235];
+    // Round the two ends of the walk. The hips face the tangent and
+    // the step cycle follows distance travelled, slowing at each turn.
+    const dx=37*cos(a),dz=-.56*sin(a);
+    const leg=Math.floor((a+PI/2)/PI);
+    const distance=37*(2*leg+1+(leg%2?-1:1)*sin(a));
+    return [x,lane+.56*cos(a),.143,Math.atan2(dx,dz),distance*5.93+i,Math.min(1,hypot(dx,dz)*.072)];
+  }
   const a=phase*(i%4?1:-1);
   const r=63+1.2*Math.sin(i*3.7);
   const x=r*Math.cos(a), z=r*Math.sin(a);
+  if(royal) return [x,z,.143,-a+(i%4?0:PI),r*phase*5.93,1];
   return [x,z,x>0&&Math.abs(z)<6?.235:.152];
 }
 
