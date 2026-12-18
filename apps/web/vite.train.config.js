@@ -3,9 +3,9 @@ import { resolve } from 'node:path';
 import { multiplayerPlugin } from './train/multiplayer-server.js';
 
 const root = resolve(import.meta.dirname, 'train');
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root,
-  base: '/train-3D-2/',
+  base: command === 'build' ? '/train/' : '/train-3D-2/',
   publicDir: false,
   build: {
     outDir: resolve(root, '../dist-train'),
@@ -34,4 +34,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));
