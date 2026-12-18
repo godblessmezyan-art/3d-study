@@ -40,8 +40,9 @@ function terrainMesh(tile,material) {
 // until a complete replacement (including its vegetation) is available.
 export function createTerrain(scene) {
   const detail=detailNoise(), offsetXZ=new T.Vector2();
-  const material=createSurface(offsetXZ,detail);
-  const water=createWater(scene,detail), flora=createFlora(material.userData.crag);
+  const valley=scene.userData.atmosphere.basin;
+  const material=createSurface(offsetXZ,detail,valley);
+  const water=createWater(scene,detail), flora=createFlora(material.userData.crag,valley);
   const active=new Map(), wanted=new Map(), inflight=new Set();
   const stats=scene.userData.terrain={tiles:0,pending:0,ready:false,failed:false};
   const root=new T.Group();

@@ -142,7 +142,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       }
     }
   }
-  const trees=[], broad=[], stonepine=[], rocks=[], grass=[], shrubs=[], reeds=[];
+  const trees=[], broad=[], stonepine=[], rocks=[], grass=[], shrubs=[], reeds=[], shingle=[];
   // Interpolate on the very triangles used above so roots never hover, even
   // where a far tile samples the same slope at a coarser resolution.
   function elevation(u,v) {
@@ -217,6 +217,17 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       if(local.kind!==0 || local.w<.6) continue;
       const shelter=noise(x,z,21,959)*.75+noise(x,z,6,217)*.48;
       const vigor=hash(rx,rz,423);
+      // Fan gravel out from the exposed side of the bank. Follow the
+      // stitched triangles even where a shingle bed crosses the waterline.
+      if(!coverLod && local.dawn && bank<1.34 && shelter<.16 && vigor>.48){
+        for(let j=0;j<5;j++){
+          const a=u+hash(rx,rz,555+j)-.5, b=v+hash(rx,rz,565+j)-.5;
+          if(a<0 || a>=SIZE || b<0 || b>=SIZE) continue;
+          const base=elevation(a,b);
+          if(base>WATER-.12 && base<WATER+1.44)
+            scatter(shingle,a,base,b,.08+.36*hash(rx,rz,575+j)**2,rx+j,rz);
+        }
+      }
       if(bank<1.18 && bank>-.37 && shelter+.44*vigor>.24) {
         scatter(reeds,u,y,v,.67+vigor*.75,rx,rz);
       } else if(shelter<-.075 && vigor>.56) {
@@ -243,10 +254,18 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const meadow=noise(x,z,7,97);
       if (meadow<-.62) continue;
       scatter(grass,u,y,v,.23+hash(rx,rz,44)*.41+.13*meadow,rx,rz);
+      if(province.dawn && d>232 && d<540 && meadow>.08) {
+        const a=u+hash(rx,rz,732)*1.68-.84, b=v+hash(rx,rz,765)*1.68-.84;
+        if(a>=0 && a<SIZE && b>=0 && b<SIZE) {
+          const base=elevation(a,b);
+          if(base>WATER+.27) scatter(grass,a,base,b,.25+.31*meadow,rx+831,rz);
+        }
+      }
     }
   }
   const center=region(ox+64,oz+64);
   return {kind:center.kind, dawn:center.dawn && center.d<620, stonepine:new Float32Array(stonepine),
+    shingle:new Float32Array(shingle),
     positions, normals, colors, deposits, indices, trees:new Float32Array(trees), shrubs:new Float32Array(shrubs), reeds:new Float32Array(reeds),
     broad:new Float32Array(broad), rocks:new Float32Array(rocks), grass:new Float32Array(grass), wet};
 }

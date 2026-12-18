@@ -16,7 +16,10 @@ const palettes=[
   [0x908e85,0x696864,0xd0adff,0x696548],
 ];
 const TAU=Math.PI*2;
-export function createCivilization(scene){
+// At 640 x 360 across the lake these details are narrower than a pixel.
+// Preserve silhouettes, the stained glass and major gold ornaments.
+const dryDetails=new Set(['cordon','oriel','produce','grain','promenade','shade','post','reveal']);
+export function createCivilization(scene,daylight){
   const stone=new T.MeshStandardMaterial({roughness:.73});
   // Metric masonry coordinates keep the joint spacing uniform on scaled
   // instances, including tapered towers. Derivatives suppress distant moiré.
@@ -43,6 +46,7 @@ export function createCivilization(scene){
   const lanterns=new T.MeshStandardMaterial({roughness:.32,color:0xffedc2,emissive:0xffb95f});
   const lights=new T.MeshBasicMaterial({color:0xffffff});
   const trim=new T.MeshStandardMaterial({metalness:.26,roughness:.35});
+  daylight?.bind(trim,.28);
   // Radial grounding under the buildings, independent of sun and time of day.
   const occlusion=new T.ShaderMaterial({
     uniforms:{sunward:{value:scene.userData.sunDirection || new T.Vector3(0,1,0)}},
@@ -78,7 +82,11 @@ export function createCivilization(scene){
       vec3 f=fract(floor(canopy*32.)*vec3(.177,.367,.853));
       diffuseColor.rgb*=lit*(.85+.48*fract(1204.1*dot(f,f.zxy+.73)));`);
   };
-  const heritage=paints(), distant=skyline(), compact=compactKit();
+  const heritage=paints(scene.userData.atmosphere?.storm), distant=skyline(), compact=compactKit();
+  daylight?.bind(heritage.materials.rose,.53);
+  daylight?.bind(heritage.materials.render,.13);
+  daylight?.bind(heritage.materials.promenade,.12);
+  daylight?.bind(heritage.materials.clay,.09);
   const shapes={
     ...kit(),
     ...landmarkGeometry(),
@@ -502,6 +510,7 @@ export function createCivilization(scene){
         else if(key==='arch') geometry=shapes.localArch;
       }
       const mesh=new T.InstancedMesh(geometry,materials[key]||stone,poses.length);
+      if(s.id==='0,0' && dryDetails.has(key)) mesh.layers.set(1);
       mesh.name=bin;
       poses.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
       mesh.castShadow=mesh.receiveShadow=!far && key!=='lamp'&&key!=='shade';
@@ -542,6 +551,7 @@ export function createCivilization(scene){
       if(!current) return;
       if(!current.far) return current.group;
       standby??=city(current.s,false);
+      standby.group.position.copy(current.group.position);
       return standby.group;
     },
     update(x,z,ox,oz,time,night,low,height=0){

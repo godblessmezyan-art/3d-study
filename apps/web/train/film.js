@@ -181,7 +181,23 @@ export function createFilm(renderer,scene,camera) {
         // The first approach can also reveal the train interior at 64 m.
         // Compile the attached scene once, including its hidden meshes.
         renderer.compile(scene,camera);
-        if(!group.parent) renderer.compile(group,camera,scene);
+        const detached=!group.parent;
+        if(detached) renderer.compile(group,camera,scene);
+        // Compilation does not upload instance buffers or prepare vertex
+        // layouts. Warm the visible city and coach in the existing HDR
+        // target once, before terrain arrives, with minimal fragment work.
+        if(active) {
+          const viewport=buffer.viewport.clone();
+          try {
+            if(detached) scene.add(group);
+            buffer.viewport.set(0,0,4,4);
+            renderer.setRenderTarget(buffer);
+            renderer.render(scene,camera);
+          } finally {
+            buffer.viewport.copy(viewport);
+            if(detached) scene.remove(group);
+          }
+        }
       } finally {renderer.setRenderTarget(target);}
     },
     resize(width,height,low) {

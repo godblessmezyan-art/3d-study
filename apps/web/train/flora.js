@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { rushes } from './wildlife/rushes.js';
 import { hill } from './heritage/hill.js';
-import { hash, SIZE } from './land.js';
+import { hash, SIZE, WATER } from './land.js';
 import {canopy, canopyMaterial, treeTint} from './wildlife/canopy.js';
 
 const olive=new T.Color(0x4f6c38), lime=new T.Color(0xb1b85f);
@@ -28,16 +28,50 @@ function boulder(lod,variant) {
   return g;
 }
 
-function stoneMaterial(crag) {
+// A fan of five flowers shares one surveyed root and the reed wind shader.
+function wildflowers(variant) {
+  const points=[], colors=[], normals=[];
+  function face(a,b,c,color) {
+    points.push(...a,...b,...c);
+    for(let i=0;i<3;i++){
+      colors.push(...color);
+      normals.push(0,1,0);
+    }
+  }
+  for(let i=0;i<5;i++){
+    const angle=i*2.4, radius=.17+i*.12;
+    const x=radius*Math.cos(angle),z=radius*Math.sin(angle);
+    const h=.55+.42*hash(i,variant,613);
+    const center=[x,h,z], green=[.18,.55,.066];
+    face([0,-.14,0],[x+.017,h,z],[x-.017,h,z],green);
+    face([0,-.14,0],[x,h,z-.017],[x,h,z+.017],green);
+    face([x*.37,h*.37,z*.37],[x+.2,h*.67,z+.1],[x*.51,h*.54,z*.51],green);
+    for(let k=0;k<6;k++){
+      const a=angle+k*Math.PI/3;
+      const tip=t=>[x+.085*Math.cos(t),h+.036,z+.085*Math.sin(t)];
+      face(center,tip(a+.4),tip(a-.4),[1.25,1.19,1.02]);
+    }
+    face([x-.032,h+.018,z-.022],[x,h+.022,z+.032],[x+.032,h+.018,z-.022],[1.2,.45,.03]);
+  }
+  const g=new T.BufferGeometry();
+  for(const [key,list] of Object.entries({position:points,color:colors,normal:normals}))
+    g.setAttribute(key,new T.Float32BufferAttribute(list,3));
+  return g;
+}
+
+function stoneMaterial(crag,valley) {
   const m=new T.MeshStandardMaterial({color:0x928e83,roughness:.93});
   if(crag) m.onBeforeCompile=shader=>{
     shader.uniforms.stone={value:crag};
-    shader.vertexShader='varying vec3 vStone, vSlope;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    shader.uniforms.valley=valley;
+    shader.vertexShader='varying vec3 vStone, vSlope; varying float vBank;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vStone=position*.29+instanceMatrix[3].xyz*.23;
       vSlope=normal;
+      vec3 site=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+      vBank=site.y-(${WATER.toFixed(2)});
     `);
-    shader.fragmentShader='uniform sampler2D stone; varying vec3 vStone,vSlope;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform sampler2D stone; uniform float valley; varying vec3 vStone,vSlope; varying float vBank;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         vec3 w=vSlope*vSlope;
@@ -45,7 +79,10 @@ function stoneMaterial(crag) {
                  +texture2D(stone,vStone.xz).rgb*w.y
                  +texture2D(stone,vStone.xy).rgb*w.z;
         diffuseColor.rgb*=clamp(vec3(dot(rock,vec3(2.3,5.2,1.5))),.38,1.5);
-      `);
+        float wetBank=valley*(1.-smoothstep(.02,.63,vBank+rock.g*.51));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.41,.48,.53),wetBank);
+      `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.24,wetBank);`);
   };
   return m;
 }
@@ -108,8 +145,8 @@ function palmShape(lod) {
   return geometry;
 }
 
-export function createFlora(crag) {
-  const rock=stoneMaterial(crag), up=new T.Vector3(0,1,0), normal=new T.Vector3();
+export function createFlora(crag,valley={value:0}) {
+  const rock=stoneMaterial(crag,valley), up=new T.Vector3(0,1,0), normal=new T.Vector3();
   const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const foliage=canopyMaterial();
   const shore=material.clone(), clock={value:0};
@@ -131,30 +168,40 @@ export function createFlora(crag) {
     const variant=tile.variant??(hash(tile.cx,tile.cz,65)>.48?1:0);
     const key=name+lod+variant;
     if (!geometry.has(key)) {
-      const shape=cutout?canopy(name,lod,variant):name==='rocks'?boulder(lod,variant):name==='reeds'?rushes(lod,variant):palmShape(lod);
+      const shape=cutout?canopy(name,lod,variant):
+        name==='shingle'?new T.IcosahedronGeometry(.52,0).scale(1,.59,.83):
+        name==='flowers'?wildflowers(variant):
+        name==='rocks'?boulder(lod,variant):name==='reeds'?rushes(lod,variant):palmShape(lod);
       geometry.set(key,shape);
     }
-    const mesh=new T.InstancedMesh(geometry.get(key),cutout?foliage.material:name==='rocks'?rock:name==='reeds'?shore:material,data.length/6);
+    const stone=name==='rocks'||name==='shingle';
+    const bloom=name==='flowers';
+    const finish=cutout?foliage.material:stone?rock:name==='reeds'||bloom?shore:material;
+    const mesh=new T.InstancedMesh(geometry.get(key),finish,data.length/6);
     mesh.name=name;
     for (let i=0; i<data.length; i+=6) {
       const x=data[i], y=data[i+1], z=data[i+2], size=data[i+3], yaw=data[i+4], hue=data[i+5];
       transform.position.set(x,y,z);
       const tree=name==='trees' || name==='broad' || column || parasol;
-      const breadth=tree ? .87+(yaw%1)*.49 : name==='grass' ? 1.47:1;
+      const grass=name==='grass' && tile.dawn;
+      const breadth=tree ? .87+(yaw%1)*.49 : grass?1.18+(yaw%1)*1.47:name==='grass'?1.47:1;
       const depth=tree ? 1.07+(yaw%1)*.15:breadth;
       transform.rotation.set(0,yaw,tree?(yaw%1-.5)*(column?.047:.12):0);
-      if(name==='rocks') {
+      if(stone) {
         const stride=2<<tile.lod;
         const vertex=Math.round(x/stride)+(1+SIZE/stride)*Math.round(z/stride);
         normal.fromArray(tile.normals,vertex*3).normalize();
         transform.quaternion.setFromUnitVectors(up,normal);
         transform.rotateY(yaw);
-        transform.position.addScaledVector(normal,-.129*size);
+        transform.position.addScaledVector(normal,(name==='shingle'?-.047:-.129)*size);
       }
       transform.scale.set(size*breadth,size*(.77+hue*.39),size*depth);
       transform.updateMatrix();
       mesh.setMatrixAt(i/6,transform.matrix);
-      if(name==='shrubs') color.setRGB(.33+.45*hue,.79-hue*.24,.33+hue*.28);
+      if(bloom) color.setHex(hue<.34?0xffca56:hue<.63?0xbcabff:0xfffae8);
+      else if(name==='shingle') color.setRGB(.49+hue,.48+.8*hue,.43+.62*hue);
+      else if(tile.dawn && name==='grass') color.setRGB(.34+.57*hue,.62+.31*hue,.47+.15*hue);
+      else if(name==='shrubs') color.setRGB(.33+.45*hue,.79-hue*.24,.33+hue*.28);
       else if(column || parasol || (tile.dawn && name==='broad')) groveTint(color,name,hue);
       else if(tile.avenue) treeTint(color,hue);
       else if(tile.kind===3 && name==='trees') color.setRGB(1.67+hue,1.58+hue,3.37+hue);
@@ -166,11 +213,15 @@ export function createFlora(crag) {
     }
     mesh.castShadow=!low && !tile.lod && name!=='grass' && name!=='shrubs';
     mesh.receiveShadow=!tile.lod;
-    if (name==='grass') {
+    if (bloom || name==='shingle') {
+      mesh.castShadow=false;
+      mesh.layers.set(1);
+    }
+    if (name==='grass' || bloom) {
       // Use short patches so frustum culling removes vegetation behind the
       // player. The remaining patches thin out gradually beyond the meadow.
       mesh.computeBoundingSphere();
-      const center=new T.Vector3(), eye=new T.Vector3(), limit=low?33:62, full=mesh.count;
+      const center=new T.Vector3(), eye=new T.Vector3(), limit=bloom?25:low?33:62, full=mesh.count;
       mesh.onBeforeRender=(_,scene,camera)=>{
         center.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
         const distance=center.distanceTo(eye.setFromMatrixPosition(camera.matrixWorld));
@@ -222,6 +273,7 @@ export function createFlora(crag) {
       }
       if(tile.stonepine?.length) plant(group,tile,'stonepine',low);
       if(tile.reeds?.length) plant(group,tile,'reeds',low);
+      if(!low && tile.shingle?.length) plant(group,tile,'shingle',low);
       if(tile.shrubs?.length) plant(group,tile,'shrubs',low);
       if (tile.grass.length) {
         const patches=Array.from({length:16},()=>[]);
@@ -241,7 +293,19 @@ export function createFlora(crag) {
               patch[a]=patch[b];patch[b]=tmp;
             }
           }
-          plant(group,{...tile,variant:i%3===0?1:0},'grass',low,patch);
+          const local={...tile,variant:i%3===0?1:0};
+          plant(group,local,'grass',low,patch);
+          // Reuse surveyed grass positions, including the farm exclusion
+          // mask. Cluster in patches and avoid waterways and footpaths.
+          if(tile.dawn && !low && patch.length){
+            const flowers=[];
+            for(let j=0;j<patch.length;j+=6) {
+              const y=patch[j+1],size=patch[j+3],hue=patch[j+5];
+              if(size<.32 || y<WATER+.51 || hue>.19) continue;
+              flowers.push(patch[j],y,patch[j+2],size*1.52,patch[j+4],(hue*5.2+i*.37)%1);
+            }
+            plant(group,local,'flowers',low,flowers);
+          }
         }
       }
     },

@@ -92,7 +92,8 @@ for(const [cx,cz] of [[-6,-3],[-2,-2],[-1,0]]) for(let lod=0;lod<3;lod++) {
     }
     assert.equal(tile.reeds.length%6,0,'incomplete reed instance');
     if(!tile.wet || lod>=2) assert.equal(tile.reeds.length,0,'reeds outside near wet tiles');
-    for(const data of [tile.trees,tile.broad,tile.stonepine,tile.rocks,tile.grass,tile.shrubs,tile.reeds]) {
+    if(!tile.wet || lod>0) assert.equal(tile.shingle.length,0,'gravel outside near shore');
+    for(const data of [tile.trees,tile.broad,tile.stonepine,tile.rocks,tile.grass,tile.shrubs,tile.reeds,tile.shingle]) {
       for(let p=0;p<data.length;p+=6) {
         const x=data[p],z=data[p+2],y=triangleHeight(tile,x,z);
         const displaced=Math.abs(y-triangleHeight(raw,x,z))>=.001;
@@ -150,11 +151,20 @@ console.log({stitched,rootChecks,shorelines,reedRoots,reedSeams,maxError,maxCorr
 // the high-detail geometry cannot pass the per-clump triangle budget.
 const flora=createFlora(), reedTriangles=[], reedBudgets=[126,60,30];
 for(const lod of [0,1]) {
-  const tile={...generate(-1,0,lod),cx:-1,cz:0,lod};
+  // The west bank has both exposed gravel and sheltered reed beds.
+  const tile={...generate(-2,0,lod),cx:-2,cz:0,lod};
   assert.ok(tile.reeds.length>0,'empty Dawn shore fixture');
   for(const low of [false,true]) {
     const group=new T.Group();
     flora.add(group,tile,low);
+    for(const name of ['flowers','shingle']){
+      const detail=group.children.filter(m=>m.name===name);
+      assert.equal(detail.length>0,!low && lod===0,name+' quality band');
+      for(const mesh of detail){
+        assert.ok(mesh.count>0 && !mesh.castShadow && mesh.layers.mask===2);
+        assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+      }
+    }
     const beds=group.children.filter(mesh=>mesh.name==='reeds');
     assert.equal(beds.length,1,'one instanced reed bed per tile');
     const [bed]=beds, level=lod+Number(low);

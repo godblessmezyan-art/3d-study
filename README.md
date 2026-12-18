@@ -14,6 +14,8 @@ pnpm dev
 
 开发服务器默认运行在 `http://127.0.0.1:5188/train-3D-2/`。生产构建使用 `pnpm build`，输出到 `apps/web/dist-train`。
 
+仓库包含列车阅读器依赖的客户端和样式。书库后端独立运行，开发代理默认转到 `http://127.0.0.1:3000`。如需连接已有书库，在启动 Vite 前将 `TRAIN_ORIGIN` 设为提供 `/digital-study/` 的站点源地址。
+
 ## 验证
 
 ```powershell
@@ -21,6 +23,23 @@ pnpm verify
 ```
 
 浏览器回归测试需要设置 `SKYBOUND_URL`，Blender 网格检查需要本地 Blender 和 `BLENDER_BIN`。
+
+在可解析 Playwright 的环境中启动开发服务器，再开一个 PowerShell 窗口运行以下命令。没有书库时，`SKYBOUND_FIXTURE=1` 只为本机测试浏览器提供一本示例书。连接真实书库时取消该变量。可用 `CHROMIUM_PATH` 指定 Edge 或 Chromium。
+
+```powershell
+$env:SKYBOUND_URL='http://127.0.0.1:5188/train-3D-2/'
+$env:SKYBOUND_FIXTURE='1'
+$env:SKYBOUND_GPU='1'
+node scripts/verify-skybound-browser.mjs --cold --arcades
+node scripts/verify-skybound-browser.mjs --mobile
+node scripts/verify-skybound-browser.mjs --realms
+$env:FRAME_WIDTH='1920'
+$env:FRAME_APPROACH='1'
+$env:FRAME_SAMPLES='80'
+node scripts/skybound-frames.mjs capital street lake aerial grove night
+```
+
+截图与性能记录写入 `.shots/dawn/capital/`。精细档且支持浮点颜色缓冲时，测试会检查主街和城门的水面遮挡，以及湖畔的平面反射。
 
 ## 目录
 

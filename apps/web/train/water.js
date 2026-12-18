@@ -61,7 +61,7 @@ export function createWater(scene,detail) {
     detail:{value:detail},relief:{value:relief},clock:{value:0},offset:{value:new T.Vector2()},
     sunlight:{value:new T.Vector3()},night:{value:0},storm:scene.userData.atmosphere.storm,
     reflected:mirror.material.uniforms.tDiffuse,projection:mirror.material.uniforms.textureMatrix,
-    hasMirror:{value:false},level:{value:WATER}
+    hasMirror:{value:false},level:{value:WATER},basin:scene.userData.atmosphere.basin
   };
   const material=new T.ShaderMaterial({
     uniforms,fog:true,
@@ -89,7 +89,7 @@ export function createWater(scene,detail) {
       varying vec4 reflection;
       varying float bed;
       uniform sampler2D detail,reflected,relief;
-      uniform float night,storm,clock;
+      uniform float night,storm,clock,basin;
       uniform vec2 offset;
       uniform vec3 sunlight;
       uniform bool hasMirror;
@@ -162,6 +162,13 @@ export function createWater(scene,detail) {
         body*=mix(.42,1.,smoothstep(.01,.62,sunlight.y))*(1.-.54*storm);
         float foam=(1.-smoothstep(.02,.49,depth))*smoothstep(.1,.88,
           .24+.26*sin(depth*13.-clock*2.7+grain*4.)+4.*n.x+.33*grain);
+        // Break the continuous white strip into wavelets on the shallows.
+        float drift=texture2D(detail,p/32.+vec2(.003,-.002)*clock).r;
+        float line=depth+.062*sin(clock*1.82+grain*8.)+.1*(drift-.5);
+        float lace=(1.-smoothstep(.015,.13,abs(line-.062)))*
+          smoothstep(.32,.76,drift+.17*sin(36.*line-clock*2.7));
+        foam=mix(foam,.27*foam+.64*lace,basin*(1.-storm));
+        body*=1.+basin*(1.-smoothstep(.18,2.4,depth))*(drift-.5)*.37;
         body=mix(body,vec3(.83,.91,.9),foam);
         body=mix(body,mix(vec3(.14,.38,.49),vec3(.74,.84,1.),grain*.7+.25),climate.g*.91);
         body*=mix(vec3(1.),vec3(.065,.11,.2),night);
@@ -230,7 +237,9 @@ export function createWater(scene,detail) {
     }
     mesh.geometry.dispose();
   }
-  let captured=false;
+  let captured=false, lastShot=-Infinity;
+  const lastEye=new T.Vector3(), lastRotation=new T.Quaternion();
+  let lastFov,lastAspect;
   function reflect(renderer,world,camera){
     if(captured || camera.position.y<=WATER+.05 || camera.position.y>125 ||
        !renderer.extensions.has('EXT_color_buffer_float')) return;
@@ -241,12 +250,28 @@ export function createWater(scene,detail) {
     const visible=!this.userData.dawn || visibleWater(this,renderer,camera);
     if(visible) {
       captured=true;
-      material.visible=false;
-      try {
-        mirror.onBeforeRender(renderer,world,camera);
-        uniforms.hasMirror.value=true;
-        scene.userData.terrain.mirrored=true;
-      } finally {material.visible=true;}
+      const now=uniforms.clock.value, travel=camera.position.distanceToSquared(lastEye);
+      // At flight altitude a short step moves the reflected banks less than
+      // the wave distortion. Reproject with the matching texture matrix for
+      // at most one frame. Always refresh on cuts, zoom or origin changes.
+      const reuse=this.userData.dawn && camera.position.y>55 && now>lastShot &&
+        now-lastShot<.04 && travel>.001 && travel<3 &&
+        Math.abs(lastRotation.dot(camera.quaternion))>.99996 &&
+        camera.fov===lastFov && camera.aspect===lastAspect;
+      if(reuse) lastShot=-Infinity;
+      else {
+        material.visible=false;
+        try {
+          mirror.onBeforeRender(renderer,world,camera);
+          lastEye.copy(camera.position);
+          lastRotation.copy(camera.quaternion);
+          lastFov=camera.fov;
+          lastAspect=camera.aspect;
+          lastShot=now;
+        } finally {material.visible=true;}
+      }
+      uniforms.hasMirror.value=true;
+      scene.userData.terrain.mirrored=true;
     }
     // Begin *after* the nested reflection so its pixels cannot count.
     const p=probes.get(this);
@@ -277,6 +302,7 @@ export function createWater(scene,detail) {
     },
     update(ox,oz,t,low) {
       captured=low;
+      if(low || ox%4096!==uniforms.offset.value.x || oz%4096!==uniforms.offset.value.y) lastShot=-Infinity;
       if(scene.userData.terrain) scene.userData.terrain.mirrored=false;
       uniforms.hasMirror.value=false;
       uniforms.offset.value.set(ox%4096,oz%4096);

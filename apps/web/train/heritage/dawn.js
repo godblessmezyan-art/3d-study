@@ -455,6 +455,17 @@ export function buildDawn(s,emit,block,far) {
         at('lantern',alabaster,x,4.66,v,1.02,.95,1.02);
         at('roof',brass,x,5.1,v,.62,.83,.62);
         at('gold',gold,x,4.24,v,.51,.18,.51);
+        if(royal) {
+          // Cast brass hoops and a six-sided cage around the opal glass.
+          for(const [y,r,h] of [[.39,.41,.09],[1.09,.23,.14],[3.85,.21,.11],[5.08,.54,.095]])
+            at('gold',brass,x,y,v,r,h,r);
+          for(let j=0;j<6;j++) {
+            const angle=j*PI/3;
+            at('rib',oak,x+.478*cos(angle),4.68,v+.478*sin(angle),.062,.81,.062,-angle);
+          }
+          at('ball',gold,x,5.96,v,.114,.16,.114);
+          at('needle',gold,x,6.15,v,.079,.32,.079);
+        }
         block(x,v,.42);
       }
     }

@@ -11,6 +11,7 @@ import { createTable } from './table.js';
 import { createFlowers } from './flowers.js';
 import { createObjects } from './objects.js';
 import { createMovement } from './movement.js';
+import { dawnLight } from './heritage/daylight.js';
 
 function readingDesk(parent) {
   const table = createTable(), objects = createObjects(), flowers = createFlowers();
@@ -50,10 +51,11 @@ export function createScene(canvas, train, audio, options) {
   // The reflection camera keeps layer zero. Sub-pixel shutter hardware
   // and iron railings belong to the player's main camera only.
   camera.layers.enable(1);
-  const sky = createSky(scene), terrain = createTerrain(scene), cities = createCivilization(scene);
+  const daylight=dawnLight();
+  const sky = createSky(scene), terrain = createTerrain(scene), cities = createCivilization(scene,daylight);
   const film = createFilm(renderer,scene,camera);
   const creatures = createLife(scene), weather = createWeather(scene);
-  const coach = createCoach(), desk = readingDesk(coach.group);
+  const coach = createCoach(daylight), desk = readingDesk(coach.group);
   const blocked=(x,z)=>terrain.blocked(x,z)||cities.blocked(x,z);
   const motion = createMovement(train,coach,{blocked});
   const car=coach.group;
@@ -113,6 +115,7 @@ export function createScene(canvas, train, audio, options) {
     scene.userData.groundLevel=region.y;
     const night = sky.update(camera,time,hour,low,ox,oz);
     weather.update(camera,time,night,low,region,options.weather,ox,oz,train);
+    daylight.update(basin,scene.userData.atmosphere,scene.userData.filmActive);
     terrain.update(p.x,p.z,ox,oz,time,low,p.y);
     cities.update(p.x,p.z,ox,oz,time,night,low,p.y);
     creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera);
@@ -121,6 +124,7 @@ export function createScene(canvas, train, audio, options) {
     coach.update(elapsed,train.speed,body.door,night,dist,!train.landed);
     desk.update(time,pose,night,dist<13);
     if(!prepared){
+      coach.prepare(renderer);
       const model=cities.capitalModel();
       if(model) film.prepare(model);
       prepared=true;
@@ -140,6 +144,7 @@ export function createScene(canvas, train, audio, options) {
   function dispose() {
     if(disposed) return;
     disposed=true;
+    daylight.dispose();
     terrain.dispose(); cities.dispose(); creatures.dispose(); weather.dispose(); sky.dispose();
     const used = new Set();
     function free(x) {

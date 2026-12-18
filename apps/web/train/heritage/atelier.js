@@ -104,7 +104,40 @@ export function kit() {
 
 // One texture set per surface. Size comes from the instance's basis,
 // so a tower and a chimney share the same physical masonry courses.
-function dressed(maps,paving=false,curve=false,homes=false,finish='') {
+// The emblem is in metres on the sloping paving itself. Fade the inlay
+// before its narrow bands alias, and keep the original joints and wear.
+const processionalStone=`
+  float lateral=abs(bay.y);
+  float footprint=max(.002,length(fwidth(bay.xy))*.48);
+  float avenue=smoothstep(43.,46.,bay.x)*(1.-smoothstep(130.,133.,bay.x));
+  float border=abs(lateral-4.54);
+  float edge=1.-smoothstep(.17-footprint,.17+footprint,border);
+  float fillet=1.-smoothstep(.019-footprint,.019+footprint,abs(border-.124));
+  float weave=abs(fract(bay.x*1.25)-.5)*.28+border;
+  float studs=1.-smoothstep(.066-footprint,.066+footprint,weave);
+  vec2 emblem=vec2(bay.x-(bay.x>94.?114.:74.),bay.y);
+  float r=length(emblem);
+  vec2 q=abs(emblem);
+  vec2 diagonal=abs(vec2(emblem.x+emblem.y,emblem.x-emblem.y))*.7071;
+  float ray=min(.179*max(q.x,q.y)+min(q.x,q.y),
+                .255*max(diagonal.x,diagonal.y)+min(diagonal.x,diagonal.y));
+  float star=1.-smoothstep(.344-footprint,.344+footprint,ray);
+  float rings=min(abs(r-2.12),min(abs(r-1.93),abs(r-.53)));
+  float rim=1.-smoothstep(.039-footprint,.039+footprint,rings);
+  float base=1.-smoothstep(2.19-footprint,2.19+footprint,r);
+  float metal=max(edge*max(fillet,studs),max(star,rim));
+  float inlay=max(edge,base)*avenue*(1.-smoothstep(.055,.24,footprint));
+  float grain=clamp(dot(diffuseColor.rgb,vec3(.52,1.5,.22)),.21,1.26);
+  vec3 pattern=mix(vec3(.064,.134,.155),vec3(.93,.54,.18),metal)*grain;
+  float wear=avenue*(1.-smoothstep(.12,.71,abs(lateral-1.21)));
+  float variation=sin(bay.x*.72+sin(bay.y*1.8))*.066+sin(bay.y*2.1+.4*bay.x)*.039;
+  diffuseColor.rgb*=1.+variation+.095*wear;
+  diffuseColor.rgb=mix(diffuseColor.rgb,pattern,inlay*.89);
+  float damp=pavingRain*(.68+variation*2.);
+  diffuseColor.rgb*=1.-.31*damp;
+`;
+
+function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
   const m=new T.MeshStandardMaterial({...maps,roughness:.89});
   if(finish==='piazza') m.vertexColors=true;
   if(finish==='piazza') m.emissive.setHex(0xffa357);
@@ -136,6 +169,7 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='') {
         ${finish==='plaster'?'diffuseColor.rgb=mix(diffuseColor.rgb,vColor.rgb,.38);':''}
       #endif
       ${finish==='piazza'?`
+        ${processionalStone}
         // Repeated pools under the ten actual lamps. One analytic falloff
         // instead of adding ten point lights to every material in the scene.
         vec2 lightPos=vec2(57.+17.*clamp(floor((bay.x-57.)/17.+.5),0.,4.),6.);
@@ -184,8 +218,22 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='') {
         float shade=.5+.5*smoothstep(.035,.109,-reveal);
         vec3 glass=mix(vec3(.018,.033,.043),vec3(.15,.285,.385),skylight)*shade;
         diffuseColor.rgb=mix(diffuseColor.rgb,glass,pane*fade);
-        totalEmissiveRadiance=emissive*pane*step(.42,age)*fade*shade;
+        // Soft folds just behind the glass. Vary how far each curtain
+        // draws back and retain the dark crossbars of the original mask.
+        float drape=abs(p.x)-(.045+.13*age+.048*cos(p.y*8.));
+        float veil=smoothstep(-aa,aa,drape)*step(.24,age)*fade;
+        float folds=.72+.28*cos(p.x*112.+age*14.+p.y*2.);
+        vec3 fabric=mix(vec3(.27,.16,.105),vec3(.44,.363,.24),age);
+        diffuseColor.rgb=mix(diffuseColor.rgb,fabric*folds*shade,veil*pane*.76);
+        totalEmissiveRadiance=emissive*pane*step(.42,age)*fade*shade*(1.-veil*.48);
       `:''}`);
+    if(finish==='piazza') {
+      sh.uniforms.pavingRain=rain;
+      sh.fragmentShader='uniform float pavingRain;\n'+sh.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.37,inlay*(.34+.52*metal));
+        roughnessFactor=mix(roughnessFactor,.16,clamp(damp+wear*.19,0.,.88));`);
+    }
     // Keep the stone normal and roughness off the window glass.
     if(homes) sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
@@ -222,7 +270,7 @@ function maps(diff,normal,arm,albedo) {
   return {map,normalMap,roughnessMap,aoMap:roughnessMap,aoMapIntensity:.7};
 }
 
-export function paints() {
+export function paints(rain={value:0}) {
   const stone=maps(new URL('./stone_wall_02_diff_1k.jpg',import.meta.url),
     new URL('./stone_wall_02_nor_gl_1k.jpg',import.meta.url),
     new URL('./stone_wall_02_arm_1k.jpg',import.meta.url),'#5e5046');
@@ -317,13 +365,18 @@ export function paints() {
   const timber=new T.MeshStandardMaterial({roughness:.82});
   const joinery=new T.MeshStandardMaterial({roughness:.74,vertexColors:true});
   joinery.onBeforeCompile=sh=>{
-    sh.vertexShader=sh.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+    sh.vertexShader='varying vec2 slats;\n'+sh.vertexShader.replace('#include <color_vertex>',`#include <color_vertex>
+      slats=vec2(position.y,step(.99,color.r));
       if(color.r<.99) vColor.rgb=color.rgb;`);
+    sh.fragmentShader='varying vec2 slats;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      float band=fract(slats.x*10.);
+      float bevel=smoothstep(.02,.28,band)*(1.-smoothstep(.86,1.,band));
+      diffuseColor.rgb*=1.+slats.y*(bevel*.72-.43)*(1.-smoothstep(.021,.095,fwidth(slats.x)));`);
   };
   const seconds={value:0};
   const materials={...pastureMaterials(seconds),awning:canvas,fruit:timber,archway:wall,steeple:tile,ashlar:wall,street,square:street,facade,drum:dressed(stone,false,true),
     slate:tile,hip:tile,rib:timber,reveal:timber,lancet:glass,rose:glass,banner:silk,
-    limestone:dressed(blocks,false,false,false,'limestone'),promenade:dressed(pavers,true,false,false,'piazza'),
+    limestone:dressed(blocks,false,false,false,'limestone'),promenade:dressed(pavers,true,false,false,'piazza',rain),
     loggia,render,clay,casement:joinery,balcony:joinery,produce:timber};
   return {materials,update(night,time){
     seconds.value=time;

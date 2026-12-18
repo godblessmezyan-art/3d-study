@@ -138,12 +138,14 @@ export function canopy(name,lod,variant) {
       }
       const span=(.114+.059*random())*[1,1.23,1.48][lod];
       const level=.77+.42*u+.16*random();
-      spray(2,tip,a+.44,.25,span*1.27,span*.76,tint,level);
+      // Lay needles across the bough, with smaller broken sprays on top.
+      // A vertical full-size conifer card reads as a spike at lake level.
+      spray(2,tip,a+.44,.87,span*1.27,span*.81,tint,level);
       if(lod<2 || i%2===0) spray(2,tip,a+2.12,1.26,span,span*1.26,tint,level);
       if(lod===0) for(let j=0;j<4;j++) {
         const b=a+j*1.57;
         const tuft=new V(tip.x+Math.cos(b)*.085,y+.043*random(),z+Math.sin(b)*.089);
-        spray(2,tuft,b+1.57,-.96+.53*random(),span*.72,span*.82,tint,level+.17,.72);
+        spray(j%2?1:2,tuft,b+1.57,-1.16+.5*random(),span*.85,span*.77,tint,level+.23,.9);
       }
     }
   } else if(name==='shrubs') {

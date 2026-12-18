@@ -22,13 +22,25 @@ function pattern(w, h, paint) {
 function gaugeFace(ctx, cell, unit, step) {
   ctx.save();
   ctx.translate(256 + 512*cell, 256);
-  ctx.fillStyle = '#173135';
+  const enamel=ctx.createRadialGradient(-40,-64,28,0,0,256);
+  enamel.addColorStop(0,'#305558');
+  enamel.addColorStop(.81,'#102a2d');
+  enamel.addColorStop(1,'#040d12');
+  ctx.fillStyle = enamel;
   ctx.fillRect(-256,-256,512,512);
+  ctx.strokeStyle='#b78c51';
+  for(const r of [135,201,245]){
+    ctx.lineWidth=r===245?5:2;
+    ctx.beginPath();
+    ctx.arc(0,0,r,.75*pi,2.25*pi);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#ffe3a9';
   ctx.textAlign = 'center';
-  ctx.font = '26px serif';
+  ctx.font = 'bold 30px serif';
   ctx.fillText(unit,0,85);
   ctx.fillText('✦',0,-75);
+  ctx.font = 'bold 26px serif';
   for (let i = 0; i <= 40; i++) {
     const angle = (i / 40 - .5) * 1.5 * pi;
     ctx.save();
@@ -37,7 +49,7 @@ function gaugeFace(ctx, cell, unit, step) {
     ctx.fillRect(-2,-238,4,i % 5 ? 17 : 36);
     ctx.translate(0,-171);
     ctx.rotate(-angle);
-    if (!(i % 5)) ctx.fillText(String(i * step),0,8);
+    if (!(i % 5)) ctx.fillText(String(Number((i*step).toFixed(1))),0,8);
     ctx.restore();
   }
   ctx.restore();
@@ -79,13 +91,13 @@ function paintRug(ctx) {
   }
 }
 
-function makeMaterials(rand) {
+function makeMaterials(rand,daylight) {
   const timber = pattern(512,256,ctx => {
-    ctx.fillStyle = '#f6eada';
+    ctx.fillStyle = '#efe3d7';
     ctx.fillRect(0,0,512,256);
     for (let i=0; i<1100; i++) {
       ctx.lineWidth = .1 + rand() * 1.7;
-      ctx.strokeStyle = rand() > .23 ? '#62311224' : '#ffffff80';
+      ctx.strokeStyle = rand() > .23 ? '#5c291c30' : '#fff3d354';
       const y = rand()*280 - 12, start = rand()*800 - 400;
       ctx.beginPath();
       for (let x = start; x < start + 420; x+=7) {
@@ -103,18 +115,34 @@ function makeMaterials(rand) {
       ctx.fillRect(i,0,1,128);
     }
   });
+  // A separate seed keeps the library and other decorations unchanged.
+  const brushed=pattern(256,256,ctx=>{
+    let seed=531;
+    const sample=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+    ctx.fillStyle='#aaa';
+    ctx.fillRect(0,0,256,256);
+    for(let i=0;i<1300;i++){
+      ctx.fillStyle=sample()<.45?'#fff3':'#24150822';
+      ctx.fillRect(sample()*330-90,sample()*256,sample()*93,.36+sample());
+    }
+  });
+  brushed.colorSpace=T.NoColorSpace;
   const finish = props => new T.MeshStandardMaterial({ vertexColors:true, ...props });
-  return {
-    wood:finish({map:timber, roughness:.38}),
-    cloth:finish({map:textile, side:T.DoubleSide}),
+  const materials={
+    wood:finish({map:timber,roughnessMap:timber,roughness:.48,bumpMap:timber,bumpScale:.0016}),
+    cloth:finish({map:textile,side:T.DoubleSide,roughness:.87}),
     carpet:finish({map:pattern(256,256,paintRug)}),
     paint:finish({roughness:.32, metalness:.1}),
-    metal:finish({roughness:.29, metalness:.48}),
+    metal:finish({roughnessMap:brushed,roughness:.45,metalness:.62}),
     bulb:finish({emissive:0xffbf66, emissiveIntensity:1.4}),
-    dial:finish({map:pattern(2560,512,instruments), emissive:0x170e06}),
-    pane:new T.MeshPhongMaterial({color:0xafdbe1, opacity:.055, transparent:true, depthWrite:false,
-      shininess:90, specular:0xfff5dc, side:T.DoubleSide, forceSinglePass:true}),
+    dial:finish({map:pattern(2560,512,instruments),roughness:.36,emissive:0xffdb9f}),
+    pane:new T.MeshStandardMaterial({color:0x9abecd,opacity:.046,transparent:true,depthWrite:false,
+      metalness:.53,roughness:.13,side:T.DoubleSide,forceSinglePass:true}),
   };
+  materials.dial.emissiveMap=materials.dial.map;
+  for(const [kind,gain] of Object.entries({metal:.74,wood:.18,paint:.23,pane:.9,cloth:.26}))
+    daylight?.bind(materials[kind],gain);
+  return materials;
 }
 
 // Bake rigid components directly into a single indexed draw per finish.
@@ -159,6 +187,7 @@ function batch(parent, materials) {
         geometry.setAttribute(key,new T.Float32BufferAttribute(data[key],key === 'uv' ? 2 : 3));
       }
       geometry.setIndex(data.index);
+      geometry.computeBoundingSphere();
       const mesh = new T.Mesh(geometry,materials[kind]);
       mesh.name = 'Coach / '+kind;
       mesh.castShadow = kind === 'paint' || kind === 'wood' || kind === 'cloth';
@@ -511,6 +540,7 @@ function sleeper({box,cylinder,orb},rand) {
 function controls({box,cylinder,add,orb},group,materials) {
   box('wood',walnut,0,1.592,-9.321,3.085,.93,.805,.079);
   box('wood',cherry,0,2.036,-9.288,3.17,.157,1.207,.053);
+  for(const z of [-8.75,-8.781,-9.077]) box('metal',gold,0,2.115,z,2.38,.003,.006);
   box('metal',gold,0,2.034,-8.679,3.048,.021,.033);
   box('paint',green,0,2.145,-9.449,2.822,.512,.519,.086);
   box('metal',bronze,0,2.356,-9.168,2.639,.019,.045);
@@ -538,6 +568,12 @@ function controls({box,cylinder,add,orb},group,materials) {
   for (const [index,[x,r]] of gauges.entries()) {
     cylinder('metal',bronze,x,2.243,-9.156,r+.029,.117,half,0,r+.029,36);
     cylinder('metal',gold,x,2.243,-9.094,r+.011,.028,half,0,r+.011,36);
+    add('metal',gold,new T.TorusGeometry(r+.006,.007,6,40),x,2.243,-9.077);
+    for(const side of sides) {
+      const u=x+side*(r+.019);
+      cylinder('metal',gold,u,2.243,-9.093,.006,.012,half);
+      box('metal',iron,u,2.243,-9.086,.009,.0016,.001,0,0,0,.64*side);
+    }
     const dial = new T.CircleGeometry(r,40);
     const uv = dial.attributes.uv;
     for (let j=0; j<uv.count; j++) uv.setX(j,(index+uv.getX(j))/gauges.length);
@@ -603,12 +639,12 @@ function distantCoach(materials) {
   return shell;
 }
 
-export function createCoach() {
+export function createCoach(daylight) {
   let seed=43254;
   const rand=() => ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const group = new T.Group();
   group.name = '无尽旅途 · 02';
-  const materials = makeMaterials(rand);
+  const materials = makeMaterials(rand,daylight);
   materials.badge = new T.MeshStandardMaterial({map:pattern(1024,160,nameplate)});
   const interior = new T.Group(), distant = distantCoach(materials);
   group.add(interior,distant);
@@ -653,6 +689,14 @@ export function createCoach() {
     steps.position.x = -.99*(1-T.MathUtils.smoothstep(open,0,.72));
     needle.rotation.z = (.5-Math.min(1,Math.abs(speed)*3.6/320))*1.5*pi;
     materials.bulb.emissiveIntensity = 1.16 + 1.92*night;
+    materials.dial.emissiveIntensity = .21+.6*night;
   }
-  return {group,update,obstacles};
+  // Upload the cabin atlases while the terrain workers are busy, even if
+  // the first camera only sees the distant shell. Compiling the materials
+  // alone doesn't allocate the canvas textures or their mip chains.
+  function prepare(renderer) {
+    for(const {map} of Object.values(materials)) if(map?.isCanvasTexture) renderer.initTexture(map);
+    renderer.initTexture(materials.metal.roughnessMap);
+  }
+  return {group,update,obstacles,prepare};
 }

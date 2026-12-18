@@ -17,7 +17,7 @@ const surface = `
   uniform sampler2D cragColor, cragNormal, cragRoughness;
   uniform sampler2D soilColor, soilNormal, soilRoughness, mossColor, geologicalNoise;
   uniform vec2 terrainOrigin;
-  uniform float geologyReady;
+  uniform float geologyReady, valley;
   struct Sample {
     vec3 tint;
     vec3 perturb;
@@ -90,6 +90,13 @@ const surface = `
       rough = mix(rough,matte,cover);
     }
     float wet = shore*(1.-smoothstep(-.6,1.,p.y));
+    // Reuse wrapped noise to grade exposed shale and the wet sand band.
+    float lowland=valley*(1.-smoothstep(13.,55.,p.y))*(1.-snow);
+    float pasture=smoothstep(-.31,.31,patches+fine.r*.54+warp.z*.36);
+    tint*=mix(vec3(1.),mix(vec3(1.16,.94,.84),vec3(.74,1.09,.97),pasture),
+              lowland*(1.-shore)*(1.-cover));
+    wet=mix(wet,1.-smoothstep(-1.54,-.72,p.y+fine.r*.57+warp.z*.24),lowland);
+    tint*=1.+lowland*shore*clamp(.68*fine.b+.43*warp.g,-.29,.35);
     tint = mix(tint,vec3(1.04,1.09,1.11),snow*.83)*(1.-wet*.36);
     detail -= n*dot(detail,n);
     detail *= mix(1.85,1.18,cover)*(1.-snow*.6)*(1.-.58*smoothstep(340.,880.,dist));
@@ -97,12 +104,12 @@ const surface = `
   }
 `;
 
-export function createSurface(offset,noise) {
+export function createSurface(offset,noise,valley) {
   const loader = new T.TextureLoader();
   const ready = { value: 0 };
   const maps = {cragColor,cragNormal,cragRoughness,soilColor,soilNormal,soilRoughness,mossColor};
   const textures = [];
-  const uniforms = {terrainOrigin:{value:offset},geologyReady:ready,geologicalNoise:{value:noise}};
+  const uniforms = {terrainOrigin:{value:offset},geologyReady:ready,geologicalNoise:{value:noise},valley};
   let loaded=0;
   for (const [name,url] of Object.entries(maps)) {
     const map = loader.load(url,()=>{
