@@ -18,7 +18,7 @@ CONF = HOME / "conf/conf.d/wxhappylife.conf"
 ROOT = HOME / "www/train-3D-2"
 BACKUPS = Path("/opt/digital-study-backups")
 LIMIT = 32 * 1024 * 1024
-ASSET = r"assets/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:js|css|svg|webp|png|jpg|avif|woff2|ogg|mp3)"
+ASSET = r"assets/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:js|css|svg|webp|png|jpg|avif|woff2|glb|ogg|mp3)"
 PAIR = re.compile(
     rb"(?m)^[ \t]*location\s+=\s+/train-3D\s*\{[^{}]*\}\s+"
     rb"location\s+\^~\s+/train-3D/\s*\{[^{}]*\}"
