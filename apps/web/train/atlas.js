@@ -1,9 +1,11 @@
 // A deterministic atlas shared by workers, flight control and the map.
 // Rendering, navigation, and worker code import the same seed.
-export const WORLD = '艾瑟兰';
-export const SEED = 0x73a4b15e;
-export const GENERATOR_VERSION = 4;
-export const WORLD_ID = SEED.toString(16)+'-'+GENERATOR_VERSION;
+import {WORLD_CONFIG, worldId} from './world-config.js';
+
+export const WORLD = WORLD_CONFIG.world;
+export const SEED = WORLD_CONFIG.seed;
+export const GENERATOR_VERSION = WORLD_CONFIG.generatorVersion;
+export const WORLD_ID = worldId(WORLD_CONFIG);
 // Site indices identify kingdoms, not terrain tiles. A province spans the
 // old flight interval. Keep capital IDs stable when changing this spacing.
 export const PROVINCE = 1850;

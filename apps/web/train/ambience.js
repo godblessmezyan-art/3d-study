@@ -119,7 +119,7 @@ function engine() {
   const rumble=sustain(falls,'lowpass',585),spray=sustain(falls,'bandpass',2550);
   const source=stream(drops[1]);
   let lastThunder=-5;
-  function update(camera,trainGroup,speed,outside,night,walking,precipitation=0,thunder=false,world) {
+  function update(camera,trainGroup,train,outside,night,walking,precipitation=0,thunder=false,world) {
     const now = ctx.currentTime;
     const dt = prev < 0 ? 0 : Math.min(.25,now-prev);
     prev = now;
@@ -171,18 +171,19 @@ function engine() {
         }
       }
     }
-    const v = Math.abs(speed);
-    const load = Math.min(v/35,1);
+    const v = Math.abs(train.speed);
+    const load = Math.min(v/80,1);
+    const effort = Math.min(1,train.power+Math.abs(train.climb)/60);
     const moving = Math.min(v/2,1);
     hornGain = outside ? 1 : .6;
-    smooth(motor.pitch, 46 + 26*load);
-    smooth(motor.amp,.007 + .021*load);
-    smooth(gears.pitch, 105 + 113*load);
-    smooth(gears.amp,.009*moving + .002*load);
+    smooth(motor.pitch, 46 + 30*load + 11*effort);
+    smooth(motor.amp,.007 + .012*load + .017*effort);
+    smooth(gears.pitch, 105 + 140*load);
+    smooth(gears.amp,.005*moving + .008*effort);
     smooth(rolling.pitch, 164 + 160*load);
     smooth(rolling.amp,(.20*moving+.33*load)*(outside?1:.77));
-    smooth(hiss.pitch,520 + 840*load);
-    smooth(hiss.amp,(.02*moving+.075*load)*(outside?1:.42));
+    smooth(hiss.pitch,520 + 840*load + 620*train.brake);
+    smooth(hiss.amp,(.02*moving+.075*load+.23*train.brake)*(outside?1:.42));
     for (const [i,wind] of breeze.entries()) {
       const gust = .5+.29*Math.sin(.43*now+2*i)+.21*Math.sin(now*.78-i);
       smooth(wind.pitch,(outside?420:235)+gust*(pass?580:330),.25);

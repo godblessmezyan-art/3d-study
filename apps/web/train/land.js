@@ -5,9 +5,10 @@ import { insideFrost, shape as frostShape } from './frost/plan.js';
 import { createErosion } from './geology/erosion.js';
 import { hill } from './heritage/hill.js';
 import { plainEdge } from './heritage/bounds.js';
+import { WORLD_CONFIG } from './world-config.js';
 
 export const WATER = -1.55;
-export const SIZE = 128;
+export const SIZE = WORLD_CONFIG.chunk.size;
 
 export function hash(x, z, seed = 0) {
   let n = Math.imul(x, 1597334677) ^ Math.imul(z, 3812015801) ^ seed ^ SEED;

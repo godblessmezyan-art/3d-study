@@ -43,7 +43,10 @@
       <div id="joystick" aria-label="拖动行走"><i></i></div>
       <button id="jump" class="glass" aria-label="跳跃">跳跃</button>
       <div class="telemetry">
-        <div id="bearing" class="glass"><span id="course"></span><span id="alt"></span><span id="airspeed"></span></div>
+        <div id="bearing" class="glass">
+          <span id="course"></span><span id="alt"></span><span id="airspeed"></span>
+          <span id="effort"></span><span id="stopping"></span>
+        </div>
         <button id="pilot" class="glass" title="取消巡航或降落" hidden></button>
         <div id="tip" role="status"></div>
         <button class="glass" id="invitation" hidden></button>
@@ -55,11 +58,12 @@
         <button data-key="KeyX" title="向右横移 X" aria-label="向右横移">→</button>
         <button data-key="KeyQ" title="上升 Q" aria-label="上升">↑</button>
         <button data-key="KeyE" title="下降 E" aria-label="下降">↓</button>
-        <button id="slow" data-icon="minus" aria-label="减速"></button>
+        <button id="slow" data-icon="minus" aria-label="减速" title="点按降低定速，长按制动，停稳后再按倒车 S"></button>
         <button id="power" title="切换巡航速度"><b id="throttle">启航</b><small id="target">108 km/h</small></button>
-        <button id="fast" data-icon="plus" aria-label="加速"></button>
-        <button id="brake" title="空格悬停">悬停</button>
-        <button id="land" title="起降 L">降落</button>
+        <button id="fast" data-icon="plus" aria-label="加速" title="点按提高定速，长按牵引 W"></button>
+        <button id="brake" title="空格制动至悬停">悬停</button>
+        <button id="pick-site" title="选择落点 F">选点</button>
+        <button id="land" title="就近降落或起飞 L">降落</button>
         <button id="horn" data-icon="horn" aria-label="鸣笛"></button>
       </div>
       <footer class="base">
@@ -72,6 +76,20 @@
       </footer>
     </div>
     <button id="reveal" class="glass circle" aria-label="显示界面" data-icon="eye"></button>
+    <aside id="world-debug" hidden aria-live="polite" aria-label="世界生成调试面板">
+      <header>
+        <div><small>STAGE 0　/　WORLD BASELINE</small><h2>世界基线</h2></div>
+        <button type="button" data-debug-close aria-label="关闭">×</button>
+      </header>
+      <div class="world-debug-modes" role="group" aria-label="调试图层">
+        <button type="button" data-debug-mode="density">文明密度</button>
+        <button type="button" data-debug-mode="slope">坡度</button>
+        <button type="button" data-debug-mode="water">水源</button>
+      </div>
+      <canvas width="256" height="256" aria-label="世界生成诊断图"></canvas>
+      <div class="world-debug-readout" data-debug-readout>场景尚未准备完成</div>
+      <footer data-debug-hint>F3 开关 · 图层显示的是当前视点周围 512 米</footer>
+    </aside>
   </main>
   <dialog class="panel" id="route" aria-labelledby="route-title">
     <header><div><small id="continent"></small><h2 id="route-title">世界航图</h2></div>
@@ -90,6 +108,21 @@
     <p id="lore"></p>
     <footer><button id="abort">取消巡航</button><button id="mere-view" hidden>俯瞰银镜湖</button><button id="frost-view" hidden>俯瞰霜冠峡谷</button><button id="warp">跃迁至上空</button><button id="depart">自动巡航入港</button></footer>
   </dialog>
+  <dialog class="panel" id="landing-chart" aria-labelledby="landing-title">
+    <header><div><small>近地测绘　/　半径 200 米</small><h2 id="landing-title">选择落点</h2></div><button class="dismiss" aria-label="关闭" data-icon="close"></button></header>
+    <div class="survey-map">
+      <canvas id="terrain-chart" width="840" height="840" tabindex="0" aria-label="拖动选择落点，方向键按米微调"></canvas>
+      <span id="survey-progress"></span>
+    </div>
+    <div class="survey-info">
+      <div class="survey-legend"><span>▲ 列车</span><span>○ 可降落</span><span>上北下南</span></div>
+      <p>点选或拖动落点，调整车头朝向。红色标记表示此处无法降落。</p>
+      <label for="orientation">车头朝向 <output id="azimuth"></output></label>
+      <input type="range" id="orientation" min="0" max="359" step="1" aria-label="车头朝向">
+      <div id="site-readout" role="status"></div>
+      <div class="survey-actions"><button id="nearest">最近空地</button><button id="touchdown" disabled>在此降落</button></div>
+    </div>
+  </dialog>
   <dialog class="panel" id="options" aria-labelledby="options-title">
     <header><h2 id="options-title">旅途设置</h2><button class="dismiss" aria-label="关闭" data-icon="close"></button></header>
     <label>画面质量<select id="quality"><option value="auto">自动</option><option value="low">节能</option><option value="high">精细</option></select></label>
@@ -98,9 +131,10 @@
     <label>昼夜变化<select id="cycle"><option value="0">固定时刻</option><option value="1">一小时一天</option><option value="3">二十分钟一天</option></select></label>
     <label>镜头过渡<select id="motion"><option value="1">自然</option><option value="0">减少动态</option></select></label>
     <p>点击驾驶舱门可开关，漫步至门边也可按 E。窗帘按钮同时控制侧窗和车尾窗。</p>
-    <p class="touch-help">拖动环顾，左下摇杆行走。车外可双指缩放。长按弯箭头转向，左右箭头横移，上下箭头升降。点航图选择空港，停稳后从车门下车。</p>
+    <p class="touch-help">拖动环顾，左下摇杆行走。车外可双指缩放。长按弯箭头转向，左右箭头横移，上下箭头升降。长按 ＋ 牵引，松手惰行。长按 − 制动，停稳后再长按可倒车。</p>
     <p class="keyboard-help">拖动环顾，车外用滚轮缩放。WASD 行走，Shift 跑动，Space 跳跃，E 互动。C 开合窗帘，J 音箱，G 旅伴互动或回应击掌。</p>
-    <p class="keyboard-help">1 书桌　2 漫步　3 驾驶　4 休息　V 车外　H 隐藏界面<br>M 航图　W / S 变速　A / D 转向　Q / E 升降　Z / X 横移　L 起降　空格悬停。选择空港可自动降落，落地后经车门下车。</p>
+    <p class="keyboard-help">1 书桌　2 漫步　3 驾驶　4 休息　V 车外　H 隐藏界面<br>W 牵引，松开惰行。S 制动，停稳再按可倒车。空格刹停悬浮。A / D 转向，Q / E 升降，Z / X 横移。也可上下拖左杆控制动力，拖右杆转向、升降。</p>
+    <p>点按 ＋ / − 调整定速。「降落」L 自动寻找附近空地，「选点」F 自选落点。按 M 从航图自动入港。停稳后经车门下车。</p>
     <a href="/digital-study/">返回云天幻境</a>
   </dialog>
   <dialog class="panel" id="online" aria-labelledby="online-title">

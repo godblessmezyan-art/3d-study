@@ -18,6 +18,7 @@ import { createMovement } from './movement.js';
 import { travelerPose, withinReach } from './companions.js';
 import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
+import { createWorldBaseline } from './world-baseline.js';
 
 const levels=cultures.map(c=>c[3]);
 
@@ -83,6 +84,7 @@ export function createScene(canvas, train, audio, options, music) {
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(66,1,.035,3900);
+  const baseline = createWorldBaseline();
   // The reflection camera keeps layer zero. Sub-pixel shutter hardware
   // and iron railings belong to the player's main camera only.
   camera.layers.enable(1);
@@ -93,9 +95,10 @@ export function createScene(canvas, train, audio, options, music) {
   const film = createFilm(renderer,scene,camera);
   const creatures = createLife(scene), weather = createWeather(scene);
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
-  const blocked=(x,z)=>mereBlocked(x,z)||frostBlocked(x,z)||terrain.blocked(x,z)||cities.blocked(x,z);
+  const blocked=(x,z,margin,y)=>mereBlocked(x,z)||frostBlocked(x,z)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin);
   const motion = createMovement(train,coach,{blocked});
   const car=coach.group;
+  const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
   const remoteTraveler = createTraveler();
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
@@ -172,11 +175,13 @@ export function createScene(canvas, train, audio, options, music) {
       camera.updateProjectionMatrix();
     }
     car.position.set(train.x-ox,train.y,train.z-oz);
-    car.rotation.set(0,train.yaw,train.roll,'YXZ');
+    const level=options.reduced && !['field','view'].includes(body.mode) && !train.landed;
+    car.rotation.set(level?0:train.pitch,train.yaw,level?0:train.roll,'YXZ');
     if (!['field','view'].includes(body.mode)) {
-      camera.position.sub(car.position).applyAxisAngle(new T.Vector3(-Math.sin(train.yaw),0,-Math.cos(train.yaw)),-train.roll).add(car.position);
-      camera.rotation.z=train.roll*Math.cos(p.yaw-train.yaw);
-      camera.rotation.x-=train.roll*Math.sin(p.yaw-train.yaw);
+      baseYaw.setFromAxisAngle(up,train.yaw);
+      tilt.copy(car.quaternion).multiply(baseYaw.invert());
+      camera.position.sub(car.position).applyQuaternion(tilt).add(car.position);
+      camera.quaternion.premultiply(tilt);
     }
     const dist = Math.hypot(p.x-train.x,p.z-train.z);
     car.visible = dist < (low?790:1120);
@@ -200,7 +205,7 @@ export function createScene(canvas, train, audio, options, music) {
     frost.update(p,ox,oz,time,night,low);
     creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera);
     cabin.intensity = .5+1.28*night;
-    coach.update(elapsed,train.speed,body.door,night,dist,!train.landed,options.reduced);
+    coach.update(elapsed,train,body.door,night,dist,!train.landed,options.reduced);
     // The cab has its own uncovered windows. Fade back to daylight at the partition.
     shade.value = outside ? 0 : coach.curtainShade*T.MathUtils.smoothstep(motion.eye.z,-6.6,-5.5);
     bedside.intensity = .7+1.68*night+1.05*coach.curtainShade*(1-night);
@@ -212,7 +217,7 @@ export function createScene(canvas, train, audio, options, music) {
       film.prepare(model,terrain,car);
       prepared=true;
     }
-    audio.update(camera,car,train.speed,['view','field'].includes(body.mode),night,body.walking,weather.precipitation,weather.thunder,p);
+    audio.update(camera,car,train,outside,night,body.walking,weather.precipitation,weather.thunder,p);
     if (render && scene.userData.terrain.ready) {
       film.render();
       return true;
@@ -221,6 +226,11 @@ export function createScene(canvas, train, audio, options, music) {
   }
   function hit(x,y) {
     ray.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
+    if(motion.body.mode==='cab') {
+      for(const [i,lever] of coach.levers.entries()) {
+        if(ray.intersectObject(lever,true).length) return i?'helm':'master';
+      }
+    }
     const inside=!['field','view'].includes(motion.body.mode);
     const first=inside && ray.intersectObjects(coach.curtains.parent.children,false)[0];
     const leaf=inside && ray.intersectObject(coach.cabDoor.group,true)[0];
@@ -262,6 +272,7 @@ export function createScene(canvas, train, audio, options, music) {
     renderer.dispose();
   }
   return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
+    debug: baseline,
     syncMere:mere.sync,
     syncFrost:frost.sync,
     toggleCabDoor(value=!coach.cabDoor.open) { return coach.cabDoor.open=!!value; },

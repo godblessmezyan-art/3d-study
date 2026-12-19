@@ -186,15 +186,18 @@ export function createMovement(t, coach, terrain) {
     }
     const close = pose.close;
     const walkBob = b.walking ? .032*Math.sin(step*2) : 0;
-    const ride = b.mode==='view' || b.mode==='field' ? 0 : Math.min(t.speed/16,1);
+    const ride = b.mode==='view' || b.mode==='field' ? 0 : Math.min(Math.abs(t.speed)/16,1);
     clock += dt;
     const bob = reduced ? 0 : walkBob + .008*Math.sin(clock*3.2)*ride;
-    const p = absolute(math.lerp(eye.x,-1.01,close), math.lerp(eye.z,innerWidth<innerHeight ? .04 : .22,close));
+    const cab=!reduced && b.mode==='cab' && !pending;
+    const lean=cab ? (t.roll||0)*.29 : 0;
+    const surge=cab ? (t.acceleration||0)*.003 : 0;
+    const p = absolute(math.lerp(eye.x+lean,-1.01,close), math.lerp(eye.z+surge,innerWidth<innerHeight ? .04 : .22,close));
     return {
       x:p.x, z:p.z, y:t.y+math.lerp(eye.y+bob,2.59,close),
       yaw:t.yaw+eye.yaw+wrap(Math.PI/2-eye.yaw)*close,
       pitch:math.lerp(eye.pitch,-1.39,close),
-      fov:math.lerp(eye.fov+(innerHeight>innerWidth && b.mode==='seat'?10:0),42,close),
+      fov:math.lerp(eye.fov+(innerHeight>innerWidth && b.mode==='seat'?10:0)+(cab?Math.abs(t.speed)*.06:0),42,close),
     };
   }
   return { body,eye,clear,go,update,drag,zoom,jump,keys,stick,

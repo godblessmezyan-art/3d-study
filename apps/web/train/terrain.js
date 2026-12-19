@@ -67,7 +67,7 @@ export function createTerrain(scene) {
   }
 
   function install(tile) {
-    const {cx,cz,lod,low,key}=tile;
+    const {cx,cz,lod,coverLod,low,key}=tile;
     if (!matches(wanted.get(key),tile)) return;
     const old=active.get(key);
     if (old) release(old);
@@ -76,12 +76,12 @@ export function createTerrain(scene) {
     water.add(group,tile);
     flora.add(group,tile,low);
     const obstacles=[];
-    if (lod===0) {
+    if (coverLod<=1) {
       for (const plants of [tile.trees,tile.broad,tile.palms,tile.firs,tile.canopy,tile.stonepine,tile.willow,tile.rocks]) {
         for (let i=0;i<plants.length;i+=6) {
           const size=plants[i+3], rock=plants===tile.rocks;
           if(rock && size<1.2) continue;
-          obstacles.push(cx*SIZE+plants[i],cz*SIZE+plants[i+2],.19+size*(rock ? .42 : .015));
+          obstacles.push(cx*SIZE+plants[i],cz*SIZE+plants[i+2],.19+size*(rock ? .42 : .015),plants[i+1]+size);
         }
       }
     }
@@ -198,13 +198,14 @@ export function createTerrain(scene) {
         g.dispose();
       }
     },
-    blocked(x,z) {
-      for (let i=Math.floor((x-2)/SIZE);i<=Math.floor((x+2)/SIZE);i++) {
-        for (let j=Math.floor((z-2)/SIZE);j<=Math.floor((z+2)/SIZE);j++) {
+    blocked(x,z,margin=0,y=-Infinity) {
+      const reach=2.1+margin;
+      for (let i=Math.floor((x-reach)/SIZE);i<=Math.floor((x+reach)/SIZE);i++) {
+        for (let j=Math.floor((z-reach)/SIZE);j<=Math.floor((z+reach)/SIZE);j++) {
           const a=active.get(i+','+j)?.obstacles;
           if (!a) continue;
-          for(let k=0;k<a.length;k+=3) {
-            if ((x-a[k])**2+(z-a[k+1])**2<a[k+2]**2) return true;
+          for(let k=0;k<a.length;k+=4) {
+            if (a[k+3]>=y-.5 && (x-a[k])**2+(z-a[k+1])**2<(a[k+2]+margin)**2) return true;
           }
         }
       }

@@ -21,7 +21,7 @@ function pattern(w, h, paint) {
   return map;
 }
 
-function gaugeFace(ctx, cell, unit, step) {
+function gaugeFace(ctx, cell, unit, step, start=0) {
   ctx.save();
   ctx.translate(256 + 512*cell, 256);
   const enamel=ctx.createRadialGradient(-40,-64,28,0,0,256);
@@ -51,7 +51,7 @@ function gaugeFace(ctx, cell, unit, step) {
     ctx.fillRect(-2,-238,4,i % 5 ? 17 : 36);
     ctx.translate(0,-171);
     ctx.rotate(-angle);
-    if (!(i % 5)) ctx.fillText(String(Number((i*step).toFixed(1))),0,8);
+    if (!(i % 5)) ctx.fillText(String(Number((start+i*step).toFixed(1))),0,8);
     ctx.restore();
   }
   ctx.restore();
@@ -61,8 +61,8 @@ function instruments(ctx) {
   gaugeFace(ctx,0,'BAR',.2);
   gaugeFace(ctx,1,'A',10);
   gaugeFace(ctx,2,'KM/H',8);
-  gaugeFace(ctx,3,'V',20);
-  gaugeFace(ctx,4,'°C',3);
+  gaugeFace(ctx,3,'M/S',2.5,-50);
+  gaugeFace(ctx,4,'M',15);
 }
 
 function paintRug(ctx) {
@@ -663,6 +663,7 @@ function loungeRadio(parent,materials) {
 }
 
 function controls({box,cylinder,add,orb},group,materials) {
+  const levers=[], needles=[];
   box('wood',walnut,0,1.592,-9.321,3.085,.93,.805,.079);
   box('wood',cherry,0,2.036,-9.288,3.17,.157,1.207,.053);
   for(const z of [-8.75,-8.781,-9.077]) box('metal',gold,0,2.115,z,2.38,.003,.006);
@@ -686,8 +687,15 @@ function controls({box,cylinder,add,orb},group,materials) {
     box('metal',iron,p*.932,2.131,-8.913,.286,.05,.413,.021);
     for (let i=0; i<6; i++) box('metal',gold,p*1.032,2.16,-9.066+.056*i,.052,.012,.012);
     box('metal',black,p*.932,2.155,-8.917,.042,.027,.324);
-    cylinder('metal',gold,p*.932,2.296,-8.909,.019,.348,.32*p);
-    orb('wood',p<0 ? cherry : ebony,p*.932,2.452,-8.858+.052*(p-1),.099,.062,.063);
+    const lever=new T.Group();
+    lever.position.set(p*.932,2.155,-8.917);
+    const handle=batch(lever,materials);
+    handle.cylinder('metal',gold,0,.157,0,.019,.314);
+    handle.cylinder('metal',bronze,0,.267,0,.035,.03);
+    handle.orb('wood',p<0 ? cherry : ebony,0,.314,0,.099,.062,.063);
+    handle.finish();
+    group.add(lever);
+    levers.push(lever);
   }
   const gauges = [[-.724,.104],[-.408,.141],[0,.191],[.408,.141],[.724,.104]];
   for (const [index,[x,r]] of gauges.entries()) {
@@ -703,20 +711,30 @@ function controls({box,cylinder,add,orb},group,materials) {
     const uv = dial.attributes.uv;
     for (let j=0; j<uv.count; j++) uv.setX(j,(index+uv.getX(j))/gauges.length);
     add('dial',white,dial,x,2.243,-9.077);
-    if (x) {
-      const angle = [-.78,1.09,0,-.39,-.18][index];
-      box('paint',0xf48250,x-.31*r*Math.sin(angle),2.243+.31*r*Math.cos(angle),
-        -9.073,.007,r*1.06,.004,0,0,0,angle);
-    }
+    const needle = new T.Group();
+    needle.position.set(x,2.243,-9.071);
+    const hand = batch(needle,materials);
+    hand.box('paint',0xff763e,0,.35*r,0,.007,1.02*r,.005);
+    hand.finish();
+    group.add(needle);
+    needles.push(needle);
     orb('metal',gold,x,2.243,-9.065,.018);
   }
-  const needle = new T.Group();
-  needle.position.set(0,2.243,-9.071);
-  const hand = batch(needle,materials);
-  hand.box('paint',0xff6a36,0,.069,0,.008,.179,.005);
-  hand.finish();
-  group.add(needle);
-  return needle;
+  return {levers,update(t,dt) {
+    const values=[t.brake,t.power,Math.abs(t.speed)*3.6/320,.5+t.climb/100,t.altitude/600];
+    for(const [i,hand] of needles.entries()) {
+      hand.rotation.z=(.5-T.MathUtils.clamp(values[i],0,1))*1.5*pi;
+    }
+    const [master,helm]=levers;
+    let thrust=t.handle;
+    if(!thrust) {
+      const dir=Math.sign(t.target)||Math.sign(t.speed)||1;
+      thrust=(t.power-t.brake)*dir;
+    }
+    master.rotation.x=T.MathUtils.damp(master.rotation.x,-.44*thrust,12,dt);
+    helm.rotation.x=T.MathUtils.damp(helm.rotation.x,-.42*(t.lift || t.climb/47),12,dt);
+    helm.rotation.z=T.MathUtils.damp(helm.rotation.z,.23*t.steer,12,dt);
+  }};
 }
 
 function nameplate(ctx) {
@@ -798,7 +816,7 @@ export function createCoach(daylight) {
   sofa(still,1.128,7.019,-1);
   const radio = loungeRadio(interior,materials);
   sleeper(still,rand);
-  const needle = controls(still,interior,materials);
+  const instruments = controls(still,interior,materials);
   still.finish();
   sliding.finish();
   stairs.finish();
@@ -818,12 +836,12 @@ export function createCoach(daylight) {
     curtainsClosed = value === undefined ? !curtainsClosed : Boolean(value);
     return curtainsClosed;
   }
-  function update(time,speed,doorOpen,night,distance=0,airborne=false,reduced=false) {
+  function update(time,train,doorOpen,night,distance=0,airborne=false,reduced=false) {
     distant.visible = distance > (distant.visible ? 64 : 70);
     interior.visible = !distant.visible;
     const dt = previous === undefined ? 0 : T.MathUtils.clamp(time-previous,0,.12);
     previous = time;
-    engines(time,dt,speed,airborne,distance,night);
+    engines(time,dt,train.speed,airborne,distance,night);
     draw = reduced ? +curtainsClosed : T.MathUtils.clamp(draw+(curtainsClosed ? 1 : -1)*dt*1.25,0,1);
     curtains.morphTargetInfluences[0] = T.MathUtils.smoothstep(draw,0,1);
     ties.visible = draw < .08;
@@ -832,7 +850,7 @@ export function createCoach(daylight) {
     door.position.z = 1.29*T.MathUtils.smoothstep(open,.14,1);
     steps.visible = open > 0;
     steps.position.x = -.99*(1-T.MathUtils.smoothstep(open,0,.72));
-    needle.rotation.z = (.5-Math.min(1,Math.abs(speed)*3.6/320))*1.5*pi;
+    instruments.update(train,dt);
     materials.bulb.emissiveIntensity = 1.16 + 1.92*night;
     materials.dial.emissiveIntensity = .21+.6*night;
   }
@@ -843,7 +861,7 @@ export function createCoach(daylight) {
     for(const {map} of Object.values(materials)) if(map?.isCanvasTexture) renderer.initTexture(map);
     renderer.initTexture(materials.metal.roughnessMap);
   }
-  return {group,radio,cabDoor,update,obstacles,prepare,curtains,toggleCurtains,
+  return {group,radio,cabDoor,levers:instruments.levers,update,obstacles,prepare,curtains,toggleCurtains,
     get curtainsClosed(){return curtainsClosed;},
     get curtainShade(){return curtains.morphTargetInfluences[0];},
   };

@@ -627,12 +627,12 @@ export function createCivilization(scene,daylight){
         item.group.position.set(s.x-ox,s.y,s.z-oz);
       }
     },
-    blocked(x,z){
+    blocked(x,z,margin=0){
       for(const {s,obstacles} of active.values()){
         const dx=x-s.x,dz=z-s.z;
         const cell=obstacles.get(Math.floor(dx/24)+64*Math.floor(dz/24));
         if (cell?.some(([u,v,w,d,sn,cs])=>
-          Math.abs((dx-u)*cs-(dz-v)*sn)<w && Math.abs((dx-u)*sn+(dz-v)*cs)<d)) return true;
+          Math.abs((dx-u)*cs-(dz-v)*sn)<w+margin && Math.abs((dx-u)*sn+(dz-v)*cs)<d+margin)) return true;
       }
       return false;
     },
