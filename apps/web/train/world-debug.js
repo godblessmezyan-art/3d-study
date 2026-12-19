@@ -64,6 +64,59 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
     context.strokeRect(.5, .5, size - 1, size - 1);
   }
 
+  function renderSlice(stage) {
+    if (!context || !stage?.report) return;
+    const size = canvas.width;
+    const report = stage.report;
+    const bounds = report.bounds;
+    const sx = size / Math.max(1, bounds.maxX - bounds.minX);
+    const sz = size / Math.max(1, bounds.maxZ - bounds.minZ);
+    const point = value => ({
+      x: (value.x - bounds.minX) * sx,
+      y: (value.z - bounds.minZ) * sz,
+    });
+    context.clearRect(0, 0, size, size);
+    context.fillStyle = '#102b2a';
+    context.fillRect(0, 0, size, size);
+    context.strokeStyle = '#c5a060';
+    context.lineWidth = 5;
+    for (const road of stage.roads || []) {
+      context.beginPath();
+      road.points.forEach((value, index) => {
+        const p = point(Array.isArray(value) ? {x: value[0], z: value[1]} : value);
+        if (!index) context.moveTo(p.x, p.y);
+        else context.lineTo(p.x, p.y);
+      });
+      context.stroke();
+    }
+    for (const settlement of stage.settlements || []) {
+      const p = point(settlement.center);
+      context.fillStyle = settlement.type === 'river-town' ? '#54c7c0' : '#e2bc67';
+      context.beginPath();
+      context.arc(p.x, p.y, settlement.type === 'river-town' ? 8 : 6, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#f5ecd7';
+      context.font = '11px sans-serif';
+      context.fillText(settlement.name, p.x + 10, p.y - 6);
+    }
+    for (const landmark of stage.landmarks || []) {
+      const p = point(landmark.position);
+      context.fillStyle = '#f7e3a3';
+      context.beginPath();
+      context.moveTo(p.x, p.y - 10);
+      context.lineTo(p.x + 8, p.y + 7);
+      context.lineTo(p.x - 8, p.y + 7);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#f5ecd7';
+      context.font = '11px sans-serif';
+      context.fillText(landmark.name, p.x + 10, p.y + 14);
+    }
+    context.strokeStyle = '#ffffff55';
+    context.lineWidth = 1;
+    context.strokeRect(.5, .5, size - 1, size - 1);
+  }
+
   function update(force = false) {
     if (disposed || !visible) return;
     const now = performance.now();
@@ -76,11 +129,12 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
       return;
     }
     const inspect = world.debug.inspect(position.x || 0, position.z || 0);
-    const grid = world.debug.sampleGrid(position.x || 0, position.z || 0);
+    const stage = world.stageOne;
+    const grid = mode === 'slice' ? null : world.debug.sampleGrid(position.x || 0, position.z || 0);
     const sample = inspect.sample;
     panel.hidden = false;
     if (readout) {
-      readout.innerHTML = [
+      const lines = [
         `<b>${inspect.world}</b>　<span>${inspect.worldId}</span>`,
         `生成器 v${inspect.generatorVersion}　Schema v${inspect.schemaVersion}　种子 <code>0x${inspect.seed.toString(16)}</code>`,
         `坐标 ${format(sample.x, 0)} / ${format(sample.z, 0)}　区块 <code>${inspect.chunk.id}</code>　${inspect.chunk.size}m`,
@@ -88,7 +142,23 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
         `高程 ${format(sample.height, 1)}m　坡度 ${format(sample.slope, 1)}°　${sample.water ? '水面' : '陆地'}`,
         `水源距离 ${sample.waterDistance == null ? '远' : format(sample.waterDistance, 0) + 'm'}　文明密度 ${format(sample.density * 100, 0)}%　选址评分 ${format(sample.siteScore * 100, 0)}%`,
         `实体 ID 示例 <code>${inspect.entityExample}</code>`,
-      ].join('<br>');
+      ];
+      if (mode === 'slice' && stage) {
+        const report = stage.report;
+        lines.push(
+          `<hr><b>阶段一垂直样板区</b>　${report.valid ? '质量检查通过' : '质量检查失败'}`,
+          `农业村庄 ${report.settlements[0]?.buildingCount || 0} 栋　河畔城镇 ${report.settlements[1]?.buildingCount || 0} 栋`,
+          `主道路 ${format(report.roadLength, 0)}m　最大控制点间距 ${format(report.roadMaxGap, 1)}m　河道距离 ${format(report.riverDistance, 1)}m`,
+          `区域级地标 ${report.landmarkCount} 个　观察层级 ${report.viewBands.length} 级　指纹 <code>${stage.fingerprint}</code>`,
+          report.errors.length ? `错误 ${report.errors.join(' · ')}` : '错误 0',
+        );
+      }
+      readout.innerHTML = lines.join('<br>');
+    }
+    if (mode === 'slice' && stage) {
+      if (hint) hint.textContent = `阶段一 ${stage.manifest.regionName} · ${stage.manifest.biome} · 指纹 ${stage.fingerprint}`;
+      renderSlice(stage);
+      return;
     }
     const nextFingerprintKey = inspect.chunk.id + ':' + Math.round((position.x || 0) / 64) + ':' + Math.round((position.z || 0) / 64);
     if (nextFingerprintKey !== fingerprintKey) {

@@ -19,6 +19,7 @@ import { travelerPose, withinReach } from './companions.js';
 import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
 import { createWorldBaseline } from './world-baseline.js';
+import { createVerticalSlice } from './vertical-slice.js';
 
 const levels=cultures.map(c=>c[3]);
 
@@ -85,6 +86,7 @@ export function createScene(canvas, train, audio, options, music) {
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(66,1,.035,3900);
   const baseline = createWorldBaseline();
+  const stageOne = createVerticalSlice();
   // The reflection camera keeps layer zero. Sub-pixel shutter hardware
   // and iron railings belong to the player's main camera only.
   camera.layers.enable(1);
@@ -273,6 +275,7 @@ export function createScene(canvas, train, audio, options, music) {
   }
   return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
     debug: baseline,
+    stageOne,
     syncMere:mere.sync,
     syncFrost:frost.sync,
     toggleCabDoor(value=!coach.cabDoor.open) { return coach.cabDoor.open=!!value; },
