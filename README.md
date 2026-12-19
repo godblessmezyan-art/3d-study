@@ -88,6 +88,12 @@ node scripts/skybound-frames.mjs capital street lake aerial grove night
 
 ## 银镜湖 · 山野湖泊第一期
 
-在列车内按 M，选择「圣辉王国」→「俯瞰银镜湖」。[同机位实景对比与性能数据](docs/silvermere/index.html) 可在本地浏览器离线查看。[场景规划、双人版本要求与重建步骤](docs/silvermere/README.md) 包含 Blender 工程及 GLB 链接。本期联机版本为 `73a4b15e-2`，客户端和中继需一起更新。
+在列车内按 M，选择「圣辉王国」→「俯瞰银镜湖」。[同机位实景对比与性能数据](docs/silvermere/index.html) 可在本地浏览器离线查看。[场景规划、双人版本要求与重建步骤](docs/silvermere/README.md) 包含 Blender 工程及 GLB 链接。银镜湖首发联机版本为 `73a4b15e-2`。
 
 第二阶段已完成银镜湖的 LOD、阴影预算和 WebP 贴图压缩。[查看第二阶段报告](docs/silvermere/phase2.md)。
+
+## 霜冠峡谷与王国疆域
+
+世界版本 `73a4b15e-4`。每个王国覆盖 5×5 个分区，边境混合相邻的地形、植被和天气。城址间距扩大，保留主城 ID 与港口相对位置。按 M 选择「凛冬王国」→「俯瞰霜冠峡谷」，按 L 在驿站附近尝试降落。双人游玩时双方都刷新到新版再使用原邀请码。
+
+[模型变化、跨境航线和性能对比](docs/frostcrown/index.html) · [工程、资产、测试及构建步骤](docs/frostcrown/README.md)

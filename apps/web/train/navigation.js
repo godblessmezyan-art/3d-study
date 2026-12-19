@@ -1,8 +1,10 @@
 import {closest, randomAt} from './atlas.js';
 import {ground, WATER} from './land.js';
-import {deck,rooftop} from './mere/plan.js';
+import {deck as lakeDeck,rooftop as lakeRoof} from './mere/plan.js';
+import {deck as snowDeck,rooftop as snowRoof} from './frost/plan.js';
 import {plainEdge} from './heritage/bounds.js';
 
+const rooftop=(x,z)=>Math.max(lakeRoof(x,z),snowRoof(x,z));
 export const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
 const towards=(v,w,amount)=>v+clamp(w-v,-amount,amount);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -60,7 +62,7 @@ export function islandHeight(a,dx,dz) {
   return a.y+q.y*(v-q.k*(1-u/p.k))/(1-q.k);
 }
 export function surface(x,z,s=closest(x,z)) {
-  const built=deck(x,z);
+  const built=lakeDeck(x,z)??snowDeck(x,z);
   if(built!==null) return built;
   if(s.kind===1) for(const a of islands(s)) {
     const y=islandHeight(a,x-a.x,z-a.z);

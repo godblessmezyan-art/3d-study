@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { site, nearby, randomAt } from './atlas.js';
+import { site, SCALE, PROVINCE, randomAt } from './atlas.js';
 import { foil, whaleSkin } from './wildlife/whale.js';
 import { sunfalcon } from './wildlife/falcon.js';
 import { createFlora } from './flora.js';
@@ -517,14 +517,16 @@ export function createLife(scene) {
   function traffic(s,ox,oz,time,low){
     if(origin!==s.id) {
       origin=s.id;routes=[];
-      for(const a of nearby(s.x,s.z,3650)) for(const [i,j] of [[1,0],[0,1]]) {
+      // Both endpoints keep a route alive, including inbound traffic from
+      // the western and northern kingdoms when the active capital changes.
+      for(const [i,j] of [[1,0],[0,1]]) for(const a of [s,site(s.i-i,s.j-j)]) {
         const b=site(a.i+i,a.j+j);
         routes.push({a,b,phase:randomAt(a.i,a.j,87+i)*pi*2});
       }
     }
     traders.count=distantShips.count=0;
     for(const {a,b,phase} of routes) {
-      const w=time*.019+phase,f=.5-.5*cos(w), bow=-43*sin(pi*f);
+      const w=time*.019*(PROVINCE/SCALE)+phase,f=.5-.5*cos(w), bow=-43*sin(pi*f);
       // Keep the traffic lane clear of the ceremonial spire at both
       // ends. Move around the north side instead of crossing its crown.
       const px=a.x+(b.x-a.x)*f+bow, pz=a.z+(b.z-a.z)*f+bow-118;

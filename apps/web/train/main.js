@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { createReader } from './reader.js';
 import { createFlightControl, distance } from './navigation.js';
 import { createChart } from './chart.js';
+import { overlook as frostView } from './frost/plan.js';
 import { overlook } from './mere/plan.js';
 import { createAmbience } from './ambience.js';
 import { createOnline } from './online.js';
@@ -40,13 +41,14 @@ let time=0, prev=performance.now(), lastDraw=0, costly=0, firstFrame=false;
 const stopped = () => train.landed;
 const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking) return;
-  if(view==='mere') {
-    drive.overlook(overlook);
+  if(view==='mere' || view==='frost') {
+    const frost=view==='frost';
+    drive.overlook(frost?frostView:overlook);
     if(mode==='view') motion.go('view',true);
     else go('view');
-    motion.drag(.96,.095);
-    motion.zoom(17);
-    return notice('银镜湖 · 东岸村落沿山路通向驿站和观景亭');
+    motion.drag(frost ? 1.02 : .96,frost ? .127 : .095);
+    motion.zoom(frost?22:17);
+    return notice(frost?'霜冠峡谷 · 过雪桥，沿西坡古道登上观星台':'银镜湖 · 东岸村落沿山路通向驿站和观景亭');
   }
   if(warp) {
     drive.approach(region);

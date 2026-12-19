@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>霜冠峡谷 · 建模与跨境航行实测</title>
+<style>
+:root{color-scheme:dark;--cream:#f3e8ce;--dim:#a4b7c6;--gold:#e6c485;--line:#314452}
+*{box-sizing:border-box}body{margin:auto;max-width:1152px;padding:clamp(16px,4vw,44px);color:#dae4e9;background:#0c161f;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+header,footer,.caption,nav,.bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header,footer{padding:12px 0;border-block:1px solid var(--line);color:var(--gold);font-size:13px;letter-spacing:.12em}
+section{margin:clamp(32px,5vw,64px) 0}h1,h2{margin:0;color:var(--cream);font-family:"Songti SC","SimSun",serif;letter-spacing:.08em;line-height:1.28}
+h1{font-size:clamp(33px,6vw,66px)}h2{font-size:clamp(23px,3.3vw,35px)}
+p,.caption{color:var(--dim);font-size:14px}strong,a,.number{color:var(--gold)}a{text-decoration-thickness:1px;text-underline-offset:4px}
+nav{justify-content:start;gap:7px;margin:17px 0}button{font:inherit;font-size:14px;cursor:pointer;color:#c1d3db;background:transparent;border:1px solid var(--line);padding:6px 13px;border-radius:3px}
+button:hover{border-color:var(--gold)}button[aria-pressed=true]{background:var(--cream);border-color:var(--cream);color:#192838}
+.frame{position:relative;overflow:hidden;aspect-ratio:16/9;background:#08111a;border-radius:4px;isolation:isolate}
+.frame img{display:block;width:100%;height:100%;object-fit:contain}
+#compare{--p:33%}#before{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--p)) 0 0)}
+#compare b{position:absolute;top:12px;padding:3px 10px;border-radius:2px;background:#081119cd;font-weight:500;font-size:12px;letter-spacing:.12em}
+#left{left:12px}#right{right:12px}
+#split{position:absolute;top:0;bottom:0;left:var(--p);width:2px;background:#ffedc5;box-shadow:0 0 6px #1226}
+#split::after{content:'‹　›';white-space:nowrap;display:grid;place-items:center;background:#0c202dee;color:#ffe7ae;position:absolute;top:50%;width:43px;height:43px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #ffe7ae}
+#slider{position:absolute;inset:0;opacity:0;cursor:ew-resize;margin:0;width:100%;height:100%}#compare:focus-within{outline:2px solid var(--gold)}
+.caption{padding-top:10px}.caption a{white-space:nowrap}table{width:100%;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:12px 5px;border-bottom:1px solid var(--line);text-align:right}
+th{font-weight:500;color:var(--dim)}td:first-child,th:first-child{text-align:left}td:last-child{color:var(--cream)}
+#flight{width:100%;accent-color:var(--gold);margin:15px 0 0;cursor:pointer}.number{font:24px Georgia,serif}
+#gallery{aspect-ratio:16/9}#gallery img{position:absolute;inset:0}
+@media(max-width:540px){button{padding:5px 8px;font-size:13px}td,th{font-size:12px;padding:10px 2px}header,footer{letter-spacing:.03em}.caption,p{font-size:13px}}
+</style>
+<header><span>无尽旅途　 /　 晨星大陆</span><span>世界版本　73a4b15e-4</span></header>
+<main>
+<section>
+<h1>霜冠峡谷</h1>
+<p>按 M 打开航图，选择「凛冬王国」→「俯瞰霜冠峡谷」。按 L 可在驿站附近降落。下方均为 Three.js 实机画面。</p>
+<nav id="models" aria-label="比较对象"></nav>
+<div id="compare" class="frame">
+<img id="after" src="after.jpg" alt="更新后">
+<img id="before" src="before.jpg" alt="更新前">
+<b id="left">原版</b><b id="right">新版</b>
+<div id="split"></div><input type="range" id="slider" min="0" max="100" value="33" aria-label="左侧旧画面所占比例">
+</div>
+<div class="caption"><span id="detail"></span><span><a id="old" href="before.jpg">查看旧图</a>　<a id="new" href="after.jpg">查看新图</a></span></div>
+</section>
+<section>
+<div class="bar"><h2>从林间河谷到沙丘</h2><output id="km" class="number" for="flight"></output></div>
+<p>从曙光王都正东飞行。用滑杆切换七个位置，观察山脊、林带和地表如何过渡。各帧高度、朝向、视角和时刻一致。</p>
+<div class="frame"><img id="east" src="east1850.jpg" alt="王都东向航线"></div>
+<input type="range" id="flight" min="0" max="6" value="0" aria-label="向东飞行的采样点">
+<div class="caption"><span>圣辉王国</span><span id="band" aria-live="polite"></span><span>黄金帝国</span></div>
+</section>
+<section>
+<h2>车窗与近景</h2>
+<nav id="angles" aria-label="实景机位"></nav>
+<div class="frame" id="gallery"><a href="winter.jpg" id="full"><img src="winter.jpg" alt="极光与桥灯" id="scene"></a></div>
+</section>
+<section>
+<h2>航行性能</h2>
+<p>AMD Radeon 780M · Chrome WebGL 2 · 1280 × 720 · 精细档 HDR。三轮取中位数。跨境单轮 480 帧，固定机位单轮 150 帧，均先预热。</p>
+<table>
+<thead><tr><th>东行穿越国界</th><th>提前编译前</th><th>提前编译后</th></tr></thead>
+<tbody><tr><td>平均帧率</td><td>59.10 FPS</td><td>59.95 FPS</td></tr>
+<tr><td>帧时间 P95</td><td>17.4 ms</td><td>17.5 ms</td></tr>
+<tr><td>单轮最长帧</td><td>112.0 ms</td><td>19.2 ms</td></tr>
+<tr><td>三轮合计超过 50 ms</td><td>5 帧</td><td>0 帧</td></tr></tbody>
+</table>
+<p>提前编译把水面与植被着色器的部分工作移到场景初始化。这里只计航行帧时间，未测冷启动增量。</p>
+<table>
+<thead><tr><th>霜冠堡北侧俯瞰</th><th>原版</th><th>新版</th></tr></thead>
+<tbody><tr><td>平均帧率</td><td>59.84 FPS</td><td>59.95 FPS</td></tr>
+<tr><td>帧时间 P95</td><td>17.2 ms</td><td>17.0 ms</td></tr>
+<tr><td>绘制调用</td><td>336</td><td>319</td></tr>
+<tr><td>三角形</td><td>556,009</td><td>687,991</td></tr></tbody>
+</table>
+<p>王都间距由 1.85 公里扩到约 9.25 公里。俯瞰对比使用相对霜冠堡相同的机位，周围山体也随坐标变动。建筑细节对比使用新版地形的同一绝对机位。帧率接近本机刷新上限，结果只代表这台电脑。</p>
+</section>
+</main>
+<footer><a href="metrics.json">原始测量数据</a><a href="README.md">建模与测试记录</a><a href="../silvermere/index.html">银镜湖</a></footer>
+<script>
+const $=id=>document.getElementById(id);
+function tabs(id,options,choose){
+  for(const item of options){
+    const b=document.createElement('button');
+    b.textContent=item[0];
+    b.onclick=()=>{
+      for(const el of $(id).children)el.setAttribute('aria-pressed',String(el===b));
+      choose(...item);
+    };
+    $(id).append(b);
+  }
+  $(id).firstElementChild.click();
+}
+tabs('models',[
+ ['峡谷全景','','相对霜冠堡的同一机位。拖动分隔线查看冰湖与古道。'],
+ ['修道院','vigil','比较玫瑰窗、层叠尖拱、飞扶壁和塔楼轮廓。'],
+ ['山间驿站','lodge','比较屋顶老虎窗、木廊、连拱斜撑和入口净空。'],
+ ['峡谷关门','frostgate','比较拱肩填砌、上方木廊、转角石与灯架。'],
+ ['五孔桥','snowbridge','比较桥墩迎冰面、砌石腰线和桥拱饰件。']
+],(label,id,description)=>{
+  $('old').href=$('before').src=id?id+'-draft.jpg':'before.jpg';
+  $('new').href=$('after').src=id?id+'.jpg':'after.jpg';
+  $('left').textContent=id?'建模初稿':'原版';
+  $('detail').textContent=description;
+});
+$('slider').oninput=()=>$('compare').style.setProperty('--p',$('slider').value+'%');
+$('flight').oninput=()=>{
+  const i=+$('flight').value,m=[1850,3100,3900,4600,5300,6100,7400][i];
+  $('east').src='east'+m+'.jpg';
+  $('km').textContent=(m/1000).toFixed(2)+' km';
+  $('band').textContent=i<2?'森林与河谷':i<5?'边境过渡带':'沙丘腹地';
+};
+$('flight').oninput();
+tabs('angles',[['极光','winter'],['列车外景','ride-high'],['驾驶舱','cab'],['门廊','porch'],['星象仪','orrery'],['黄昏','innfire'],['柱廊遗迹','ruins'],['小屏节能档','ride-low']],(name,file)=>{
+  $('scene').alt=name;
+  $('full').href=$('scene').src=file+'.jpg';
+});
+</script>
+</html>

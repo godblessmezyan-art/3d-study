@@ -104,6 +104,7 @@ export function createOnline({scene,music,notice,releaseInput,meet}) {
       case 'action': return onAction(event);
       case 'welcome':
         world?.syncMere(event.epoch);
+        world?.syncFrost(event.epoch);
         world?.motion.setSlot(event.slot);
         if (event.count===1 && !event.music) {
           client.sendCurtains(!!world?.curtainsClosed);

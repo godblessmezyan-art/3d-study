@@ -253,6 +253,7 @@ export function createFlora(crag,valley={value:0}) {
     group.add(mesh);
   }
   return {
+    palms:material,shore,
     update(time,ox,oz){clock.value=time;foliage.update(time,ox,oz);},
     avenue(group,rows,low,dawn=false) {
       const bushes=[];
@@ -289,10 +290,11 @@ export function createFlora(crag,valley={value:0}) {
       }
     },
     add(group,tile,low) {
-      for (const name of ['trees','broad','rocks']) {
-        const palm=name==='broad' && (tile.kind===4 || tile.kind===6);
-        plant(group,tile,palm?'palms':name,low,tile[name]);
-      }
+      const ordinary=tile.mixed?{...tile,kind:0}:tile;
+      for(const name of ['trees','broad','rocks'])plant(group,ordinary,name,low,tile[name]);
+      if(tile.palms?.length)plant(group,tile,'palms',low,tile.palms);
+      if(tile.firs?.length)plant(group,{...tile,kind:3},'trees',low,tile.firs);
+      if(tile.canopy?.length)plant(group,{...tile,kind:2},'broad',low,tile.canopy);
       if(tile.stonepine?.length) plant(group,tile,'stonepine',low);
       if(tile.willow?.length) plant(group,tile,'willow',low);
       if(tile.blossom?.length && (!low || !tile.coverLod)) plant(group,tile,'blossom',low);

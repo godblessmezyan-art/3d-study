@@ -1,5 +1,6 @@
 // Reproducible in-engine art review. Uses the Vite-only journey handle and
 // the unmodified game renderer. No camera controls are shipped to players.
+import {cx as frostX,cz as frostZ} from '../apps/web/train/frost/plan.js';
 import { createRequire } from 'node:module';
 import { localBookFixture } from './skybound-fixture.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -15,7 +16,23 @@ const dir='.shots/'+series+'/'+pass;
 await mkdir(dir,{recursive:true});
 // Survey positions in metres, independent of the capital's local origin.
 const mere=(x,y,z,a,b,c,fov=52,hour=15.3)=>[395+x,y-14,48+z,395+a,b-14,48+c,fov,hour];
+// The survey origin lies in the pass north of Frostcrown's level city apron.
+const [fx,fz]=process.env.FRAME_OLD_ATLAS==='1'?[-2189,-2261]:[frostX,frostZ];
+const frost=(x,y,z,a,b,c,fov=52,hour=9.6)=>mere(x+fx,y,z+fz,a+fx,b,c+fz,fov,hour);
+const east=offset=>[offset,221,0,offset+250,12,0,57,9.6];
 const cameras={
+  ...Object.fromEntries([1850,3100,3900,4600,5300,6100,7400].map(m=>['east'+m,east(m)])),
+  road:frost(-72,135.82,-14,-66,147,-40,71,10.5),
+  frostgate:frost(64,120,54,54,121,29,59,9.75),
+  ruins:frost(86,136,-39,87,136,-58,68,15.7),
+  porch:frost(-67,137,-18,-67,140,-29,62,10.2),
+  lodge:frost(66,123,94,76,123,73,53,10.2),
+  pass:frost(74,179,131,-17,118,-21,53),
+  snowbridge:frost(9,106,42,0,117,0,61),
+  vigil:frost(-38,140,-7,-67,150,-39,61),
+  winter:frost(37,145,88,-27,123,-26,55,19.3),
+  orrery:frost(-95,178,-72,-117,188,-96,56),
+  innfire:frost(64,119,96,76,119,73,52,17.6),
   mere:mere(-84,94,20,99,15,-103,49),
   arches:mere(-15,14,-56,31,8,-104,52),
   silk:mere(39,7,-94,6,11,-104,47),
@@ -149,20 +166,21 @@ try {
     // Cross the skyline/detail threshold once, without waiting for the
     // worker queue to empty between frames. Time the presented intervals,
     // including the first frame after each LOD change and the final frame.
-    const lakeRoute=process.env.FRAME_APPROACH==='mere';
-    const start=lakeRoute?mere(-85,97,32,285,20,-134,55,15.3):[705,126,40,0,47,0,57,9.4];
+    const route=process.env.FRAME_APPROACH;
+    const [start,offset]=route==='border'?[east(4320),[640,0,0]]:
+      route==='frost'?[frost(80,200,184,-73,143,-56,56,9.6),[-105,-48,-169]]:
+      route==='mere'?[mere(-85,97,32,285,20,-134,55,15.3),[288,-46,-127]]:
+      [[705,126,40,0,47,0,57,9.4],[-560,-71,-52]];
     await page.evaluate(args=>frameAt(args,false),start);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading');
-    report.approach=await page.evaluate(async ({start,lakeRoute})=>{
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading');
+    report.approach=await page.evaluate(async ({start,offset})=>{
       const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
       const frames=480, deltas=[];
       for(let i=0;i<25;i++){frameAt(start,true);await tick();}
       let previous=performance.now(), maxPending=0;
       for(let i=1;i<=frames;i++){
         const t=i/frames, data=start.slice();
-        data[0]+=lakeRoute?288*t:-560*t;
-        data[1]-=(lakeRoute?46:71)*t;
-        data[2]-=(lakeRoute?127:52)*t;
+        for(let j=0;j<3;j++)data[j]+=offset[j]*t;
         data[8]=22+i/60;
         const stats=frameAt(data,true);
         if(!stats.ready || stats.failed) throw Error('Terrain unavailable on approach');
@@ -177,13 +195,13 @@ try {
       const round=n=>Number(n.toFixed(2));
       return {frames,fps:round(fps),p95:round(deltas[Math.ceil(.95*frames)-1]),
         max:round(deltas.at(-1)),slowestFrame,over50:deltas.filter(t=>t>50).length,maxPending};
-    },{start,lakeRoute});
+    },{start,offset});
     console.log('Moving approach',report.approach);
   }
   for(const name of selected.length?selected:Object.keys(cameras)){
     const data=cameras[name];assert.ok(data,name);
     await page.evaluate(args=>frameAt(args,false),data);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading');
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading');
     await page.evaluate(args=>frameAt(args,true),data);
     await page.waitForTimeout(450);
     // Let outstanding depth queries resolve before measuring submission.

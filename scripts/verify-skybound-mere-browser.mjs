@@ -6,8 +6,10 @@ import {localBookFixture} from './skybound-fixture.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const base=process.env.SKYBOUND_URL || 'http://127.0.0.1:5188/train-3D-2/';
 assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname));
-const address=base+'#room=MERE'+Date.now();
-const dir='.shots/mere/ride';
+const region=process.argv[2]||'mere';
+assert.ok(['mere','frost'].includes(region));
+const address=base+'#room='+region.toUpperCase()+Date.now();
+const dir='.shots/'+region+'/ride';
 await mkdir(dir,{recursive:true});
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,
   args:['--enable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding']});
@@ -26,10 +28,11 @@ async function arrive(quality){
   await p.goto(address,{waitUntil:'domcontentloaded'});
   await p.waitForSelector('#train.rendered');
   await p.click('#destination');
-  await p.waitForSelector('#mere-view');
+  if(region==='frost')await p.click('#plane button[data-id="-1,-1"]');
+  await p.waitForSelector('#'+region+'-view');
   await p.screenshot({path:dir+'/chart-'+quality+'.jpg',quality:94});
-  await p.click('#mere-view');
-  await p.waitForFunction(()=>journey.world.stats().mere==='ready' && !journey.world.stats().pending && journey.motion.body.mode==='view');
+  await p.click('#'+region+'-view');
+  await p.waitForFunction(r=>journey.world.stats()[r]==='ready' && !journey.world.stats().pending && journey.motion.body.mode==='view',region);
   await p.waitForTimeout(900);
   await p.screenshot({path:dir+'/ride-'+quality+'.jpg',quality:96});
   return p;
@@ -37,11 +40,11 @@ async function arrive(quality){
 try {
   const a=await arrive('high'),b=await arrive('low');
   for(const p of [a,b]) await p.waitForSelector('#multiplayer.lit');
-  const trace=p=>p.evaluate(async()=>{
-    const {parts,routes}=await import('./mere/plan.js'),{ground}=await import('./land.js');
+  const trace=p=>p.evaluate(async r=>{
+    const {parts,routes}=await import('./'+r+'/plan.js'),{ground}=await import('./land.js');
     const {train:t}=journey;
     return {parts,ways:routes.flat().map(([x,z])=>ground(x,z)),train:[t.x,t.y,t.z,t.yaw]};
-  });
+  },region);
   const [aa,bb]=await Promise.all([trace(a),trace(b)]);
   assert.deepEqual(aa,bb);
   console.log('Two clients at',aa.train,'identical',aa.parts.length,'structures and',aa.ways.length,'road anchors');
@@ -65,17 +68,17 @@ try {
   await a.evaluate(()=>journey.drive.stop());
   await a.waitForFunction(()=>journey.train.speed===0);
   await b.close();
-  await a.evaluate(async()=>{
+  await a.evaluate(async r=>{
     const {capitals}=await import('./atlas.js');
-    journey.drive.approach(capitals[3]);
-  });
-  await a.waitForFunction(()=>journey.world.stats().mere==='unloaded');
+    journey.drive.approach(capitals[r==='frost'?0:3]);
+  },region);
+  await a.waitForFunction(r=>journey.world.stats()[r]==='unloaded',region);
   // Use the normal landing search, not a manually assigned landed flag.
-  await a.evaluate(async()=>{
-    const {clearing}=await import('./mere/plan.js');
-    journey.drive.overlook({...clearing,y:65,yaw:0});
-  });
-  await a.waitForFunction(()=>journey.world.stats().mere==='ready' && !journey.world.stats().pending);
+  await a.evaluate(async r=>{
+    const {clearing,overlook}=await import('./'+r+'/plan.js');
+    journey.drive.overlook(r==='frost'?overlook:{...clearing,y:65,yaw:0});
+  },region);
+  await a.waitForFunction(r=>journey.world.stats()[r]==='ready' && !journey.world.stats().pending,region);
   const landing=await a.evaluate(()=>{
     const {drive,train}=journey;
     drive.land();

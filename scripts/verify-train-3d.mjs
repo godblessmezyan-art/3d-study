@@ -11,7 +11,8 @@ function run(n) { for(let i=0;i<n;i++) d.update(.08); }
 function visit(dest) {
   d.navigate(dest);
   let i=0;
-  for(;i<3000 && !t.landed;i++) {
+  const timeout=3000+Math.ceil(distance(t,dest.port)/8);
+  for(;i<timeout && !t.landed;i++) {
     d.update(.1);
     assert.ok(Number.isFinite(t.y+t.x+t.z+t.yaw));
     assert.ok(t.y>=surface(t.x,t.z)-.18,'clearance');

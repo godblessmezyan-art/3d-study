@@ -7,6 +7,18 @@ import {WORLD_ID} from '../apps/web/train/atlas.js';
 import {createMovement} from '../apps/web/train/movement.js';
 import {travelerPose,withinReach} from '../apps/web/train/companions.js';
 
+import {compatibleWelcome,relayRoom} from '../apps/web/train/multiplayer.js';
+
+const invite='FRIENDS', scoped=await relayRoom(invite);
+assert.equal(scoped,WORLD_ID.toUpperCase()+'_'+invite);
+assert.ok(compatibleWelcome({room:scoped},scoped,invite));
+assert.ok(compatibleWelcome({room:scoped,world:WORLD_ID},scoped,invite));
+assert.ok(!compatibleWelcome({room:scoped,world:'obsolete'},scoped,invite));
+assert.ok(!compatibleWelcome({room:invite},scoped,invite));
+assert.ok(!compatibleWelcome({room:invite},invite,invite));
+const long='A'.repeat(31);
+assert.notEqual(await relayRoom(long+'A'),await relayRoom(long+'B'));
+assert.match(await relayRoom(long+'A'),/^[A-Z0-9_-]{1,32}$/);
 const server=createServer();
 attachMultiplayer(server);
 server.listen(0,'127.0.0.1');

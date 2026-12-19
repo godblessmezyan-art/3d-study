@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {finish,joinery,primitives} from '../district-materials.js';
 import {ground,hash} from '../land.js';
 import {parts,district,bridge,jetty} from './plan.js';
 import {cascade} from './cascade.js';
@@ -26,66 +26,6 @@ function furnishings() {
   }
   set('jetty',jetty.x,jetty.z,jetty.y);
   return objects;
-}
-
-// Share the existing CC0 maps, PMREM and solar clock without taking ownership
-// of the city's textures. The same material is used by many glTF primitives.
-function finish(m,palette,light) {
-  const source={Ashlar:'limestone',Limestone:'facade',Slate:'clay',Clay:'clay'}[m.name];
-  if(source) {
-    const {map,normalMap,roughnessMap}=palette[source];
-    Object.assign(m,{map,normalMap,roughnessMap,aoMap:roughnessMap,aoMapIntensity:.45});
-    m.normalScale.setScalar(.79);
-    m.color.setRGB(...({Ashlar:[1.3,1.22,1.06],Limestone:[1.82,1.76,1.57],
-      Slate:[.17,1.16,1.86],Clay:[1.14,.84,.61]})[m.name]);
-  }
-  if(source) light.bind(m,.14);
-}
-
-// One draw per kit component for plaster, timbers, brass, glazing and iron.
-// Pack roughness/metalness and the lamp mask beside the baked linear colour.
-function joinery() {
-  const m=new T.MeshStandardMaterial({vertexColors:true,emissive:0xffa749});
-  m.onBeforeCompile=sh=>{
-    const v='varying vec3 grain,finish;\n';
-    sh.vertexShader='attribute vec3 pbr;\n'+v+sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n grain=position; finish=pbr;');
-    sh.fragmentShader=v+sh.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      float p=grain.x*28.+grain.z*21.+sin(grain.y*3.+grain.z)*.8;
-      diffuseColor.rgb*=.91+.05*sin(p*4.)+.09*cos(p*.45)+.06*sin(p*1.31);
-      diffuseColor.rgb*=.7+.3*smoothstep(-.32,1.18,grain.y);
-      float lit=fract(sin(dot(floor(grain*vec3(.31,.28,.31)),vec3(7.,32.,13.)))*974.2);
-      totalEmissiveRadiance*=finish.z*(.44+.56*smoothstep(.09,.28,lit));
-    `).replace('#include <roughnessmap_fragment>','float roughnessFactor=finish.x;')
-      .replace('#include <metalnessmap_fragment>','float metalnessFactor=finish.y;');
-  };
-  return m;
-}
-function primitives(node,trim,geometry) {
-  const faces=[],plain=[];
-  node.traverse(o=>{
-    if(!o.isMesh) return;
-    const m=o.material,g=o.geometry;
-    if(m.map) {faces.push(o);return;}
-    const n=g.attributes.position.count;
-    const color=new T.BufferAttribute(new Uint8Array(3*n),3,true);
-    const pbr=new T.BufferAttribute(new Uint8Array(3*n),3,true);
-    for(let i=0;i<n;i++){
-      color.setXYZ(i,m.color.r,m.color.g,m.color.b);
-      pbr.setXYZ(i,m.roughness,m.metalness,m.name==='Glass'?1:m.name==='Brass'?.041:0);
-    }
-    g.setAttribute('color',color);
-    g.setAttribute('pbr',pbr);
-    plain.push(g);
-  });
-  if(plain.length) {
-    const g=mergeGeometries(plain);
-    geometry.add(g);
-    faces.push({geometry:g,material:trim});
-    for(const part of plain) { geometry.delete(part);part.dispose(); }
-  }
-  return faces;
 }
 
 export function createMere(scene,palette,light) {

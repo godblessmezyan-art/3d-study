@@ -3,10 +3,12 @@ import { createCoach } from './coach.js';
 import { createTerrain } from './terrain.js';
 import {blocked as mereBlocked} from './mere/plan.js';
 import {createMere} from './mere/district.js';
+import {blocked as frostBlocked} from './frost/plan.js';
+import {createFrost} from './frost/district.js';
 import { createCivilization } from './civilization.js';
 import { createLife } from './life.js';
 import { createWeather } from './weather.js';
-import { closest } from './atlas.js';
+import { territory,blended,cultures } from './atlas.js';
 import { createFilm } from './film.js';
 import { createSky } from './sky.js';
 import { createTable } from './table.js';
@@ -16,6 +18,8 @@ import { createMovement } from './movement.js';
 import { travelerPose, withinReach } from './companions.js';
 import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
+
+const levels=cultures.map(c=>c[3]);
 
 // Filter sunlight and sky bounce only on the coach and its occupants. Point
 // lights and emissive bulbs keep their full warmth behind the drawn fabric.
@@ -85,10 +89,11 @@ export function createScene(canvas, train, audio, options, music) {
   const daylight=dawnLight();
   const sky = createSky(scene), terrain = createTerrain(scene), cities = createCivilization(scene,daylight);
   const mere=createMere(scene,cities.masonry,daylight);
+  const frost=createFrost(scene,cities.masonry,daylight);
   const film = createFilm(renderer,scene,camera);
   const creatures = createLife(scene), weather = createWeather(scene);
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
-  const blocked=(x,z)=>mereBlocked(x,z)||terrain.blocked(x,z)||cities.blocked(x,z);
+  const blocked=(x,z)=>mereBlocked(x,z)||frostBlocked(x,z)||terrain.blocked(x,z)||cities.blocked(x,z);
   const motion = createMovement(train,coach,{blocked});
   const car=coach.group;
   const remoteTraveler = createTraveler();
@@ -175,7 +180,8 @@ export function createScene(canvas, train, audio, options, music) {
     }
     const dist = Math.hypot(p.x-train.x,p.z-train.z);
     car.visible = dist < (low?790:1120);
-    const region=closest(p.x,p.z);
+    const {capital:region,weights}=territory(p.x,p.z);
+    const climate={kind:region.kind,weights};
     // Keep this light rig local to the original capital, including at the
     // world origin seam. Distant provinces can share its culture and seed.
     const outside=body.mode==='field'||body.mode==='view';
@@ -184,13 +190,14 @@ export function createScene(canvas, train, audio, options, music) {
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
     scene.userData.inCoach=['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2;
     scene.userData.onStreet=body.mode==='field' && basin>0;
-    scene.userData.groundLevel=region.y;
+    scene.userData.groundLevel=blended(climate,levels);
     const night = sky.update(camera,time,hour,low,ox,oz);
-    weather.update(camera,time,night,low,region,options.weather,ox,oz,train);
-    daylight.update(basin,scene.userData.atmosphere,scene.userData.filmActive);
+    weather.update(camera,time,night,low,climate,options.weather,ox,oz,train);
+    daylight.update(Math.max(basin,frost.lightAt(p)),scene.userData.atmosphere,scene.userData.filmActive);
     terrain.update(p.x,p.z,ox,oz,time,low,p.y);
     cities.update(p.x,p.z,ox,oz,time,night,low,p.y,hour);
     mere.update(p,ox,oz,time,night,low);
+    frost.update(p,ox,oz,time,night,low);
     creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera);
     cabin.intensity = .5+1.28*night;
     coach.update(elapsed,train.speed,body.door,night,dist,!train.landed,options.reduced);
@@ -202,7 +209,7 @@ export function createScene(canvas, train, audio, options, music) {
     if(!prepared){
       coach.prepare(renderer);
       const model=cities.capitalModel();
-      if(model) film.prepare(model);
+      film.prepare(model,terrain,car);
       prepared=true;
     }
     audio.update(camera,car,train.speed,['view','field'].includes(body.mode),night,body.walking,weather.precipitation,weather.thunder,p);
@@ -232,7 +239,7 @@ export function createScene(canvas, train, audio, options, music) {
   function dispose() {
     if(disposed) return;
     disposed=true;
-    mere.dispose();
+    mere.dispose(); frost.dispose();
     daylight.dispose();
     terrain.dispose(); cities.dispose(); creatures.dispose(); weather.dispose(); sky.dispose();
     const used = new Set();
@@ -256,6 +263,7 @@ export function createScene(canvas, train, audio, options, music) {
   }
   return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
     syncMere:mere.sync,
+    syncFrost:frost.sync,
     toggleCabDoor(value=!coach.cabDoor.open) { return coach.cabDoor.open=!!value; },
     get cabDoorOpen() { return coach.cabDoor.open; },
     toggleCurtains(value) { return coach.toggleCurtains(value); },

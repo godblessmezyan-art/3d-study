@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { SIZE, hash, region } from './land.js';
+import {cx as frostX,cz as frostZ} from './frost/plan.js';
 import { createFlora } from './flora.js';
 import { createWater } from './water.js';
 import { seamMask } from './geology/seams.js';
@@ -76,7 +77,7 @@ export function createTerrain(scene) {
     flora.add(group,tile,low);
     const obstacles=[];
     if (lod===0) {
-      for (const plants of [tile.trees,tile.broad,tile.stonepine,tile.willow,tile.rocks]) {
+      for (const plants of [tile.trees,tile.broad,tile.palms,tile.firs,tile.canopy,tile.stonepine,tile.willow,tile.rocks]) {
         for (let i=0;i<plants.length;i+=6) {
           const size=plants[i+3], rock=plants===tile.rocks;
           if(rock && size<1.2) continue;
@@ -151,6 +152,9 @@ export function createTerrain(scene) {
       // Keep the island abutments, race and stepped road on their survey grid.
       if(cx>=-1 && cx<=2 && cz>=-2 && cz<=-1 && (cx>=0 || cz===-1) && distance<1020)
         lod=distance<446 || (cz===-1 && cx>=0 && cx<2)?0:1;
+      // Keep the two bridge abutments and cutbacks on their surveyed grid.
+      if(distance<800 && Math.abs((cx+.5)*SIZE-frostX)<205 && Math.abs((cz+.5)*SIZE-frostZ)<188)
+        lod=Math.min(lod,distance<365?0:1);
       // Preserve the paving clearance on the abbey hill even from a
       // distance, without adding a second set of close-up trees.
       if(lod>1 && Math.hypot((cx+.5)*SIZE+395,(cz+.5)*SIZE+48)<224) lod=1;
@@ -178,6 +182,22 @@ export function createTerrain(scene) {
     stats.tiles=active.size;
   }
   return {
+    // Compile with the same HDR target and lights as the city. Only the
+    // instancing flags are needed here, no extra terrain tile or draw call.
+    prepare(renderer,camera){
+      const samples=new T.Group(),g=new T.BufferGeometry();
+      samples.add(new T.Mesh(g,water.material));
+      for(const mat of [flora.palms,flora.shore]){
+        const plant=new T.InstancedMesh(g,mat,1);
+        plant.setColorAt(0,new T.Color());
+        samples.add(plant);
+      }
+      try {renderer.compile(samples,camera,scene);}
+      finally {
+        for(const mesh of samples.children)if(mesh.isInstancedMesh)mesh.dispose();
+        g.dispose();
+      }
+    },
     blocked(x,z) {
       for (let i=Math.floor((x-2)/SIZE);i<=Math.floor((x+2)/SIZE);i++) {
         for (let j=Math.floor((z-2)/SIZE);j<=Math.floor((z+2)/SIZE);j++) {

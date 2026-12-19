@@ -1,0 +1,796 @@
+{
+  "baseline": "95183e74f0d098c7c724da7ce7dd43c60f7ecfc7",
+  "world": "73a4b15e-4",
+  "runs": {
+    "before-1": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "pass": {
+          "calls": 336,
+          "triangles": 556009,
+          "geometries": 353,
+          "textures": 37,
+          "mirrored": false,
+          "fps": 59.84,
+          "p50": 16.7,
+          "p95": 17.3
+        }
+      }
+    },
+    "release-1": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "pass": {
+          "calls": 319,
+          "triangles": 687991,
+          "geometries": 333,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17
+        }
+      }
+    },
+    "preload-1": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "east4600": {
+          "calls": 305,
+          "triangles": 557798,
+          "geometries": 433,
+          "textures": 37,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 59.95,
+        "p95": 17.5,
+        "max": 19.9,
+        "slowestFrame": 441,
+        "over50": 0,
+        "maxPending": 43
+      }
+    },
+    "before-2": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "pass": {
+          "calls": 336,
+          "triangles": 556009,
+          "geometries": 353,
+          "textures": 37,
+          "mirrored": false,
+          "fps": 59.84,
+          "p50": 16.7,
+          "p95": 17.2
+        }
+      }
+    },
+    "release-2": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "pass": {
+          "calls": 319,
+          "triangles": 687991,
+          "geometries": 333,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.96,
+          "p50": 16.7,
+          "p95": 17.3
+        }
+      }
+    },
+    "preload-2": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "east4600": {
+          "calls": 305,
+          "triangles": 557798,
+          "geometries": 433,
+          "textures": 37,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 59.95,
+        "p95": 17.5,
+        "max": 18.6,
+        "slowestFrame": 466,
+        "over50": 0,
+        "maxPending": 43
+      }
+    },
+    "before-3": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "pass": {
+          "calls": 336,
+          "triangles": 556009,
+          "geometries": 353,
+          "textures": 37,
+          "mirrored": false,
+          "fps": 59.84,
+          "p50": 16.7,
+          "p95": 17.1
+        }
+      }
+    },
+    "release-3": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "pass": {
+          "calls": 319,
+          "triangles": 687991,
+          "geometries": 333,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17
+        }
+      }
+    },
+    "preload-3": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "east4600": {
+          "calls": 305,
+          "triangles": 557798,
+          "geometries": 433,
+          "textures": 37,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 59.95,
+        "p95": 17.3,
+        "max": 19.2,
+        "slowestFrame": 160,
+        "over50": 0,
+        "maxPending": 43
+      }
+    },
+    "fly-before": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "pass": {
+          "calls": 339,
+          "triangles": 590441,
+          "geometries": 370,
+          "textures": 37,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 59.84,
+        "p95": 17.7,
+        "max": 20.6,
+        "slowestFrame": 106,
+        "over50": 0,
+        "maxPending": 39
+      }
+    },
+    "fly-release": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "pass": {
+          "calls": 321,
+          "triangles": 690713,
+          "geometries": 350,
+          "textures": 45,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 59.95,
+        "p95": 17.5,
+        "max": 24.3,
+        "slowestFrame": 472,
+        "over50": 0,
+        "maxPending": 27
+      }
+    },
+    "rough": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "porch": {
+          "calls": 316,
+          "triangles": 736979,
+          "geometries": 330,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.1
+        },
+        "lodge": {
+          "calls": 302,
+          "triangles": 614705,
+          "geometries": 367,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17
+        },
+        "vigil": {
+          "calls": 322,
+          "triangles": 693235,
+          "geometries": 423,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17
+        },
+        "frostgate": {
+          "calls": 327,
+          "triangles": 682275,
+          "geometries": 398,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 16.9
+        },
+        "snowbridge": {
+          "calls": 318,
+          "triangles": 657279,
+          "geometries": 401,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 16.9
+        },
+        "pass": {
+          "calls": 323,
+          "triangles": 681961,
+          "geometries": 403,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 16.9
+        }
+      }
+    },
+    "model": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 150,
+      "frames": {
+        "lodge": {
+          "calls": 301,
+          "triangles": 623905,
+          "geometries": 319,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.3
+        },
+        "vigil": {
+          "calls": 322,
+          "triangles": 725519,
+          "geometries": 423,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.96,
+          "p50": 16.7,
+          "p95": 17
+        },
+        "frostgate": {
+          "calls": 328,
+          "triangles": 718819,
+          "geometries": 398,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.1
+        },
+        "snowbridge": {
+          "calls": 318,
+          "triangles": 690483,
+          "geometries": 401,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.94,
+          "p50": 16.7,
+          "p95": 17.2
+        },
+        "pass": {
+          "calls": 323,
+          "triangles": 705885,
+          "geometries": 403,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.1
+        },
+        "porch": {
+          "calls": 311,
+          "triangles": 674171,
+          "geometries": 404,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.1
+        },
+        "orrery": {
+          "calls": 277,
+          "triangles": 558568,
+          "geometries": 429,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.2
+        },
+        "ruins": {
+          "calls": 301,
+          "triangles": 591437,
+          "geometries": 408,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.1
+        },
+        "winter": {
+          "calls": 334,
+          "triangles": 710363,
+          "geometries": 414,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.96,
+          "p50": 16.7,
+          "p95": 17.1
+        },
+        "innfire": {
+          "calls": 289,
+          "triangles": 571041,
+          "geometries": 397,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.95,
+          "p50": 16.7,
+          "p95": 17.1
+        }
+      }
+    },
+    "crossing": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "east1850": {
+          "calls": 416,
+          "triangles": 1519846,
+          "geometries": 403,
+          "textures": 37,
+          "mirrored": false
+        },
+        "east3100": {
+          "calls": 357,
+          "triangles": 1118563,
+          "geometries": 411,
+          "textures": 37,
+          "mirrored": false
+        },
+        "east3900": {
+          "calls": 330,
+          "triangles": 985646,
+          "geometries": 423,
+          "textures": 37,
+          "mirrored": false
+        },
+        "east4600": {
+          "calls": 298,
+          "triangles": 535410,
+          "geometries": 387,
+          "textures": 37,
+          "mirrored": false
+        },
+        "east5300": {
+          "calls": 291,
+          "triangles": 467586,
+          "geometries": 412,
+          "textures": 37,
+          "mirrored": false
+        },
+        "east6100": {
+          "calls": 239,
+          "triangles": 365758,
+          "geometries": 409,
+          "textures": 37,
+          "mirrored": false
+        },
+        "east7400": {
+          "calls": 234,
+          "triangles": 286726,
+          "geometries": 393,
+          "textures": 37,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 59.1,
+        "p95": 17.4,
+        "max": 109.4,
+        "slowestFrame": 297,
+        "over50": 2,
+        "maxPending": 43
+      }
+    },
+    "border-2": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "east4600": {
+          "calls": 305,
+          "triangles": 557798,
+          "geometries": 433,
+          "textures": 37,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 59.21,
+        "p95": 17.3,
+        "max": 112,
+        "slowestFrame": 297,
+        "over50": 1,
+        "maxPending": 43
+      }
+    },
+    "border-3": {
+      "device": {
+        "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "hdr": true,
+        "samples": [
+          [
+            8,
+            4,
+            2,
+            1
+          ],
+          [
+            8,
+            4,
+            2,
+            1
+          ]
+        ]
+      },
+      "width": 1280,
+      "quality": "high",
+      "samples": 0,
+      "frames": {
+        "east4600": {
+          "calls": 305,
+          "triangles": 557798,
+          "geometries": 433,
+          "textures": 37,
+          "mirrored": false
+        }
+      },
+      "approach": {
+        "frames": 480,
+        "fps": 58.98,
+        "p95": 17.5,
+        "max": 122.2,
+        "slowestFrame": 297,
+        "over50": 2,
+        "maxPending": 43
+      }
+    }
+  }
+}

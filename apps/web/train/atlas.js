@@ -2,9 +2,14 @@
 // Rendering, navigation, and worker code import the same seed.
 export const WORLD = '艾瑟兰';
 export const SEED = 0x73a4b15e;
-export const GENERATOR_VERSION = 2;
+export const GENERATOR_VERSION = 4;
 export const WORLD_ID = SEED.toString(16)+'-'+GENERATOR_VERSION;
-export const SCALE = 1850;
+// Site indices identify kingdoms, not terrain tiles. A province spans the
+// old flight interval. Keep capital IDs stable when changing this spacing.
+export const PROVINCE = 1850;
+export const ACROSS = 5;
+export const SCALE = PROVINCE*ACROSS;
+export const MARCH = 1150;
 export const cultures = [
   ['圣辉王国','曙光王都','日冕大教堂',14,'#f8cf80','白石拱廊沿山脊通向王宫，西风吹拂城外的麦田。'],
   ['苍穹之境','云上庭','长空港',205,'#a8edff','瀑布从悬岛下坠。沿着浮石之间的灯火，可以找到空港。'],
@@ -59,14 +64,48 @@ export function nearby(x,z,radius) {
   }
   return res;
 }
+// A single, gently warped coordinate system for the chart, flight and
+// biome boundaries. The cross-shears are invertible, even at four-way joins.
+function east(x,z) { return x+395+321*Math.sin(z/1880)+137*Math.sin(z/903); }
+function south(u,z) { return z+48+325*Math.sin(u/1780)+119*Math.sin(u/843); }
 export function closest(x,z) {
-  const a=Math.round((x+395)/SCALE), b=Math.round((z+48)/SCALE);
-  let found=site(a,b), best=(x-found.x)**2+(z-found.z)**2;
-  if(best<520**2) return found;
-  for(let i=a-1;i<=a+1;i++) for(let j=b-1;j<=b+1;j++) {
-    if(i===a && j===b) continue;
-    const c=site(i,j), d=(x-c.x)**2+(z-c.z)**2;
-    if(d<best) { found=c; best=d; }
-  }
-  return found;
+  const u=east(x,z);
+  return site(Math.round(u/SCALE),Math.round(south(u,z)/SCALE));
+}
+export function provinceAt(x,z) {
+  const u=east(x,z),v=south(u,z);
+  const i=Math.round(u/SCALE),j=Math.round(v/SCALE);
+  const a=Math.round(u/PROVINCE)-ACROSS*i || 0,b=Math.round(v/PROVINCE)-ACROSS*j || 0;
+  const capital=site(i,j);
+  return {id:capital.id+'/'+a+','+b,a,b,capital,kingdom:capital.kingdom,kind:capital.kind};
+}
+function fringe(distance) {
+  const t=.5*(1-distance/MARCH);
+  return t*t*(3-2*t);
+}
+// Away from a frontier there is no secondary allocation. At a corner the
+// tensor product blends all four profiles, combining identical climates.
+export function territory(x,z) {
+  const u=east(x,z),v=south(u,z);
+  const i=Math.round(u/SCALE),j=Math.round(v/SCALE),capital=site(i,j);
+  const dx=u-i*SCALE,dz=v-j*SCALE;
+  const a=SCALE*.5-Math.abs(dx),b=SCALE*.5-Math.abs(dz);
+  if(a>=MARCH && b>=MARCH)return {capital,weights:null};
+  const f=a<MARCH?fringe(a):0,g=b<MARCH?fringe(b):0;
+  const weights=[0,0,0,0,0,0,0,0];
+  weights[capital.kind]=(1-f)*(1-g);
+  const ni=i+Math.sign(dx),nj=j+Math.sign(dz);
+  if(f)weights[site(ni,j).kind]+=f*(1-g);
+  if(g)weights[site(i,nj).kind]+=(1-f)*g;
+  if(f && g)weights[site(ni,nj).kind]+=f*g;
+  return {capital,weights};
+}
+export function influence({kind,weights},target) {
+  return weights?weights[target]:Number(kind===target);
+}
+export function blended({kind,weights},values) {
+  if(!weights)return values[kind];
+  let y=0;
+  for(let i=0;i<8;i++)if(weights[i])y+=weights[i]*values[i];
+  return y;
 }

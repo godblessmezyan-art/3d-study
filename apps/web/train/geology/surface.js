@@ -143,7 +143,7 @@ export function createSurface(offset,noise,valley) {
         float path=vTrack+gravel.x*.136+gravel.y*.079;
         float wear=smoothstep(.37,.58,path);
         float edge=1.-smoothstep(.005,.11,abs(path-.68));
-        vec3 dust=vec3(.399,.276,.155)*(.9+.28*gravel.y+.25*edge);
+        vec3 dust=mix(vec3(.399,.276,.155),vec3(.285,.255,.237),vDeposits.y)*(.9+.28*gravel.y+.25*edge);
         diffuseColor.rgb=mix(diffuseColor.rgb,dust,wear);
       }
       diffuseColor.rgb *= mix(vec3(1.),land.tint,geologyReady);`

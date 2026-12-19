@@ -187,7 +187,7 @@ export function createFilm(renderer,scene,camera) {
   let active=false;
   renderer.info.autoReset=false;
   return {
-    prepare(group) {
+    prepare(group,terrain,car) {
       // Match the colour space, tone mapping and light count of the
       // main pass. Compilation can overlap the initial terrain jobs.
       const target=renderer.getRenderTarget();
@@ -196,6 +196,15 @@ export function createFilm(renderer,scene,camera) {
         // The first approach can also reveal the train interior at 64 m.
         // Compile the attached scene once, including its hidden meshes.
         renderer.compile(scene,camera);
+        const visible=car.visible;
+        try {
+          terrain.prepare(renderer,camera);
+          // The train's point lights leave the scene on distant walks.
+          // Prepare that light count too, before any water or palm is visible.
+          car.visible=!visible;
+          terrain.prepare(renderer,camera);
+        } finally { car.visible=visible; }
+        if(!group)return;
         const detached=!group.parent;
         if(detached) renderer.compile(group,camera,scene);
         // Compilation does not upload instance buffers or prepare vertex

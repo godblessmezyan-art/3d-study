@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import {abbey,insideFrost} from './frost/plan.js';
 import {drops,stream} from './mere/plan.js';
 
 // Keep Web Audio's listener at the origin. Transform each emitter to the
@@ -105,6 +106,11 @@ function engine() {
     return true;
   }
 
+  const belfry=ctx.createPanner();
+  belfry.panningModel='equalpower';
+  belfry.refDistance=34;
+  belfry.connect(mix);
+  let lastBell=-30;
   const rain=sustain(mix,'highpass',1900);
   const falls=ctx.createPanner();
   falls.panningModel='equalpower';
@@ -149,6 +155,22 @@ function engine() {
       if(gain>0) place(falls);
     }
 
+    const pass=world && insideFrost(world.x,world.z);
+    if(world){
+      pos.set(abbey.x-world.x,abbey.y+21-world.y,abbey.z-world.z);
+      const near=Math.max(0,1-pos.length()/185);
+      if(near){
+        place(belfry);
+        if(now-lastBell>34){
+          lastBell=now;
+          for(const [i,hz] of [196,392,478,588,821].entries()){
+            const gain=near*(outside?.043:.012)/(1+i);
+            pulse(belfry,'sine',hz,hz*.998,gain,now,.026,5.1);
+            pulse(belfry,'sine',hz*1.5,hz*1.495,gain*.62,now+1.65,.032,4.6);
+          }
+        }
+      }
+    }
     const v = Math.abs(speed);
     const load = Math.min(v/35,1);
     const moving = Math.min(v/2,1);
@@ -163,7 +185,7 @@ function engine() {
     smooth(hiss.amp,(.02*moving+.075*load)*(outside?1:.42));
     for (const [i,wind] of breeze.entries()) {
       const gust = .5+.29*Math.sin(.43*now+2*i)+.21*Math.sin(now*.78-i);
-      smooth(wind.pitch,(outside?420:235)+gust*330,.25);
+      smooth(wind.pitch,(outside?420:235)+gust*(pass?580:330),.25);
       smooth(wind.amp,(outside?.09:.023)*(.5+gust)+.051*load,.25);
     }
 
@@ -180,7 +202,7 @@ function engine() {
       pulse(mix,'lowpass',outside ? 1400 : 515,204,.17,now,.02,.22);
       pulse(mix,'sine',114,66,.011,now,.012,.21);
     }
-    if (now >= chirp) {
+    if (!pass && now >= chirp) {
       chirp = now + 3 + Math.random()*8;
       const side = Math.random()*Math.PI*2;
       song.set(14*Math.sin(side),5,14*Math.cos(side));
