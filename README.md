@@ -14,7 +14,7 @@ pnpm dev
 
 开发服务器默认运行在 `http://127.0.0.1:5188/train-3D-2/`。生产构建使用 `pnpm build`，输出到 `apps/web/dist-train`。
 
-开发服务器已内置最多两人的联机房间。启动 `pnpm dev` 后点击右上角“联机”，创建房间并把地址栏中的 `#room=XXXXXX` 链接发给另一位玩家。进入车外后，两位玩家可以看到对方的角色、行走、跑动和跳跃。键盘操作使用 WASD 行走、Shift 跑动、Space 跳跃，触屏设备使用左下摇杆和右下跳跃按钮。
+开发服务器已内置最多两人的联机房间。启动 `pnpm dev` 后点击右上角“联机”，创建房间并把地址栏中的 `#room=XXXXXX` 链接发给另一位玩家。两位玩家在车内和车外都可以看到对方的角色、行走、跑动和跳跃。键盘操作使用 WASD 行走、Shift 跑动、Space 跳跃，触屏设备使用左下摇杆和右下跳跃按钮。 走到侧窗附近按 E 或点击“窗帘”即可开关窗帘，状态会同步给房间内的另一位旅人。
 
 静态部署时单独启动联机中继 `pnpm relay`，再将 `/train-multiplayer` 反向代理到 `127.0.0.1:5199`。仓库的 `deploy/train/openresty.conf` 已包含 WebSocket 代理示例。
 
@@ -58,3 +58,13 @@ node scripts/skybound-frames.mjs capital street lake aerial grove night
 - `deploy/train` 独立静态发布与回滚脚本
 - `scripts/verify-skybound-*.mjs` 几何、城市、LOD 和浏览器检查
 - `docs/SKYBOUND.md` 设计说明、验收记录和发布记录
+
+
+## Blender 豪华车厢资产
+
+- Blender 工程：`assets/luxury_private_carriage.blend`
+- 网页可用 glTF：`apps/web/train/assets/luxury_private_carriage.glb`
+- 预览渲染：`D:/3D-Study/luxury_private_train_hero.png`
+- 窗帘开合预览：`D:/3D-Study/luxury_private_train_hero_curtains_open.png`
+
+车厢采用单张 2.68m × 3.04m 双人床，床两侧保留通行空间。`RIG-Curtains` 下的四片窗帘是独立动画对象，帧 1 为合上，帧 30 为打开。

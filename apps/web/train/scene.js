@@ -65,6 +65,7 @@ export function createScene(canvas, train, audio, options) {
   scene.add(remoteTraveler.root);
   let remote = null;
   const remoteVisual = { x: 0, y: 1.65, z: 0, yaw: 0 };
+  const cabinModes = new Set(['seat', 'look', 'walk', 'cab', 'bed', 'door', 'lounge']);
   scene.add(car);
   const ray = new T.Raycaster();
   const cabin = new T.PointLight(0xffbc69,.58,6);
@@ -115,16 +116,35 @@ export function createScene(canvas, train, audio, options) {
     // world origin seam. Distant provinces can share its culture and seed.
     const outside=body.mode==='field'||body.mode==='view';
     const remoteOutside = remote?.mode === 'field';
-    remoteTraveler.root.visible = Boolean(remoteOutside && body.mode === 'field' && remote);
+    const remoteInside = Boolean(remote && cabinModes.has(remote.mode));
+    const localInside = cabinModes.has(body.mode);
+    remoteTraveler.root.visible = Boolean(
+      (remoteOutside && body.mode === 'field') || (remoteInside && localInside)
+    );
     if (remoteTraveler.root.visible) {
-      const remoteDistance = Math.hypot((remote.x || 0) - p.x, (remote.z || 0) - p.z);
-      remoteTraveler.root.visible = remoteDistance < 150;
+      // Cabin states are sent in world coordinates. Reconstruct the peer's
+      // coach-local position from the train transform before placing the
+      // avatar, so both players remain together while the train turns.
+      let targetX = Number(remote.x) || 0;
+      let targetZ = Number(remote.z) || 0;
+      if (remoteInside && localInside && Number.isFinite(remote.trainX) && Number.isFinite(remote.trainZ)) {
+        const yaw = Number.isFinite(remote.trainYaw) ? remote.trainYaw : train.yaw;
+        const dx = targetX - remote.trainX, dz = targetZ - remote.trainZ;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const localX = dx * c - dz * s;
+        const localZ = dx * s + dz * c;
+        targetX = train.x + localX * Math.cos(train.yaw) + localZ * Math.sin(train.yaw);
+        targetZ = train.z + localZ * Math.cos(train.yaw) - localX * Math.sin(train.yaw);
+      }
+      const remoteDistance = Math.hypot(targetX - p.x, targetZ - p.z);
+      remoteTraveler.root.visible = remoteDistance < (remoteInside ? 26 : 150);
       if (remoteTraveler.root.visible) {
         const smoothing = 1 - Math.exp(-dt * 12);
-        remoteVisual.x += ((remote.x || 0) - remoteVisual.x) * smoothing;
+        remoteVisual.x += (targetX - remoteVisual.x) * smoothing;
         remoteVisual.y += ((remote.y || 1.65) - remoteVisual.y) * smoothing;
-        remoteVisual.z += ((remote.z || 0) - remoteVisual.z) * smoothing;
-        remoteVisual.yaw += (((Number.isFinite(remote.yaw) ? remote.yaw : 0) - remoteVisual.yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) * smoothing;
+        remoteVisual.z += (targetZ - remoteVisual.z) * smoothing;
+        const targetYaw = Number.isFinite(remote.yaw) ? remote.yaw : train.yaw;
+        remoteVisual.yaw += ((targetYaw - remoteVisual.yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) * smoothing;
         remoteTraveler.root.position.set(remoteVisual.x - ox, remoteVisual.y - 1.65, remoteVisual.z - oz);
         remoteTraveler.root.rotation.y = remoteVisual.yaw;
         remoteTraveler.update(dt, remote);
@@ -187,7 +207,12 @@ export function createScene(canvas, train, audio, options) {
     renderer.dispose();
   }
   return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,
-    setRemote(value) { remote = value?.state ? {...value.state, name:value.peerName} : null; },
+    toggleCurtains(value) { return coach.toggleCurtains(value); },
+    get curtainsClosed() { return coach.curtainsClosed; },
+    setRemote(value) {
+      remote = value?.state ? {...value.state, name:value.peerName} : null;
+      if (remote && typeof remote.curtainsClosed === 'boolean') coach.toggleCurtains(remote.curtainsClosed);
+    },
     get low(){return low;},
     get failed(){return scene.userData.terrain.failed;},
     limit(value=true){limited=value;resize();},

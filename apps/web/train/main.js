@@ -65,7 +65,7 @@ function renderOnline(event = {}) {
   const messages = {
     offline: multiplayer.room ? '正在等待联机服务…' : '输入房间号，邀请一位旅伴共同游览。每个房间最多两人。',
     connecting: '正在连接房间 ' + (multiplayer.room || '') + '…',
-    connected: (count === 2 || onlinePeers === 2) ? '两位旅人已会合，可以从车门下车游览。' : '房间已创建，等待另一位旅人加入。',
+    connected: (count === 2 || onlinePeers === 2) ? '两位旅人已会合，车内外都能看见彼此。' : '房间已创建，等待另一位旅人加入。',
     full: '这个房间已经有两位旅人。请使用另一个房间号。',
   };
   status.textContent = messages[event.value || multiplayer.status] || (event.type === 'peer-left' ? '旅伴已离开房间。' : status.textContent);
@@ -159,7 +159,7 @@ function go(next) {
 }
 const actions = {
   seat:['seat','书桌'], look:['window','看窗外'], walk:['walk','漫步'],
-  cab:['cab','驾驶'], bed:['bed','休息'], door:['exit','车门'],
+  cab:['cab','驾驶'], bed:['bed','休息'], door:['exit','车门'], curtains:['window','窗帘'],
   exit:['exit','下车'], stop:['stop','悬停'], land:['dawn','降落'],lounge:['window','观景厅'],map:['compass','航图'],talk:['book','交谈'], view:['view','车外'],
   back:['prev','返回'], board:['seat','上车'], return:['cab','回车旁'],
   sleep:['dawn','睡到清晨'], resume:['book','继续阅读'], read:['book','阅读'],
@@ -169,6 +169,7 @@ function near() {
   if (mode!=='walk') return null;
   const {x,z} = motion.body;
   if (z<-6) return 'cab';
+  if (Math.abs(x)>1.15 && z>-6.3 && z<9.8) return 'curtains';
   if (z>5) return 'bed';
   if (Math.abs(z+4.2)<1.2) return 'lounge';
   if (Math.abs(z-3)<1.1 && x>-.52) return 'door';
@@ -209,6 +210,11 @@ function act(name) {
   if (name==='back') return go(lastView);
   if(name==='map') return $('destination').click();
   if(name==='talk') return notice(world.creatures.near(motion.location())?.line || '旅人已走远');
+  if(name==='curtains') {
+    const closed = world.toggleCurtains();
+    controls();
+    return notice(closed ? '窗帘已合上' : '窗帘已打开');
+  }
   if(name==='stop') return drive.stop();
   if(name==='land') return drive.land();
   if(name==='sleep') {
@@ -469,6 +475,7 @@ function tick(now) {
         trainX: train.x, trainY: train.y, trainZ: train.z, trainYaw: train.yaw,
         speed: motion.body.speed || 0,
         mode: motion.body.mode,
+        curtainsClosed: Boolean(world.curtainsClosed),
         grounded: motion.body.grounded,
         running: motion.body.running,
         jumping: !motion.body.grounded,

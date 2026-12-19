@@ -136,13 +136,46 @@ function makeMaterials(rand,daylight) {
     metal:finish({roughnessMap:brushed,roughness:.45,metalness:.62}),
     bulb:finish({emissive:0xffbf66, emissiveIntensity:1.4}),
     dial:finish({map:pattern(2560,512,instruments),roughness:.36,emissive:0xffdb9f}),
+    curtain:finish({color:0x145e58,roughness:.92,side:T.DoubleSide}),
     pane:new T.MeshStandardMaterial({color:0x9abecd,opacity:.046,transparent:true,depthWrite:false,
       metalness:.53,roughness:.13,side:T.DoubleSide,forceSinglePass:true}),
   };
   materials.dial.emissiveMap=materials.dial.map;
-  for(const [kind,gain] of Object.entries({metal:.74,wood:.18,paint:.23,pane:.9,cloth:.26}))
+  for(const [kind,gain] of Object.entries({metal:.74,wood:.18,paint:.23,pane:.9,cloth:.26,curtain:.24}))
     daylight?.bind(materials[kind],gain);
   return materials;
+}
+
+// Full-height velvet panels are kept separate from the gathered decorative
+// curtains so the player can close and reopen the windows at runtime.
+function interactiveCurtains(parent, material) {
+  const group = new T.Group();
+  group.name = 'Interactive window curtains';
+  group.visible = false;
+  const spans = {
+    '-1': [[-5.94,-2.64],[-2.47,1.75],[1.95,3.91],[4.18,6.37],[6.59,9.84]],
+    '1': [[-5.94,-2.64],[-2.47,2.20],[3.80,6.37],[6.59,9.84]],
+  };
+  for (const s of sides) for (const [a,b] of spans[String(s)]) {
+    const width = b-a;
+    const geometry = new T.PlaneGeometry(width,1.56,Math.max(12,Math.round(width*9)),4);
+    const position = geometry.attributes.position;
+    for (let i=0; i<position.count; i++) {
+      const u = (position.getX(i)/width)+.5;
+      const v = position.getY(i)/1.56+.5;
+      position.setZ(i,Math.cos(u*Math.PI*10)*.018*(.35+.65*v));
+    }
+    geometry.computeVertexNormals();
+    const panel = new T.Mesh(geometry,material);
+    panel.position.set(s*1.758,2.77,(a+b)/2);
+    panel.rotation.y = half;
+    panel.renderOrder = 2;
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    group.add(panel);
+  }
+  parent.add(group);
+  return group;
 }
 
 // Bake rigid components directly into a single indexed draw per finish.
@@ -493,29 +526,30 @@ function sofa({box,orb,cylinder},x,z,dir) {
 }
 
 function sleeper({box,cylinder,orb},rand) {
-  const x=-.959;
-  box('wood',ebony,x,1.348,7.3,1.309,.412,2.693,.071);
-  box('wood',cherry,x,1.50,7.3,1.343,.188,2.736,.056);
-  box('metal',gold,x,1.547,7.3,1.356,.019,2.743,.008);
-  box('cloth',ivory,x,1.706,7.3,1.333,.302,2.619,.106);
-  box('wood',walnut,x,1.919,8.659,1.358,1.56,.128,.054);
-  box('cloth',green,x,2.258,8.551,1.192,.765,.158,.069);
+  // A single 1.6 m wide berth leaves the aisle clear while sleeping two.
+  const x=-.82, bedWidth=1.6, halfBed=bedWidth/2;
+  box('wood',ebony,x,1.348,7.3,bedWidth,.412,2.693,.071);
+  box('wood',cherry,x,1.50,7.3,bedWidth+.034,.188,2.736,.056);
+  box('metal',gold,x,1.547,7.3,bedWidth+.048,.019,2.743,.008);
+  box('cloth',ivory,x,1.706,7.3,bedWidth-.02,.302,2.619,.106);
+  box('wood',walnut,x,1.919,8.659,bedWidth,1.56,.128,.054);
+  box('cloth',green,x,2.258,8.551,bedWidth-.14,.765,.158,.069);
   for (const p of sides) {
-    const u=x+p*.633;
+    const u=x+p*(halfBed-.06);
     cylinder('wood',cherry,u,1.92,8.601,.061,1.599);
     orb('metal',gold,u,2.747,8.601,.083);
-    box('cloth',0xfff5df,x+.294*p,1.959,8.19,.6,.256,.487,.117,-.153,p*.064);
-    for (const dy of [2.13,2.379]) for (const dx of [.136,.412]) {
+    box('cloth',0xfff5df,x+.39*p,1.959,8.19,.68,.256,.487,.117,-.153,p*.064);
+    for (const dy of [2.13,2.379]) for (const dx of [.16,.53]) {
       orb('metal',gold,x+p*dx,dy,8.47,.019);
     }
   }
   // A duvet falls over the side, with two bands of woven trim.
-  box('cloth',0xede0c0,x,1.821,6.96,1.392,.259,1.96,.124);
-  box('cloth',ivory,x,1.957,7.772,1.378,.099,.322,.046);
-  box('cloth',teal,x,1.762,6.494,1.431,.443,.716,.079);
+  box('cloth',0xede0c0,x,1.821,6.96,bedWidth-.02,.259,1.96,.124);
+  box('cloth',ivory,x,1.957,7.772,bedWidth-.04,.099,.322,.046);
+  box('cloth',teal,x,1.762,6.494,bedWidth+.02,.443,.716,.079);
   for (const p of sides) {
     for (const dz of [.243,.284]) {
-      box('cloth',gold,x,1.763,6.494+p*dz,1.439,.451,.019,.008);
+      box('cloth',gold,x,1.763,6.494+p*dz,bedWidth+.028,.451,.019,.008);
     }
   }
   for (const z of [5.302,9.27]) {
@@ -648,6 +682,7 @@ export function createCoach(daylight) {
   materials.badge = new T.MeshStandardMaterial({map:pattern(1024,160,nameplate)});
   const interior = new T.Group(), distant = distantCoach(materials);
   group.add(interior,distant);
+  const curtains = interactiveCurtains(interior,materials.curtain);
   const door = new T.Group(), steps = new T.Group();
   interior.add(door,steps);
   const still = batch(interior,materials), sliding = batch(door,materials), stairs = batch(steps,materials);
@@ -669,13 +704,18 @@ export function createCoach(daylight) {
   const obstacles = [
     [-1.67,1.67,-10,-8.67], [-1.73,-.66,-1.15,1.15], [.998,1.74,-2.023,1.21],
     [-1.68,-.646,-5.487,-3], [.646,1.68,-5.487,-3], [.655,1.68,5.764,8.28],
-    [-1.68,-.231,5.938,8.75], [-1.68,-.71,4.893,5.709], [-1.68,-.71,8.857,9.68],
+    [-1.68,.05,5.938,8.75], [-1.68,-.71,4.893,5.709], [-1.68,-.71,8.857,9.68],
   ];
   for (const z of [-6.074,4.045]) {
     obstacles.push([-1.68,-.69,z-.132,z+.132],[.69,1.68,z-.132,z+.132]);
   }
 
-  let open = 0, previous;
+  let open = 0, previous, curtainsClosed = false;
+  function toggleCurtains(value) {
+    curtainsClosed = value === undefined ? !curtainsClosed : Boolean(value);
+    curtains.visible = curtainsClosed;
+    return curtainsClosed;
+  }
   function update(time,speed,doorOpen,night,distance=0,airborne=false) {
     distant.visible = distance > (distant.visible ? 64 : 70);
     interior.visible = !distant.visible;
@@ -698,5 +738,5 @@ export function createCoach(daylight) {
     for(const {map} of Object.values(materials)) if(map?.isCanvasTexture) renderer.initTexture(map);
     renderer.initTexture(materials.metal.roughnessMap);
   }
-  return {group,update,obstacles,prepare};
+  return {group,update,obstacles,prepare,toggleCurtains,get curtainsClosed(){return curtainsClosed;}};
 }
