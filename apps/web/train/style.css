@@ -29,10 +29,11 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #reveal:is(:hover,:focus-visible){opacity:1}
 .mast,.base { position:absolute; left:var(--side); right:var(--side); display:flex; align-items:center; justify-content:space-between }
 .mast {top:max(3.6vh,env(safe-area-inset-top))}
-.base {bottom:max(4.5vh,env(safe-area-inset-bottom))}
+.base {bottom:max(4.5vh,env(safe-area-inset-bottom));flex-wrap:wrap;row-gap:6px}
+#train:not(.glancing) .tour {margin-left:auto}
 .brand,.mast nav,.tour,#drive {display:flex;align-items:center}
 .brand { gap:10px; color:#ffe2ac; filter:drop-shadow(0 2px 6px #04102066) }
-.brand > div { text-align:center }
+.brand > div { text-align:center; white-space:nowrap }
 .brand h1 { margin:0 -.19em 0 0; font:600 25px/1.24 var(--serif); letter-spacing:.19em; color:#fff3d5 }
 .brand span { font:11px/1.7 var(--serif); letter-spacing:.23em; padding-left:.3em }
 .brand span::before,.brand span::after { content:''; display:inline-block; vertical-align:middle; width:12px; height:1px; background:currentColor; margin:0 7px }
@@ -43,7 +44,11 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-radius:32px;
 }
 #library,#read {padding:0 17px;font-size:14px;letter-spacing:.085em}
-#multiplayer {padding:0 14px;font-size:14px;letter-spacing:.085em}
+#multiplayer,#music {padding:0 14px;font-size:14px;letter-spacing:.085em}
+.mast .lit {background:linear-gradient(140deg,#305d57ee,#132f37ee);border-color:#eac88c}
+#invitation {padding:0 18px;color:var(--gold)}
+#invitation[hidden],body:has(#online[open]) #invitation {display:none}
+#train:is([data-view=cab],[data-view=view]) .telemetry {top:calc(max(3vh,env(safe-area-inset-top)) + 68px)}
 .glass svg {width:20px;height:20px;color:var(--gold)}
 .hud .circle,.circle { display:grid; place-items:center; width:44px; height:44px; border-radius:50%;padding:0 }
 .hud button.glass:hover,.glass button:hover,#destination:hover .station-emblem {background:#36515be0; border-color:#f5cc86}
@@ -61,6 +66,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 .tour,#drive {padding:4px;gap:2px}
 .tour button,#drive button {border-radius:26px;padding:0 16px;min-height:43px;letter-spacing:.055em;font-size:14px}
 .tour button+button {position:relative}
+.tour button {white-space:nowrap}
 .tour button+button:before {content:'';position:absolute;left:-2px;height:14px;width:1px;background:#ffd99840}
 .tour button:only-child {padding-inline:21px}
 .glancing .base {justify-content:center}
@@ -76,7 +82,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #drive [data-key]:active {background:#487579}
 #drive #land {background:#af7934;color:white}
 .telemetry {
-  position:absolute;top:max(5vh,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  position:absolute;top:calc(max(3.6vh,env(safe-area-inset-top)) + 69px);left:50%;transform:translateX(-50%);
   display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:88vw;
 }
 #bearing,#pilot {display:flex;align-items:center;gap:14px;letter-spacing:.06em;white-space:nowrap;color:var(--gold);padding:8px 17px}
@@ -106,11 +112,66 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 .panel p { font-size:13px; color:#d2d9e1; margin:20px 0 4px; line-height:1.8 }
 .panel a { display:inline-block; color:var(--gold); margin-top:18px; text-underline-offset:4px }
 .panel label input { width:min(52%,240px); color:var(--gold); background:#132030; border:1px solid #f2ce9044; border-radius:8px; padding:8px 10px; font:inherit }
-.online-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:18px }
-.online-actions button { border-radius:24px; padding:10px 17px; background:#ffffff0a; border:1px solid var(--edge); font-size:14px }
-#online-join { color:#232419; background:linear-gradient(130deg,#ffe6aa,#dab073) }
-#online-leave { color:#efc9a4 }
-.online-note { color:#b1c4c7!important; margin-top:13px!important; font-size:12px!important }
+.online-actions,.music-actions,.coop-actions div {display:flex;gap:8px}
+.online-actions {justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+:is(.online-actions,.coop-actions,.music-actions) button {
+  border-radius:24px;padding:9px 14px;background:#ffffff0a;border:1px solid var(--edge);font-size:13px;min-height:42px;
+}
+.panel button:disabled {opacity:.42;cursor:default}
+.panel button:not(:disabled):hover {background-color:#ffe1a91a}
+#online-join,#music-toggle {color:#232419;background:linear-gradient(130deg,#ffe6aa,#dab073)}
+#online-leave {color:#efc9a4}
+#online-status {margin:0;overflow-wrap:anywhere}
+.coop-actions {margin-top:18px;padding:15px 0 0;border-top:1px solid #fff2}
+.coop-actions h3 {margin:0 0 12px;color:var(--gold);font:17px var(--serif);letter-spacing:.08em}
+.coop-actions button {flex:1;padding:8px 3px}
+#meet-lounge {float:right;margin-top:-9px;min-height:34px;padding:4px 12px;color:var(--gold);font-size:13px}
+.coop-actions button[aria-pressed=true] {background:#27615e;color:var(--gold)}
+.coop-actions small {display:block;margin-top:9px;color:#c2d4d4;font-size:12px;line-height:1.6}
+#game-score {float:right;font:14px Georgia,var(--serif);letter-spacing:0}
+#music-panel,#online {background:linear-gradient(147deg,#18383dfc,#10222cfc 56%,#0a1622fc)}
+#music-panel {width:min(92vw,432px)}
+#music-panel header {margin-bottom:12px}
+#music-panel header small {display:block;margin-bottom:6px;color:#bed1d0;letter-spacing:.14em;font-size:11px}
+.music-now {display:flex;align-items:center;gap:15px;padding:10px 0 14px}
+.record {
+  width:76px;aspect-ratio:1;flex:none;border-radius:50%;border:1px solid #caa469aa;
+  background:radial-gradient(circle,#1d282d 4%,#f0c98b 5% 20%,#8c4c28 21% 23%,transparent 24%),
+    conic-gradient(from 110deg,transparent,#fff3,transparent 22% 50%,#fff3,transparent 72%),
+    repeating-radial-gradient(circle,#0c171c 0 2px,#293739 2px 3px);
+  box-shadow:0 4px 12px #030b10aa;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .playing .record {animation:spin-record 6s linear infinite}
+}
+@keyframes spin-record {to{transform:rotate(1turn)}}
+.music-now strong {font:normal 23px var(--serif);letter-spacing:.08em;color:var(--cream)}
+.music-now span {margin-left:auto;color:var(--gold);font-size:12px}
+.music-now small,.music-tracks small {display:block;font-size:12px;color:#adc6c7}
+.music-now small {margin-top:6px}
+.music-tracks {display:grid;gap:3px}
+.music-tracks button {display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;color:#e0eae8;border:1px solid transparent;font-size:14px;letter-spacing:.04em}
+.music-tracks button span {color:#d7b784;font:14px Georgia,serif}
+.music-tracks small {margin-left:auto;letter-spacing:0}
+.music-tracks button[aria-pressed=true] {color:var(--gold);background:#edcb8f16;border-color:var(--edge)}
+.music-actions {justify-content:center;gap:14px;margin:15px 0 18px}
+.music-actions button {min-width:78px}
+#music-toggle {min-width:99px;font-weight:600}
+#music-panel .music-volume {font-size:13px;min-height:46px;color:#d2d9e1}
+#music-panel input {margin:0;accent-color:var(--gold);padding:0;cursor:pointer}
+#music-panel .music-volume input {width:65%}
+.timeline {display:flex;align-items:center;gap:14px;color:#bed1d0;font:13px Georgia,serif;font-variant-numeric:tabular-nums}
+#music-seek {min-width:0;flex:1}
+#music-panel .music-note {margin-top:12px;font-size:12px;color:#b1c4c7}
+@media(max-width:380px) {
+  .record {width:55px}
+  .music-now {gap:9px}
+  .music-now strong {font-size:19px}
+  .music-actions {gap:6px}
+  .music-actions button,.online-actions button {min-width:0;padding:8px 10px}
+  .music-tracks button {gap:7px;padding:10px 6px}
+  #music-toggle {min-width:86px}
+}
 .panel label { border-bottom:1px solid #fff2; min-height:60px }
 .panel select { color:var(--gold); padding:8px; background:#132030 }
 #hour {accent-color:var(--gold);width:39%}
@@ -118,9 +179,11 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   [data-view=walk] #joystick,[data-view=field] #joystick {display:grid}
   [data-view=walk] #jump,[data-view=field] #jump {display:block}
   [data-view=walk] #destination,[data-view=field] #destination {display:none}
-  :is([data-view=walk],[data-view=field]) .base {justify-content:flex-end}
+  :is([data-view=walk],[data-view=field]) .base {justify-content:flex-end;bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 60px)}
+  :is([data-view=walk],[data-view=field]) .tour {max-width:calc(93vw - 115px);justify-content:center;flex-wrap:wrap}
 }
 @media (max-width:760px),(max-height:550px) {
+  .tour .verb {display:none}
   .brand {gap:4px}
   .brand svg {width:41px;height:41px}
   .brand h1 {font-size:18px}
@@ -128,8 +191,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   .brand span:before,.brand span:after {width:8px;margin:0 4px}
   .mast nav {gap:6px}
   .mast {top:max(2.5vh,env(safe-area-inset-top))}
-  .hud .circle,#library {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
-  #multiplayer {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
+  .hud .circle,#library,#multiplayer,#music {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
   .hud .glass svg {width:18px;height:18px}
   .station-emblem {width:38px;height:38px}
   .station-emblem svg {width:26px;height:26px}
@@ -150,6 +212,17 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   #destination > span:last-child {display:none}
   #joystick {width:89px;height:89px}
   #read {top:57%}
+}
+@media(max-width:435px) {
+  [data-view=walk] .base {bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 102px)}
+  [data-view=walk] .base .tour {max-width:100%;margin-inline:auto}
+  #train .brand svg {display:none}
+  .mast nav {gap:4px}
+  #train .mast nav button.glass {min-height:35px;height:35px;width:35px}
+}
+@media(max-width:355px) {
+  .brand>div {display:none}
+  #train .brand svg {display:block}
 }
 @media (max-width:400px) {
   .station-emblem {display:none}
@@ -190,7 +263,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #route #depart {color:#232419;background:linear-gradient(130deg,#ffe6aa,#dab073)}
 #route footer button:hover {filter:brightness(1.13)}
 @media (max-width:950px),(max-height:550px) {
-  .telemetry {top:calc(max(3.6vh,env(safe-area-inset-top)) + 69px);gap:5px}
+  .telemetry {gap:5px}
   #bearing {padding:5px 10px;gap:8px;font-size:12px}
   #pilot {font-size:12px;padding:6px 12px}
   #drive {padding:3px}
@@ -201,10 +274,6 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 }
 @media (max-width:760px),(max-height:550px) {
   .telemetry {top:calc(max(2.5vh,env(safe-area-inset-top)) + 50px)}
-}
-@media (max-height:550px) and (min-width:690px) {
-  .telemetry {top:max(3vh,env(safe-area-inset-top))}
-  #tip {max-width:39vw}
 }
 @media (max-height:420px) {
   #pilot:not([hidden]) + #tip {display:none}
@@ -242,7 +311,6 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 }
 
 @media (max-width:365px) {
-  .brand svg {display:none}
   .tour button {min-width:41px;padding-inline:3px}
   .station small {font-size:9px}
   .station strong {font-size:14px}

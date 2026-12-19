@@ -11,8 +11,36 @@ import { createTable } from './table.js';
 import { createFlowers } from './flowers.js';
 import { createObjects } from './objects.js';
 import { createMovement } from './movement.js';
+import { travelerPose, withinReach } from './companions.js';
 import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
+
+// Filter sunlight and sky bounce only on the coach and its occupants. Point
+// lights and emissive bulbs keep their full warmth behind the drawn fabric.
+function curtainLighting(...roots) {
+  const shade = {value:0};
+  const lights = T.ShaderChunk.lights_fragment_begin.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );',
+    '$&\n directLight.color *= 1.0 - .96 * curtainShade;'
+  );
+  function filter(shader) {
+    shader.uniforms.curtainShade = shade;
+    shader.fragmentShader = 'uniform float curtainShade;\n' + shader.fragmentShader
+      .replace('#include <lights_fragment_begin>',lights)
+      .replace('#include <lights_fragment_end>',`
+        // Soft fill from the ceiling lamps, including the unlit stretches of aisle.
+        irradiance += vec3(.62,.39,.22) * curtainShade;
+        #include <lights_fragment_end>
+        vec3 bounce = mix(vec3(1.), vec3(.40,.34,.29), curtainShade);
+        reflectedLight.indirectDiffuse *= bounce;
+        reflectedLight.indirectSpecular *= bounce;
+      `);
+  }
+  for (const root of roots) root.traverse(({material:m})=>{
+    if (m?.isMeshStandardMaterial || m?.isMeshLambertMaterial || m?.isMeshPhongMaterial) m.onBeforeCompile = filter;
+  });
+  return shade;
+}
 
 function readingDesk(parent) {
   const table = createTable(), objects = createObjects(), flowers = createFlowers();
@@ -32,18 +60,18 @@ function readingDesk(parent) {
   const lamp = new T.PointLight(0xffda97,1,3);
   lamp.position.set(-.72,3.34,.45);
   parent.add(lamp);
-  return {book, setTitle:objects.setTitle, update(time,pose,night,visible) {
+  return {book, setTitle:objects.setTitle, update(time,pose,night,visible,shade) {
     pivot.visible = visible;
-    lamp.intensity = .54 + .97*night;
+    lamp.intensity = .54 + .97*night + .68*shade*(1-night);
     if(!visible) return;
     flowers.userData.update(time);
-    table.update(time,1-.81*night);
+    table.update(time,(1-.81*night)*(1-shade));
     objects.update(time,pose.page,pose.desk);
     book.rotation.y = -.17*(1-pose.page);
   }};
 }
 
-export function createScene(canvas, train, audio, options) {
+export function createScene(canvas, train, audio, options, music) {
   const renderer = new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
@@ -63,9 +91,42 @@ export function createScene(canvas, train, audio, options) {
   const remoteTraveler = createTraveler();
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
-  let remote = null;
-  const remoteVisual = { x: 0, y: 1.65, z: 0, yaw: 0 };
-  const cabinModes = new Set(['seat', 'look', 'walk', 'cab', 'bed', 'door', 'lounge']);
+  let remote=null, target=null;
+  const avatar=remoteTraveler.root;
+  const shade=curtainLighting(car,avatar);
+  function peerClose() {
+    const local=motion.body.mode==='field' ? {...motion.location(),outside:true}
+      : motion.body.mode==='view'?null:{...motion.body,outside:false};
+    return withinReach(local,target);
+  }
+  function drawPeer(dt,body,p,ox,oz) {
+    const visible=target && body.mode!=='view' && target.outside===(body.mode==='field');
+    const wasVisible=avatar.visible;
+    avatar.visible=false;
+    if(!visible) return;
+    const {x,y,z,yaw,outside}=target;
+    const distance=outside ? Math.hypot(x-p.x,z-p.z) : Math.hypot(x-motion.eye.x,z-motion.eye.z);
+    if(distance<.38 || distance>(outside?150:26)) return;
+    // Smooth in car space to avoid dragging the other rider behind a moving train.
+    const parent=outside?scene:car;
+    const k=!wasVisible || avatar.parent!==parent ? 1 : 1-Math.exp(-dt*15);
+    if (avatar.parent!==parent) parent.add(avatar);
+    avatar.visible=true;
+    const reclining=remote.mode==='bed';
+    const seated=['seat','cab','lounge'].includes(remote.mode);
+    const px=outside?x-ox:x, pz=outside?z-oz:reclining?z-1.625:z;
+    const py=reclining?2.18:remote.mode==='cab'?1.03:seated?.92:outside?y-1.65:y-1.61;
+    const pos=avatar.position;
+    pos.x+=(px-pos.x)*k;
+    pos.y+=(py-pos.y)*k;
+    pos.z+=(pz-pos.z)*k;
+    const facing=reclining || remote.mode==='cab'?0:remote.mode==='lounge'?Math.sign(x)*Math.PI/2:
+      remote.mode==='seat'?Math.PI/2:yaw;
+    const turn=facing-avatar.rotation.y;
+    avatar.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;
+    avatar.rotation.x+=((reclining?Math.PI/2:0)-avatar.rotation.x)*k;
+    remoteTraveler.update(dt,remote,Math.atan2(Math.sin(yaw-facing),Math.cos(yaw-facing)));
+  }
   scene.add(car);
   const ray = new T.Raycaster();
   const cabin = new T.PointLight(0xffbc69,.58,6);
@@ -90,7 +151,7 @@ export function createScene(canvas, train, audio, options) {
   resize();
   function draw(dt, time, pose, hour, render) {
     elapsed += dt;
-    const p = motion.update(dt,pose,options.reduced);
+    const p = motion.update(dt,pose,options.reduced,target);
     const {body} = motion;
     // Keep GPU coordinates local even after many hours in flight.
     const ox = Math.round(p.x/256)*256, oz = Math.round(p.z/256)*256;
@@ -115,41 +176,7 @@ export function createScene(canvas, train, audio, options) {
     // Keep this light rig local to the original capital, including at the
     // world origin seam. Distant provinces can share its culture and seed.
     const outside=body.mode==='field'||body.mode==='view';
-    const remoteOutside = remote?.mode === 'field';
-    const remoteInside = Boolean(remote && cabinModes.has(remote.mode));
-    const localInside = cabinModes.has(body.mode);
-    remoteTraveler.root.visible = Boolean(
-      (remoteOutside && body.mode === 'field') || (remoteInside && localInside)
-    );
-    if (remoteTraveler.root.visible) {
-      // Cabin states are sent in world coordinates. Reconstruct the peer's
-      // coach-local position from the train transform before placing the
-      // avatar, so both players remain together while the train turns.
-      let targetX = Number(remote.x) || 0;
-      let targetZ = Number(remote.z) || 0;
-      if (remoteInside && localInside && Number.isFinite(remote.trainX) && Number.isFinite(remote.trainZ)) {
-        const yaw = Number.isFinite(remote.trainYaw) ? remote.trainYaw : train.yaw;
-        const dx = targetX - remote.trainX, dz = targetZ - remote.trainZ;
-        const c = Math.cos(yaw), s = Math.sin(yaw);
-        const localX = dx * c - dz * s;
-        const localZ = dx * s + dz * c;
-        targetX = train.x + localX * Math.cos(train.yaw) + localZ * Math.sin(train.yaw);
-        targetZ = train.z + localZ * Math.cos(train.yaw) - localX * Math.sin(train.yaw);
-      }
-      const remoteDistance = Math.hypot(targetX - p.x, targetZ - p.z);
-      remoteTraveler.root.visible = remoteDistance < (remoteInside ? 26 : 150);
-      if (remoteTraveler.root.visible) {
-        const smoothing = 1 - Math.exp(-dt * 12);
-        remoteVisual.x += (targetX - remoteVisual.x) * smoothing;
-        remoteVisual.y += ((remote.y || 1.65) - remoteVisual.y) * smoothing;
-        remoteVisual.z += (targetZ - remoteVisual.z) * smoothing;
-        const targetYaw = Number.isFinite(remote.yaw) ? remote.yaw : train.yaw;
-        remoteVisual.yaw += ((targetYaw - remoteVisual.yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) * smoothing;
-        remoteTraveler.root.position.set(remoteVisual.x - ox, remoteVisual.y - 1.65, remoteVisual.z - oz);
-        remoteTraveler.root.rotation.y = remoteVisual.yaw;
-        remoteTraveler.update(dt, remote);
-      }
-    }
+    drawPeer(dt,body,p,ox,oz);
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),480,770):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
     scene.userData.inCoach=['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2;
@@ -162,9 +189,12 @@ export function createScene(canvas, train, audio, options) {
     cities.update(p.x,p.z,ox,oz,time,night,low,p.y);
     creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera);
     cabin.intensity = .5+1.28*night;
-    bedside.intensity = .7+1.68*night;
-    coach.update(elapsed,train.speed,body.door,night,dist,!train.landed);
-    desk.update(time,pose,night,dist<13);
+    coach.update(elapsed,train.speed,body.door,night,dist,!train.landed,options.reduced);
+    // The cab has its own uncovered windows. Fade back to daylight at the partition.
+    shade.value = outside ? 0 : coach.curtainShade*T.MathUtils.smoothstep(motion.eye.z,-6.6,-5.5);
+    bedside.intensity = .7+1.68*night+1.05*coach.curtainShade*(1-night);
+    coach.radio.update(music?.update(motion.eye,outside,options.reduced) || 0);
+    desk.update(time,pose,night,dist<13,coach.curtainShade);
     if(!prepared){
       coach.prepare(renderer);
       const model=cities.capitalModel();
@@ -180,7 +210,19 @@ export function createScene(canvas, train, audio, options) {
   }
   function hit(x,y) {
     ray.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
-    return ray.intersectObject(desk.book,true).some(i=>i.distance<2.4);
+    const inside=!['field','view'].includes(motion.body.mode);
+    const first=inside && ray.intersectObjects(coach.curtains.parent.children,false)[0];
+    const leaf=inside && ray.intersectObject(coach.cabDoor.group,true)[0];
+    const doorDistance=leaf && (!first || leaf.distance<first.distance) ? leaf.distance : Infinity;
+    if (motion.eye.z>-6 && ray.intersectObject(coach.radio.group,true).some(i=>i.distance<Math.min(3.6,doorDistance))) return 'music';
+    if (avatar.visible && ray.intersectObject(avatar,true).some(i=>i.distance<Math.min(4,doorDistance))) return 'coop';
+    if (ray.intersectObject(desk.book,true).some(i=>i.distance<Math.min(2.4,doorDistance))) return 'read';
+    if (doorDistance<Infinity) return 'cabDoor';
+    if (first?.object===coach.curtains && first.distance<4.5) return 'curtains';
+    return null;
+  }
+  function remoteAction(action) {
+    if (typeof action === 'string') remoteTraveler.trigger(action);
   }
   let disposed=false;
   function dispose() {
@@ -193,6 +235,7 @@ export function createScene(canvas, train, audio, options) {
       if(!x?.dispose || used.has(x)) return;
       used.add(x); x.dispose();
     }
+    avatar.removeFromParent();
     car.traverse(obj=>{
       if(obj.isInstancedMesh) free(obj);
       free(obj.geometry);
@@ -206,12 +249,19 @@ export function createScene(canvas, train, audio, options) {
     film.dispose();
     renderer.dispose();
   }
-  return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,
+  return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
+    toggleCabDoor(value=!coach.cabDoor.open) { return coach.cabDoor.open=!!value; },
+    get cabDoorOpen() { return coach.cabDoor.open; },
     toggleCurtains(value) { return coach.toggleCurtains(value); },
     get curtainsClosed() { return coach.curtainsClosed; },
+    peerClose,
     setRemote(value) {
-      remote = value?.state ? {...value.state, name:value.peerName} : null;
-      if (remote && typeof remote.curtainsClosed === 'boolean') coach.toggleCurtains(remote.curtainsClosed);
+      remote=value?.state||null;
+      target=travelerPose(remote);
+      if (!target) {
+        avatar.visible=false;
+        remoteTraveler.trigger(null);
+      }
     },
     get low(){return low;},
     get failed(){return scene.userData.terrain.failed;},

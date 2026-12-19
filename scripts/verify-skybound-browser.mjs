@@ -69,6 +69,44 @@ try{
     assert.equal(loaded,12);
   }
   await shot('desk');
+  if(local && !process.argv.includes('--realms')){
+    // Check rendered cloth and the sunlit part of the desk independently.
+    async function deskBrightness(){
+      const patch=await p.screenshot({clip:{x:136,y:553,width:58,height:40}});
+      return p.evaluate(async png=>{
+        const img=await createImageBitmap(await (await fetch('data:image/png;base64,'+png)).blob());
+        const ctx=new OffscreenCanvas(1,1).getContext('2d');
+        ctx.drawImage(img,0,0,1,1);
+        img.close();
+        const [r,g,b]=ctx.getImageData(0,0,1,1).data;
+        return .213*r+.715*g+.072*b;
+      },patch.toString('base64'));
+    }
+    const light=mobile?null:await deskBrightness();
+    await act('curtains');
+    await until(()=>journey.world.curtainsClosed && journey.world.hit(innerWidth*.5,innerHeight*.35)==='curtains');
+    await shot('curtains');
+    if(!mobile) assert.ok(await deskBrightness()<light*.8,'daylight should fade under closed curtains');
+    const {width,height}=p.viewportSize();
+    if(mobile) await p.touchscreen.tap(width*.5,height*.35);
+    else await p.mouse.click(width*.5,height*.35);
+    await until(()=>!journey.world.curtainsClosed && journey.world.hit(innerWidth*.5,innerHeight*.35)!=='curtains');
+
+    // Face the closed partition from the cab, then cross it on foot.
+    await act('cab');await settle();await act('walk');await settle();
+    await until(()=>journey.world.hit(innerWidth/2,innerHeight/2)==='cabDoor');
+    await shot('cab-door');
+    if(mobile) await p.touchscreen.tap(width/2,height/2);
+    else await p.mouse.click(width/2,height/2);
+    await until(()=>journey.world.cabDoorOpen && journey.world.hit(innerWidth/2,innerHeight/2)!=='cabDoor');
+    await p.keyboard.down('w');
+    try {
+      await p.waitForFunction(()=>journey.motion.body.z>-5.5,null,{timeout:10000});
+    } finally {await p.keyboard.up('w');}
+    await act('cabDoor');
+    await until(()=>!journey.world.cabDoorOpen);
+    await act('seat');await settle();
+  }
   if(process.argv.includes('--realms')){
     for(const [index,id] of ['0,-1','-1,0','-1,-1','1,0','1,1','0,1','-1,1'].entries()){
       await click('#destination');await click('#home');await click('[data-id="'+id+'"]');await click('#warp');
@@ -157,6 +195,20 @@ try{
       }
       await act('board');await settle();await act('lounge');await settle();await shot('lounge');
       await act('bed');await settle();await shot('bed');
+      if(local){
+        await act('sleep');await act('walk');await settle();
+        await p.evaluate(()=>journey.motion.drag(-Math.PI,0));
+        await act('curtains');
+        await until(()=>journey.world.hit(innerWidth/2,innerHeight/2)==='curtains');
+        await shot('rear-curtains');
+        await p.keyboard.press('c');
+        await p.evaluate(()=>journey.motion.drag(Math.PI,0));
+        await p.keyboard.down('w');
+        try {
+          await p.waitForFunction(()=>journey.motion.body.mode==='walk' && journey.motion.body.z<3.5,null,{timeout:10000});
+        } finally {await p.keyboard.up('w');}
+        await shot('walk-from-bed');
+      }
       await act('seat');await settle();await click('#read');
       await until(()=>document.querySelector('.tr-reader.tr-reading:not([hidden])'));await p.waitForTimeout(1600);
       if(process.env.SKYBOUND_FIXTURE) await p.locator('.tr-body article h1').waitFor();

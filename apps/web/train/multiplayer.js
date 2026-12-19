@@ -20,10 +20,6 @@ function endpoint(room) {
   return protocol + '//' + location.host + '/train-multiplayer?room=' + encodeURIComponent(room);
 }
 
-function cloneState(state) {
-  return state && JSON.parse(JSON.stringify(state));
-}
-
 export function createMultiplayer({ onEvent = () => {} } = {}) {
   let socket = null;
   let room = localRoom();
@@ -33,7 +29,6 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
   let retry = 0;
   let retryTimer = 0;
   let lastSent = 0;
-  let queuedState = null;
   let destroyed = false;
 
   const emit = (event, data = {}) => onEvent({ type: event, room, id, status, ...data });
@@ -41,7 +36,8 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
   const clearRetry = () => { clearTimeout(retryTimer); retryTimer = 0; };
   const close = () => {
     clearRetry();
-    if (socket) { socket.onclose = null; socket.close(); socket = null; }
+    if (socket) { socket.onopen=socket.onmessage=socket.onclose=socket.onerror=null; socket.close(); socket=null; }
+    id='';
     setStatus('offline');
   };
   const send = message => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
@@ -53,15 +49,18 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
     socket = next;
     next.onopen = () => {
       retry = 0;
-      setStatus('connected');
       send({ type: 'hello', name });
-      if (queuedState) sendState(queuedState, true);
-      emit('connected');
     };
     next.onmessage = event => {
       let message;
       try { message = JSON.parse(event.data); } catch { return; }
-      if (message.type === 'welcome') { id = message.id; emit('welcome', { count: message.count }); return; }
+      if (message?.type === 'welcome') {
+        id=message.id;
+        setStatus('connected');
+        emit('welcome',message);
+        return;
+      }
+      if (!message) return;
       if (message.type === 'full') {
         setStatus('full');
         emit('full');
@@ -72,6 +71,10 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
       if (message.type === 'peer-present') { emit('peer-present', message); return; }
       if (message.type === 'peer-left') { emit('peer-left'); return; }
       if (message.type === 'peer-name') { emit('peer-name', message); return; }
+      if (['action','curtains','cabDoor','game','music'].includes(message.type)) {
+        emit(message.type,{...message,self:message.id===id});
+        return;
+      }
       if (message.type === 'state') emit('state', { peerId: message.id, peerName: message.name, state: message.state });
     };
     next.onerror = () => emit('error');
@@ -86,11 +89,10 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
     };
   };
   const sendState = (state, immediate = false) => {
-    queuedState = cloneState(state);
     const now = performance.now();
     if (!immediate && now - lastSent < 70) return;
     lastSent = now;
-    send({ type: 'state', state: queuedState });
+    send({type:'state',state});
   };
   return {
     get room() { return room; },
@@ -100,7 +102,7 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
     setName(value) { name = String(value || DEFAULT_NAME).trim().slice(0, 18) || DEFAULT_NAME; send({ type: 'hello', name }); },
     join(value) {
       const next = sanitizeRoom(value) || Math.random().toString(36).slice(2, 8).toUpperCase();
-      if (room === next && status !== 'offline') return room;
+      if (room === next && ['connecting','connected'].includes(status)) return room;
       close();
       room = next;
       try { localStorage.setItem('skybound.room', room); history.replaceState(null, '', location.pathname + location.search + '#room=' + room); } catch {}
@@ -108,9 +110,22 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
       emit('room', { room });
       return room;
     },
-    leave() { close(); room = ''; try { localStorage.removeItem('skybound.room'); } catch {} emit('room', { room }); },
+    leave() {
+      close();
+      room='';
+      try {
+        localStorage.removeItem('skybound.room');
+        history.replaceState(null,'',location.pathname+location.search);
+      } catch {}
+      emit('room');
+    },
     connect,
     sendState,
+    sendAction:action=>send({type:'action',action}),
+    sendMusic:music=>send({type:'music',music}),
+    sendCurtains:closed=>send({type:'curtains',closed}),
+    sendCabDoor:open=>send({type:'cabDoor',open}),
+    chooseHand:(hand,round)=>send({type:'game',hand,round}),
     destroy() { destroyed = true; close(); },
   };
 }

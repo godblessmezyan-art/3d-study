@@ -29,3 +29,5 @@ coverage/
 runtime-data/
 git-mirror/
 dist-train/
+# Optional personal recording for the train player
+/apps/web/train/assets/snow.mp3

@@ -1,109 +1,166 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-function material(color, roughness = .72, metalness = 0) {
-  return new T.MeshStandardMaterial({ color, roughness, metalness });
-}
+// One mesh per moving joint, including the decorative trim on the uniform.
+// Local -Z is forward, matching the player's camera.
+const teal=0x24716b, trim=0x163f49, gold=0xf5bc64, wool=0xe98c46, leather=0x60382e;
+const ink=0x291f28, hair=0x43292a, skin=0xffbc89, cream=0xffedd0, pants=0x2b3c50;
 
-function capsule(radius, length, mat) {
-  return new T.Mesh(new T.CapsuleGeometry(radius, length, 5, 10), mat);
-}
-
-function mesh(geometry, mat) {
-  const item = new T.Mesh(geometry, mat);
-  item.castShadow = true;
-  item.receiveShadow = true;
-  return item;
+function joint(parent,x,y,z) {
+  const group=new T.Group();
+  parent.add(group);
+  group.position.set(x,y,z);
+  return group;
 }
 
 export function createTraveler() {
-  const root = new T.Group();
-  root.name = 'traveler';
-  const model = new T.Group();
-  model.position.y = .02;
-  root.add(model);
+  const root=new T.Group(), model=joint(root,0,0,0);
+  root.name='旅伴';
+  root.rotation.order='YXZ';
+  const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.71});
+  const pieces=new Map();
+  function shape(parent,geometry,color,x,y,z,rx=0,ry=0,rz=0) {
+    geometry.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);
+    const rgb=new T.Color(color), tint=new Float32Array(geometry.attributes.position.count*3);
+    for(let i=0;i<tint.length;i+=3) rgb.toArray(tint,i);
+    geometry.setAttribute('color',new T.BufferAttribute(tint,3));
+    if(!pieces.has(parent)) pieces.set(parent,[]);
+    pieces.get(parent).push(geometry);
+  }
+  function oval(parent,color,x,y,z,w,h,d,tilt=0) {
+    shape(parent,new T.SphereGeometry(1,w>.13?24:12,w>.13?14:8).scale(w,h,d),color,x,y,z,0,0,tilt);
+  }
+  function band(parent,color,y,r,h,depth=1,z=0) {
+    shape(parent,new T.CylinderGeometry(r,r,h,24).scale(1,1,depth),color,0,y,z);
+  }
+  function link(parent,color,length,r) {
+    shape(parent,new T.CapsuleGeometry(r,length-r,4,12),color,0,-length/2,0);
+  }
+  function stitch(parent,color,r,points) {
+    const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+    shape(parent,new T.TubeGeometry(path,12,r,6),color,0,0,0);
+  }
+  const head=joint(model,0,1.625,-.015);
+  oval(head,skin,0,0,0,.196,.202,.188);
+  oval(head,hair,0,.038,.063,.209,.211,.168);
+  for(const s of [-1,1]) {
+    oval(head,skin,s*.19,-.018,.005,.035,.051,.034);
+    oval(head,hair,s*.173,.058,-.056,.032,.088,.057,-s*.17);
+    oval(head,ink,s*.075,-.009,-.174,.014,.024,.009);
+    oval(head,cream,s*.075-.004,-.002,-.181,.004,.005,.003);
+    oval(head,hair,s*.078,.047,-.167,.031,.007,.009,s*.1);
+    oval(head,0xf19170,s*.116,-.051,-.143,.027,.012,.01,-s*.4);
+  }
+  oval(head,0xf2a475,0,-.04,-.183,.018,.013,.013);
+  stitch(head,0x943d31,.005,[[-.032,-.072,-.175],[0,-.082,-.173],[.032,-.072,-.175]]);
+  oval(head,hair,-.066,.114,-.148,.119,.051,.05,.36);
+  oval(head,hair,.114,.103,-.125,.075,.043,.044,-.61);
+  // Soft peaked cap, band, visor and enamel badge.
+  oval(head,teal,0,.226,.022,.24,.103,.224,-.08);
+  band(head,trim,.161,.209,.067,1.02);
+  band(head,gold,.153,.211,.012,1.02);
+  oval(head,leather,0,.13,-.142,.199,.015,.139);
+  oval(head,gold,0,.197,-.214,.036,.036,.011);
+  oval(head,teal,0,.197,-.224,.021,.021,.007);
 
-  const coat = material(0x29515a), coatDark = material(0x19353e), skin = material(0xd8956d);
-  const hair = material(0x1b2730), scarf = material(0xe7ad5c), leather = material(0x5a382b);
-  const boot = material(0x202a32), brass = material(0xd8a55c, .44, .22);
-  const hips = mesh(new T.CylinderGeometry(.225, .27, .27, 10), coatDark);
-  hips.position.y = .92;
-  const torso = capsule(.28, .57, coat);
-  torso.position.y = 1.25;
-  torso.scale.set(1, 1, .78);
-  model.add(hips, torso);
+  oval(model,pants,0,.831,0,.199,.111,.144);
+  shape(model,new T.CylinderGeometry(.214,.198,.505,24).scale(1,1,.71),teal,0,1.108,0);
+  oval(model,teal,0,1.344,0,.234,.096,.151);
+  band(model,trim,.866,.212,.102,.74);
+  band(model,leather,.965,.207,.065,.735);
+  band(model,skin,1.45,.098,.135);
+  band(model,wool,1.415,.172,.094,.91);
+  band(model,gold,1.449,.174,.009,.91);
+  oval(model,wool,-.081,1.318,-.16,.057,.126,.033,-.38);
+  oval(model,gold,-.055,1.396,-.177,.031,.031,.02);
+  for(const y of [1.03,1.125,1.22,1.315]) oval(model,gold,.012,y,-.152,.015,.015,.009);
+  stitch(model,leather,.023,[[.159,1.39,-.091],[.094,1.28,-.141],[-.035,1.124,-.148],[-.176,.93,-.089]]);
+  oval(model,leather,-.173,.945,-.11,.083,.091,.061);
+  oval(model,gold,-.176,.96,-.169,.015,.015,.009);
 
-  const neck = mesh(new T.CylinderGeometry(.105, .12, .16, 8), skin);
-  neck.position.y = 1.64;
-  const head = mesh(new T.SphereGeometry(.205, 14, 10), skin);
-  head.position.set(0, 1.82, -.01);
-  const hairCap = mesh(new T.SphereGeometry(.216, 14, 8, 0, Math.PI * 2, 0, Math.PI * .58), hair);
-  hairCap.position.set(0, 1.87, -.015);
-  const fringe = mesh(new T.BoxGeometry(.29, .09, .11), hair);
-  fringe.position.set(0, 1.79, -.18);
-  const scarfRing = mesh(new T.TorusGeometry(.14, .035, 7, 12), scarf);
-  scarfRing.rotation.x = Math.PI / 2;
-  scarfRing.position.set(0, 1.59, -.015);
-  const pin = mesh(new T.SphereGeometry(.035, 8, 6), brass);
-  pin.position.set(.13, 1.59, -.13);
-  model.add(neck, head, hairCap, fringe, scarfRing, pin);
+  const limbs=[-1,1].map(side=>{
+    const hip=joint(model,side*.103,.825,0);
+    const knee=joint(hip,0,-.375,0);
+    link(hip,pants,.375,.096);
+    link(knee,pants,.34,.075);
+    band(knee,leather,-.278,.083,.171);
+    band(knee,gold,-.209,.086,.01);
+    oval(knee,leather,0,-.378,-.045,.09,.067,.151);
+    oval(knee,ink,0,-.421,-.049,.093,.028,.153);
 
-  const leftLeg = new T.Group(), rightLeg = new T.Group();
-  leftLeg.position.set(-.105, .82, 0); rightLeg.position.set(.105, .82, 0);
-  const leftShin = capsule(.105, .54, boot), rightShin = capsule(.105, .54, boot);
-  leftShin.position.y = -.31; rightShin.position.y = -.31;
-  const leftFoot = mesh(new T.BoxGeometry(.18, .11, .3), boot), rightFoot = mesh(new T.BoxGeometry(.18, .11, .3), boot);
-  leftFoot.position.set(0, -.61, -.07); rightFoot.position.set(0, -.61, -.07);
-  leftLeg.add(leftShin, leftFoot); rightLeg.add(rightShin, rightFoot);
-  model.add(leftLeg, rightLeg);
+    const arm=joint(model,side*.244,1.326,0);
+    const elbow=joint(arm,0,-.268,0);
+    link(arm,teal,.268,.083);
+    link(elbow,trim,.224,.068);
+    band(elbow,gold,-.192,.071,.017);
+    band(elbow,cream,-.23,.067,.025);
+    oval(elbow,skin,0,-.282,0,.064,.079,.056);
+    oval(elbow,skin,-side*.052,-.272,-.028,.023,.046,.023);
+    return {hip,knee,arm,elbow,side};
+  });
+  const cup=joint(limbs[1].elbow,0,-.282,0);
+  shape(cup,new T.CylinderGeometry(.071,.052,.102,20),cream,-.09,.04,0);
+  shape(cup,new T.TorusGeometry(.036,.008,6,18),cream,-.025,.042,0);
+  shape(cup,new T.TorusGeometry(.071,.005,6,24),gold,-.09,.092,0,Math.PI/2);
+  oval(cup,leather,-.09,.093,0,.064,.003,.064);
+  cup.visible=false;
+  for (const [part,geometries] of pieces) {
+    const mesh=new T.Mesh(mergeGeometries(geometries),fabric);
+    mesh.castShadow=mesh.receiveShadow=true;
+    part.add(mesh);
+    for (const geometry of geometries) geometry.dispose();
+  }
+  pieces.clear();
 
-  const leftArm = new T.Group(), rightArm = new T.Group();
-  leftArm.position.set(-.3, 1.48, 0); rightArm.position.set(.3, 1.48, 0);
-  const leftSleeve = capsule(.095, .43, coatDark), rightSleeve = capsule(.095, .43, coatDark);
-  leftSleeve.position.y = -.23; rightSleeve.position.y = -.23;
-  const leftHand = mesh(new T.SphereGeometry(.095, 9, 7), skin), rightHand = mesh(new T.SphereGeometry(.095, 9, 7), skin);
-  leftHand.position.y = -.5; rightHand.position.y = -.5;
-  leftArm.add(leftSleeve, leftHand); rightArm.add(rightSleeve, rightHand);
-  model.add(leftArm, rightArm);
-
-  const bag = mesh(new T.BoxGeometry(.2, .31, .11), leather);
-  bag.position.set(.28, 1.1, .16);
-  bag.rotation.z = -.16;
-  model.add(bag);
-  const strap = mesh(new T.TorusGeometry(.22, .018, 5, 16, Math.PI * 1.25), leather);
-  strap.rotation.set(Math.PI / 2, 0, -.35);
-  strap.position.set(.01, 1.34, .14);
-  model.add(strap);
-
-  const parts = { model, leftLeg, rightLeg, leftArm, rightArm, scarfRing };
-  let phase = 0;
-  let last = { speed: 0, grounded: true, running: false, mode: 'field', pitch: 0 };
-  function update(dt, state = {}) {
-    last = { ...last, ...state };
-    const speed = Math.max(0, Number(last.speed) || 0);
-    const moving = speed > .08;
-    phase += dt * (moving ? (last.running ? 10.5 : 7.4) : 2.0);
-    const stride = moving ? Math.sin(phase) * Math.min(.62, speed / (last.running ? 9 : 5.5)) : 0;
-    const bounce = moving && last.grounded ? Math.abs(Math.sin(phase)) * (last.running ? .035 : .018) : 0;
-    parts.model.position.y += (bounce - parts.model.position.y) * Math.min(1, dt * 12);
-    parts.leftLeg.rotation.x += (stride - parts.leftLeg.rotation.x) * Math.min(1, dt * 16);
-    parts.rightLeg.rotation.x += (-stride - parts.rightLeg.rotation.x) * Math.min(1, dt * 16);
-    parts.leftArm.rotation.x += (-stride * .7 - parts.leftArm.rotation.x) * Math.min(1, dt * 14);
-    parts.rightArm.rotation.x += (stride * .7 - parts.rightArm.rotation.x) * Math.min(1, dt * 14);
-    parts.scarfRing.rotation.z = Math.sin(phase * .5) * (moving ? .12 : .025);
-    if (!last.grounded) {
-      parts.leftLeg.rotation.x += -.12;
-      parts.rightLeg.rotation.x += -.12;
-      parts.leftArm.rotation.x += -.22;
-      parts.rightArm.rotation.x += -.22;
+  let phase=0, emote=null;
+  function trigger(action) {
+    emote=action?{action,start:performance.now()}:null;
+    cup.visible=false;
+  }
+  function update(dt,state={},headYaw=0) {
+    const seated=['seat','cab','lounge'].includes(state.mode);
+    const speed=state.speed||0, moving=speed>.08, jumping=state.grounded===false;
+    phase+=dt*(moving?(state.running?10.5:7.4):2);
+    const stride=moving?Math.sin(phase)*Math.min(.62,speed/(state.running?9:5.5)):0;
+    const bounce=moving&&!jumping?Math.abs(Math.sin(phase))*(state.running?.035:.018):0;
+    const ease=1-Math.exp(-dt*16);
+    model.position.y+=(bounce-model.position.y)*ease;
+    model.rotation.x+=((moving?(state.running?-.09:-.04):0)-model.rotation.x)*ease;
+    head.rotation.x+=(T.MathUtils.clamp(state.pitch||0,-.4,.35)*.55-head.rotation.x)*ease;
+    head.rotation.y+=(T.MathUtils.clamp(headYaw,-.6,.6)-head.rotation.y)*ease;
+    const t=emote?(performance.now()-emote.start)/1000:0;
+    if (t>2.1) emote=null;
+    cup.visible=emote?.action==='cheer';
+    for(const {hip,knee,arm,elbow,side} of limbs) {
+      const step=stride*side;
+      const thigh=seated?1.54:jumping?.62:step;
+      const shin=seated?-1.6:jumping?-.85:Math.min(0,step*.65);
+      hip.rotation.x+=(thigh-hip.rotation.x)*ease;
+      knee.rotation.x+=(shin-knee.rotation.x)*ease;
+      let lift=seated?.2:jumping?.5:-step*.75, spread=side*.073;
+      let bend=seated?1.22:state.running?.87:.21;
+      if (side>0 && emote) {
+        if (emote.action==='wave') {
+          spread=1.85+.32*Math.sin(t*11);
+          lift=.23;
+          bend=.45;
+        } else if (emote.action==='highfive') {
+          lift=1.85+.22*Math.sin(Math.min(1,t*2)*Math.PI);
+          bend=.45;
+        } else if (cup.visible) {
+          lift=1.07+.2*Math.sin(t*2.6);
+          bend=1.35;
+        }
+      }
+      arm.rotation.x+=(lift-arm.rotation.x)*ease;
+      arm.rotation.z+=(spread-arm.rotation.z)*ease;
+      elbow.rotation.x+=(bend-elbow.rotation.x)*ease;
+      if (cup.visible && side>0) cup.rotation.x=-arm.rotation.x-elbow.rotation.x;
     }
-    const lean = moving ? (last.running ? -.08 : -.035) : 0;
-    parts.model.rotation.x += (lean - parts.model.rotation.x) * Math.min(1, dt * 10);
   }
   function dispose() {
-    root.traverse(item => {
-      if (item.geometry) item.geometry.dispose();
-      if (item.material) item.material.dispose();
-    });
+    root.traverse(item=>item.geometry?.dispose());
+    fabric.dispose();
   }
-  return { root, update, dispose };
+  return {root,update,trigger,dispose};
 }
