@@ -4,7 +4,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {finish,joinery,primitives} from '../district-materials.js';
 import {ground,hash,noise} from '../land.js';
 import {fade} from '../survey.js';
-import {cx,cz,district,parts,lake} from './plan.js';
+import {cx,cz,district,parts,lake,iceDepth} from './plan.js';
 
 const winter={Ashlar:[.75,.89,1.13],Limestone:[1.72,1.88,2.05],Slate:[.093,.63,1.26]};
 function fixtures(){
@@ -30,7 +30,7 @@ function tarn(light){
   const a=g.attributes.position, levels=[],colors=[],idx=[];
   for(let i=0;i<a.count;i++){
     const x=a.getX(i),z=a.getZ(i)+8;
-    const depth=lake.y-ground(cx+x,cz+z);
+    const depth=iceDepth(x,z,ground(cx+x,cz+z));
     levels.push(depth);
     const cloud=noise(x,z,14,853)*.45+noise(x,z,4,653)*.22;
     const edge=fade(7,-1,depth)+.34*fade(.08,.53,cloud);

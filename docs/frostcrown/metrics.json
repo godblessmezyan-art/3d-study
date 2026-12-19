@@ -62,13 +62,13 @@
       "frames": {
         "pass": {
           "calls": 319,
-          "triangles": 687991,
+          "triangles": 687409,
           "geometries": 333,
           "textures": 45,
           "mirrored": false,
           "fps": 59.95,
           "p50": 16.7,
-          "p95": 17
+          "p95": 17.1
         }
       }
     },
@@ -173,13 +173,13 @@
       "frames": {
         "pass": {
           "calls": 319,
-          "triangles": 687991,
+          "triangles": 687409,
           "geometries": 333,
           "textures": 45,
           "mirrored": false,
-          "fps": 59.96,
+          "fps": 59.97,
           "p50": 16.7,
-          "p95": 17.3
+          "p95": 17
         }
       }
     },
@@ -284,7 +284,7 @@
       "frames": {
         "pass": {
           "calls": 319,
-          "triangles": 687991,
+          "triangles": 687409,
           "geometries": 333,
           "textures": 45,
           "mirrored": false,
@@ -401,7 +401,7 @@
       "frames": {
         "pass": {
           "calls": 321,
-          "triangles": 690713,
+          "triangles": 690131,
           "geometries": 350,
           "textures": 45,
           "mirrored": false
@@ -410,9 +410,9 @@
       "approach": {
         "frames": 480,
         "fps": 59.95,
-        "p95": 17.5,
-        "max": 24.3,
-        "slowestFrame": 472,
+        "p95": 17.4,
+        "max": 18.8,
+        "slowestFrame": 346,
         "over50": 0,
         "maxPending": 27
       }
@@ -527,63 +527,63 @@
       "frames": {
         "lodge": {
           "calls": 301,
-          "triangles": 623905,
+          "triangles": 623323,
           "geometries": 319,
           "textures": 45,
           "mirrored": false,
           "fps": 59.95,
           "p50": 16.7,
-          "p95": 17.3
+          "p95": 17.1
         },
         "vigil": {
           "calls": 322,
-          "triangles": 725519,
+          "triangles": 724937,
           "geometries": 423,
-          "textures": 45,
-          "mirrored": false,
-          "fps": 59.96,
-          "p50": 16.7,
-          "p95": 17
-        },
-        "frostgate": {
-          "calls": 328,
-          "triangles": 718819,
-          "geometries": 398,
           "textures": 45,
           "mirrored": false,
           "fps": 59.95,
           "p50": 16.7,
           "p95": 17.1
         },
+        "frostgate": {
+          "calls": 328,
+          "triangles": 718237,
+          "geometries": 398,
+          "textures": 45,
+          "mirrored": false,
+          "fps": 59.96,
+          "p50": 16.7,
+          "p95": 17.2
+        },
         "snowbridge": {
           "calls": 318,
-          "triangles": 690483,
+          "triangles": 689901,
           "geometries": 401,
           "textures": 45,
           "mirrored": false,
-          "fps": 59.94,
+          "fps": 59.96,
           "p50": 16.7,
           "p95": 17.2
         },
         "pass": {
           "calls": 323,
-          "triangles": 705885,
+          "triangles": 705303,
           "geometries": 403,
           "textures": 45,
           "mirrored": false,
-          "fps": 59.95,
+          "fps": 59.96,
           "p50": 16.7,
-          "p95": 17.1
+          "p95": 17.3
         },
         "porch": {
           "calls": 311,
-          "triangles": 674171,
+          "triangles": 673589,
           "geometries": 404,
           "textures": 45,
           "mirrored": false,
-          "fps": 59.95,
+          "fps": 59.96,
           "p50": 16.7,
-          "p95": 17.1
+          "p95": 17
         },
         "orrery": {
           "calls": 277,
@@ -597,33 +597,33 @@
         },
         "ruins": {
           "calls": 301,
-          "triangles": 591437,
+          "triangles": 590855,
           "geometries": 408,
           "textures": 45,
           "mirrored": false,
           "fps": 59.95,
           "p50": 16.7,
-          "p95": 17.1
+          "p95": 17.2
         },
         "winter": {
           "calls": 334,
-          "triangles": 710363,
+          "triangles": 709781,
           "geometries": 414,
           "textures": 45,
           "mirrored": false,
-          "fps": 59.96,
+          "fps": 59.94,
           "p50": 16.7,
           "p95": 17.1
         },
         "innfire": {
           "calls": 289,
-          "triangles": 571041,
+          "triangles": 570459,
           "geometries": 397,
           "textures": 45,
           "mirrored": false,
           "fps": 59.95,
           "p50": 16.7,
-          "p95": 17.1
+          "p95": 17.2
         }
       }
     },

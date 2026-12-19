@@ -59,6 +59,11 @@ export function shore(u,v){
   const lobes=17*Math.cos(v*.049+.38)+5*Math.sin(.18*u+.084*v)+2*Math.cos(.39*v-.2*u);
   return (r-79+lobes+24*fade(36,0,Math.abs(v))+12*fade(23,45,u))*.65;
 }
+// Only the glacial basin can carry this perched sheet. Terrain below
+// its altitude in the neighbouring valley must stay uncovered.
+export function iceDepth(u,v,h){
+  return shore(u,v)<8 ? lake.y-h : -Infinity;
+}
 export function shape(x,z,h,rough=0) {
   const u=x-cx,v=z-cz;
   const weight=fade(225,153,Math.abs(u))*fade(-196,-130,v)*fade(212,182,v);

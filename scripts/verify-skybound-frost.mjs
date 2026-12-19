@@ -4,7 +4,7 @@ import {SIZE,ground} from '../apps/web/train/land.js';
 import {generate} from '../apps/web/train/terrain-worker.js';
 import {createFlightControl,surface} from '../apps/web/train/navigation.js';
 import {createMovement} from '../apps/web/train/movement.js';
-import {parts,routes,clusters,layout,insideFrost,bridge,rooftop,reserved,blocked,lake,overlook,
+import {parts,routes,clusters,layout,insideFrost,bridge,rooftop,reserved,blocked,lake,overlook,iceDepth,
   cx,cz,capital,clearing} from '../apps/web/train/frost/plan.js';
 
 assert.deepEqual(layout(),clusters);
@@ -53,6 +53,21 @@ for(const x of [bridge.start,bridge.end])for(const dz of [-2,0,2])
   assert.ok(Math.abs(ground(x,cz+dz)-bridge.y)<.05,'abutment');
 assert.ok(ground(cx,cz)<lake.y && lake.y<bridge.y);
 assert.ok(ground(lake.x,lake.z)<lake.y && blocked(lake.x,lake.z));
+// Flood the actual bed from the middle. Every visible patch of ice
+// must belong to this connected basin and stay inside the mesh rim.
+const covered=new Set(),pending=[[0,0]];
+while(pending.length){
+  const [x,z]=pending.pop(),key=x+','+z;
+  if(covered.has(key) || ground(cx+x,cz+z)>=lake.y)continue;
+  assert.ok(Math.abs(x)<76 && Math.abs(z-8)<104,'ice reaches mesh edge');
+  covered.add(key);
+  pending.push([x+2,z],[x-2,z],[x,z+2],[x,z-2]);
+}
+assert.ok(covered.size>2000);
+for(let x=-76;x<=76;x+=2)for(let z=-96;z<=112;z+=2){
+  const icy=iceDepth(x,z,ground(cx+x,cz+z))>0;
+  assert.equal(icy,covered.has(x+','+z),'detached sheet at '+[x,z]);
+}
 assert.equal(surface(cx,cz),bridge.y);
 assert.ok(blocked(cx,cz+2.2));
 assert.ok(!blocked(cx,cz));
