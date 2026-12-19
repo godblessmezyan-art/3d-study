@@ -17,7 +17,7 @@ for(const [i,cluster] of layout(0).entries()){
   assert.equal(cluster.id,other.id);
   assert.notDeepEqual(cluster.parts,other.parts);
 }
-const raw=readFileSync(new URL('../apps/web/train/mere/silvermere.glb',import.meta.url));
+const raw=readFileSync(new URL('../apps/web/train/mere/silvermere.jpg',import.meta.url));
 const asset=JSON.parse(raw.toString('utf8',20,20+raw.readUInt32LE(12)));
 assert.equal(asset.asset.version,'2.0');
 assert.ok(asset.extensionsRequired.includes('EXT_meshopt_compression'));

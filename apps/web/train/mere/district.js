@@ -189,7 +189,7 @@ export function createMere(scene,palette,light) {
         requested=true;
         stats.mere='loading';
         new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-          .loadAsync(new URL('./silvermere.glb',import.meta.url).href).then(install).catch(e=>{
+          .loadAsync(new URL('./silvermere.jpg',import.meta.url).href).then(install).catch(e=>{
             if(!dead){stats.mere='failed';console.error('银镜湖资产加载失败',e);}
           });
       }

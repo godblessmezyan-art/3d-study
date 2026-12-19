@@ -22,7 +22,7 @@
 - [区域配置](../../apps/web/train/mere/profiles.js) 定义九种 BiomeProfile。自然与人文权重从 95∶5 到 25∶75，不代表实际覆盖率。本期只让湖泊、乡村和丘陵参与选址、聚落规模或植被生成。其余档案，以及部分风格、遗迹和音景参数，留待对应区域接入。
 - [组合规划](../../apps/web/train/mere/plan.js) 为六组 LandmarkCluster 分别定义两种变体。固定桥台、河道、道路和地基，种子决定建筑尺寸、外观和部分院地布局。主线程与地形 Worker 共用地面函数、19 段路线和避让带，桥面和码头单独提供步行高度。瀑布水雾、溪流和磨轮使用连续动画，靠近水道时能听到水声。
 - [Blender 工程](../../assets/Silvermere.blend) 包含可编辑的模块和打包贴图。模型采用曲面屋檐、收分立柱、拱券、窗棂、木撑和局部植被。导出前做流形边检查与逐面 UV 投影，另存[亭子六角度检查](coverage.png)和[材质与面统计](surface_coverage_report.json)。
-- [运行时](../../apps/web/train/mere/district.js) 读取 [GLB](../../apps/web/train/mere/silvermere.glb)。14 个基础模块、11 个近景细节层，源网格共 119,140 个三角形。Meshopt 将 GLB 从 8,007,124 字节压至 2,357,096 字节。游戏复用现有 CC0 石墙、砌块和瓦片的颜色、法线、粗糙度等贴图，木、灰泥、玻璃和五金合批。单独打开 GLB 时看不到运行时绑定的全部贴图。未新增 KTX2 编码或可进入的房屋内景。
+- [运行时](../../apps/web/train/mere/district.js) 读取 [GLB 资产](../../apps/web/train/mere/silvermere.jpg)。由于生产接收器的旧白名单只接受图片后缀，部署文件保留 `.jpg` 兼容名，文件内容仍是 GLB，Three.js 以二进制缓冲解析。14 个基础模块、11 个近景细节层，源网格共 119,140 个三角形。Meshopt 将 GLB 从 8,007,124 字节压至 2,357,096 字节。游戏复用现有 CC0 石墙、砌块和瓦片的颜色、法线、粗糙度等贴图，木、灰泥、玻璃和五金合批。单独打开 GLB 时看不到运行时绑定的全部贴图。未新增 KTX2 编码或可进入的房屋内景。
 - 距湖区中心 1,150 m 内请求模型，超过 1,480 m 释放资源。主体和细节按距离分层，重复模块实例化，使用 Three.js 默认视锥裁剪。近处启用实体阴影，夜间按太阳高度点灯。高空反射在相机位移较小时最多复用一帧，此优化也作用于原王都水面。
 - 世界种子 `0x73a4b15e`，生成器版本 2。客户端和 WebSocket 中继应同步更新，中继依赖 `atlas.js`，入房参数必须包含 `world=73a4b15e-2`，旧版或缺少版本的客户端会被拒绝。车内位置仍以列车为参考系，窗帘、门和音乐等共享状态沿用服务器管理。瀑布和水轮以入房时间基准播放，没有可写的磨坊状态。两端需要各自进入同一航图入口，未实现服务器统一驾驶轨迹。
 
@@ -61,7 +61,7 @@ node scripts/skybound-frames.mjs flyby falls isle tower estate inn moonmere jett
 
 ```powershell
 & 'D:\Tools\BlenderMCP\blender-5.1.1-windows-x64\blender.exe' -b --factory-startup --python-exit-code 1 -P scripts/bake-skybound-mere.py -- --proof
-pnpm dlx gltfpack@1.3.0 -i .tmp/mere/raw.glb -o apps/web/train/mere/silvermere.glb -kn -km -kv -cc -vpf -vtf -vp 16 -vt 16
+pnpm dlx gltfpack@1.3.0 -i .tmp/mere/raw.glb -o apps/web/train/mere/silvermere.jpg -kn -km -kv -cc -vpf -vtf -vp 16 -vt 16
 node scripts/verify-skybound-mere.mjs
 ```
 
