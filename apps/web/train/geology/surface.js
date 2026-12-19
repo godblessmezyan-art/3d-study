@@ -12,6 +12,7 @@ import mossColor from './aerial_grass_rock_diff_1k.jpg';
 const varyings = `
   varying vec3 vLandPosition, vLandNormal;
   varying vec2 vDeposits;
+  varying float vTrack;
 `;
 const surface = `
   uniform sampler2D cragColor, cragNormal, cragRoughness;
@@ -126,16 +127,25 @@ export function createSurface(offset,noise,valley) {
   material.name='Windward · meadow and slate';
   material.onBeforeCompile = shader=>{
     Object.assign(shader.uniforms,uniforms);
-    shader.vertexShader = varyings+'attribute vec2 deposits;\n'+shader.vertexShader.replace(
+    shader.vertexShader = varyings+'attribute vec2 deposits; attribute float tracks;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
       vLandPosition = (modelMatrix*vec4(position,1.)).xyz;
       vLandNormal = normal;
-      vDeposits = deposits;`);
+      vDeposits = deposits; vTrack = tracks;`);
     shader.fragmentShader = varyings+surface+shader.fragmentShader.replace(
       '#include <color_fragment>',`#include <color_fragment>
       vec3 baseNormal = normalize(vLandNormal);
       Sample land = surfaceAt(vLandPosition+vec3(terrainOrigin.x,0.,terrainOrigin.y),
                               baseNormal,length(vViewPosition));
+      if(vTrack>.19) {
+        vec2 bankUV=vLandPosition.xz+terrainOrigin;
+        vec2 gravel=texture2D(geologicalNoise,bankUV*(9./4096.)).rg-.5;
+        float path=vTrack+gravel.x*.136+gravel.y*.079;
+        float wear=smoothstep(.37,.58,path);
+        float edge=1.-smoothstep(.005,.11,abs(path-.68));
+        vec3 dust=vec3(.399,.276,.155)*(.9+.28*gravel.y+.25*edge);
+        diffuseColor.rgb=mix(diffuseColor.rgb,dust,wear);
+      }
       diffuseColor.rgb *= mix(vec3(1.),land.tint,geologyReady);`
     ).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor,land.rough,geologyReady);`

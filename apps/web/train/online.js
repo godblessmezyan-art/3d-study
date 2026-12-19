@@ -19,6 +19,7 @@ export function createOnline({scene,music,notice,releaseInput,meet}) {
       connecting:'正在连接房间 '+client.room+'…',
       connected:paired?peer+(atLounge?' 在观景厅。':' 已加入房间。'):'房间已创建，把邀请链接发给一位旅伴。',
       full:'房间已满，请换一个房间或稍后重试。',
+      incompatible:'地图生成版本与联机服务不一致。请刷新页面并确认服务已更新。',
     }[client.status];
     $('online-leave').hidden=!client.room;
     $('online-copy').hidden=!ready;
@@ -102,6 +103,7 @@ export function createOnline({scene,music,notice,releaseInput,meet}) {
       case 'game': return onRound(event);
       case 'action': return onAction(event);
       case 'welcome':
+        world?.syncMere(event.epoch);
         world?.motion.setSlot(event.slot);
         if (event.count===1 && !event.music) {
           client.sendCurtains(!!world?.curtainsClosed);

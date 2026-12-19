@@ -1,5 +1,7 @@
 import { closest, site, capitals, SCALE, randomAt, WORLD } from './atlas.js';
 import { distance } from './navigation.js';
+import { streetMap } from './heritage/street-map.js';
+import { plainRadius } from './heritage/bounds.js';
 
 export function createChart(drive, player, onDepart, notify) {
   const t=drive.train;
@@ -9,6 +11,16 @@ export function createChart(drive, player, onDepart, notify) {
     for(const id of JSON.parse(localStorage.getItem('skybound.visited') || '[]')) found.add(id);
   } catch { /* Private session. */ }
   let center=capitals[0], selected=center, rows, now, lastDiscovery='';
+  let local;
+  function toggleCity(show) {
+    chart.classList.toggle('local',show);
+    $('route-title').textContent=show?'曙光王都':'世界航图';
+    $('districts').textContent=show?'世界航图':'王都街图';
+    chart.querySelector('.legend span').textContent=show?'▲ 你的位置　·　上北下南':'▲ 所在位置　┄ 商船航线';
+    local=show?streetMap(plane,player(),capitals[0]):null;
+    if(!show) paint();
+  }
+  $('districts').onclick=()=>toggleCity(!local);
   function paint() {
     rows=[];
     for(let j=-1;j<=1;j++) for(let i=-1;i<=1;i++) rows.push(site(center.i+i,center.j+j));
@@ -42,6 +54,7 @@ export function createChart(drive, player, onDepart, notify) {
     selected=s;
     for(const b of plane.querySelectorAll('button')) b.setAttribute('aria-current',String(s.id===b.dataset.id));
     $('city').textContent=s.capital;
+    $('mere-view').hidden=player().walking || s.id!==capitals[0].id;
     $('lore').textContent=s.lore;
     $('wonder').textContent=(found.has(s.id)?'已发现 · ':'待发现 · ')+s.landmark;
     now=0;
@@ -50,7 +63,9 @@ export function createChart(drive, player, onDepart, notify) {
     center=closest(player().x,player().z);
     selected=t.destination || center;
     if(t.destination) center=selected;
-    paint();
+    const city=player().walking && center.id===capitals[0].id && distance(player(),center)<plainRadius;
+    $('districts').hidden=!city;
+    toggleCity(city);
     $('depart').hidden=$('warp').hidden=player().walking;
     $('abort').hidden=!t.destination;
     chart.showModal();
@@ -58,6 +73,7 @@ export function createChart(drive, player, onDepart, notify) {
   }
   $('depart').onclick=()=>{chart.close();onDepart(selected,false);};
   $('warp').onclick=()=>{chart.close();onDepart(selected,true);};
+  $('mere-view').onclick=()=>{chart.close();onDepart(capitals[0],true,'mere');};
   $('abort').onclick=()=>{chart.close();drive.stop();notify('已取消航线，正在悬停');};
   $('home').onclick=()=>{center=capitals[0];selected=center;paint();};
   $('here').onclick=()=>{center=closest(player().x,player().z);selected=center;paint();};
@@ -74,6 +90,10 @@ export function createChart(drive, player, onDepart, notify) {
     }
     if(!chart.open || performance.now()-now<150) return s;
     now=performance.now();
+    if(local) {
+      local.update(p);
+      return s;
+    }
     const x=50+(p.x-center.x)*31/SCALE, y=50+(p.z-center.z)*30.91/SCALE;
     Object.assign($('locator').style,{left:x+'%',top:y+'%',transform:'translate(-50%,-50%) rotate('+t.heading+'deg)'});
     const d=distance(p,selected.port);

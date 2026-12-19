@@ -7,7 +7,8 @@ import { SIZE, WATER } from '../apps/web/train/land.js';
 import { seamMask } from '../apps/web/train/geology/seams.js';
 import { createWater } from '../apps/web/train/water.js';
 import { createFlora } from '../apps/web/train/flora.js';
-import { bazaar, royalTrees } from '../apps/web/train/heritage/plan.js';
+import { bazaar, planFor, royalTrees } from '../apps/web/train/heritage/plan.js';
+import { localPoint } from '../apps/web/train/heritage/wards.js';
 import { riseAt } from '../apps/web/train/heritage/hill.js';
 
 const T=createRequire(new URL('../apps/web/package.json',import.meta.url))('three');
@@ -54,7 +55,8 @@ function triangleHeight(tile,x,z) {
 const water=createWater({userData:{atmosphere:{storm:{value:0}}}},null);
 const reedSeams=[0,0], reedRoots={submerged:0,exposed:0};
 let stitched=0,rootChecks=0,shorelines=0,maxError=0,maxCorrection=0;
-for(const [cx,cz] of [[-6,-3],[-2,-2],[-1,0]]) for(let lod=0;lod<3;lod++) {
+// Include the new steep edge of the north-west agricultural terrace.
+for(const [cx,cz] of [[-6,-3],[-5,-4],[-2,-2],[-1,0]]) for(let lod=0;lod<3;lod++) {
   const raw={...generate(cx,cz,lod),cx,cz,lod},n=SIZE/(2<<lod);
   const wanted=new Map([[cx+','+cz,raw]]);
   assert.equal(seamMask(raw,wanted),0);
@@ -243,6 +245,18 @@ for(const low of [false,true]) for(const night of [0,1]) {
     }
   }
   assert.equal(greetings.size,night?0:6);
+  for(const booth of planFor(home).booths){
+    const {x,z}=localPoint(booth,2.42,-.56);
+    const p={x:home.x+x,y:home.y+1.65,z:home.z+z};
+    life.update(p.x,p.z,-512,256,9,night,low,home);
+    const seller=life.near(p);
+    assert.equal(Boolean(seller?.vendor),!night);
+    if(!night) assert.ok(seller.line.includes(booth.ware));
+    scene.traverseVisible(mesh=>{
+      if(mesh.isInstancedMesh && mesh.name.startsWith('resident-'))
+        assert.ok(mesh.count<=mesh.instanceMatrix.count && mesh.instanceMatrix.array.every(Number.isFinite));
+    });
+  }
 }
 scene.traverse(mesh=>{
   for(const obj of [mesh.isInstancedMesh?mesh:null,mesh.geometry,mesh.material]) {

@@ -1,0 +1,90 @@
+{
+  "device": {
+    "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "hdr": true,
+    "samples": [
+      [
+        8,
+        4,
+        2,
+        1
+      ],
+      [
+        8,
+        4,
+        2,
+        1
+      ]
+    ]
+  },
+  "width": 1280,
+  "quality": "high",
+  "samples": 0,
+  "frames": {
+    "falls": {
+      "calls": 447,
+      "triangles": 1630320,
+      "geometries": 463,
+      "textures": 50,
+      "mirrored": false
+    },
+    "isle": {
+      "calls": 638,
+      "triangles": 2538933,
+      "geometries": 567,
+      "textures": 50,
+      "mirrored": true
+    },
+    "tower": {
+      "calls": 524,
+      "triangles": 1412003,
+      "geometries": 540,
+      "textures": 50,
+      "mirrored": true
+    },
+    "estate": {
+      "calls": 671,
+      "triangles": 1926617,
+      "geometries": 525,
+      "textures": 50,
+      "mirrored": true
+    },
+    "inn": {
+      "calls": 593,
+      "triangles": 1512233,
+      "geometries": 547,
+      "textures": 50,
+      "mirrored": true
+    },
+    "moonmere": {
+      "calls": 721,
+      "triangles": 2000902,
+      "geometries": 519,
+      "textures": 50,
+      "mirrored": true
+    },
+    "jetty": {
+      "calls": 615,
+      "triangles": 1887853,
+      "geometries": 520,
+      "textures": 50,
+      "mirrored": true
+    },
+    "meadow": {
+      "calls": 694,
+      "triangles": 1802779,
+      "geometries": 543,
+      "textures": 50,
+      "mirrored": true
+    }
+  },
+  "approach": {
+    "frames": 480,
+    "fps": 53.46,
+    "p95": 25.3,
+    "max": 39.6,
+    "slowestFrame": 448,
+    "over50": 0,
+    "maxPending": 35
+  }
+}

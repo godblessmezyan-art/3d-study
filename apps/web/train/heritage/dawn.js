@@ -4,6 +4,7 @@ import {piazza,townhouse} from './quarter.js';
 import {riseAt,hill} from './hill.js';
 import {dressPortal} from './portal.js';
 import {festoon} from './market.js';
+import {buildWards} from './borough.js';
 
 const {PI,sin,cos,atan2}=Math;
 const TAU=2*PI;
@@ -518,5 +519,6 @@ export function buildDawn(s,emit,block,far) {
   cathedral();
   datum=0;
   rampart();sunGate();bazaar();
+  if(royal) buildWards(plan,frame,block,far,banner,light,belfry);
 }
 

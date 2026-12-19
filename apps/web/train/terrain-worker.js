@@ -1,5 +1,7 @@
 import { ground, hash, mix, noise, SIZE, smooth, region, reliefChange, WATER } from './land.js';
 import { farmVerge } from './geology/verges.js';
+import { inside, survey, reserved, fade, garden, orchard, ecology, stream } from './mere/plan.js';
+import { plainEdge } from './heritage/bounds.js';
 
 // Linear albedos for uplands, lowlands and cliffs.
 const palette=[
@@ -33,6 +35,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
   const normals = new Float32Array(3*count);
   const colors = new Uint8Array(3*count);
   const deposits = new Uint8Array(2*count);
+  const tracks = new Uint8Array(count);
   const indices = new Uint16Array(n*n*6 + n*24);
   const border = new Int32Array(n*4);
   let k=0;
@@ -80,6 +83,11 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const hay=summer ? summer*smooth(80,23,h)*smooth(.58,.97,ny)*smooth(-.6,.56,noise(x,z,26,152)+variation) : 0;
       deposits[2*v]=255*gravel;
       deposits[2*v+1]=255*ice;
+      const local=inside(x,z), lot=local?survey(x,z):null;
+      const lane=local?lot.verge:100;
+      tracks[v]=255*Math.max(0,Math.min(1,.5-lane*.19));
+      const humid=local?fade(78,110,x)*fade(310,210,x)*fade(-270,-170,z)*fade(38,-28,z):0;
+      const blossoms=local && h>0 && lot.edge>.12 && lane>.22 ? garden(x,z)*fade(.66,.94,ny):0;
       for(let c=0;c<3;c++) {
         const sand=[.48,.4,.265][c],glacier=[.79,.892,1][c];
         const type=palette[kind];
@@ -90,6 +98,8 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
         let color=mix(scree,glacier,ice);
         if(kind===4) color=mix(color,[.135,.322,.077][c],smooth(8,1,h)*w);
         const beach=kind===5?rock:sand;
+        color=mix(color,[.066,.158,.049][c],humid*.76*(1-stone));
+        color=mix(color,[.35,.118,.295][c],.58*blossoms);
         colors[p+c]=255*Math.min(1,light*mix(color,beach,shore));
       }
       if (i<n && j<n) quad(v,v+n+1,v+1,v+n+2);
@@ -118,6 +128,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
     }
     deposits[to*2]=deposits[v*2];
     deposits[to*2+1]=deposits[v*2+1];
+    tracks[to]=tracks[v];
     quad(v,border[next],to,skirt+next);
   }
   // Preserve the original skirt clearance above. Snap intermediate points
@@ -133,6 +144,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const v=border[b], to=skirt+b, f=offset/ratio;
       const i=positions[3*v]/stride, j=positions[3*v+2]/stride;
       grid[(j+1)*pitch+i+1]=positions[3*v+1]=mix(positions[3*a+1],positions[3*c+1],f);
+      tracks[to]=tracks[v]=Math.round(mix(tracks[a],tracks[c],f));
       for(let k=0;k<3;k++) {
         normals[3*to+k]=normals[3*v+k]=mix(normals[3*a+k],normals[3*c+k],f);
         colors[3*to+k]=colors[3*v+k]=Math.round(mix(colors[3*a+k],colors[3*c+k],f));
@@ -143,6 +155,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
     }
   }
   const trees=[], broad=[], stonepine=[], rocks=[], grass=[], shrubs=[], reeds=[], shingle=[];
+  const blossom=[],willow=[];
   // Interpolate on the very triangles used above so roots never hover, even
   // where a far tile samples the same slope at a coarser resolution.
   function elevation(u,v) {
@@ -161,8 +174,10 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const rx=cx*m+i, rz=cz*m+j;
       const u=(i+hash(rx,rz,16))*step, v=(j+hash(rx,rz,567))*step;
       const x=u+ox, z=v+oz, y=elevation(u,v);
-      const {kind,d,w,dawn}=region(x,z);
-      if (y<WATER-.08 || (kind!==1 && d<230)) continue;
+      const province=region(x,z);
+      const {kind,d,w,dawn}=province;
+      if (y<WATER-.08 || (kind!==1 && plainEdge(province)<0)) continue;
+      if (reserved(x,z,3.5)) continue;
       const forest=woodland(x,z);
       const size=hash(rx,rz,389);
       const g=(Math.floor(v/stride)+1)*pitch+Math.floor(u/stride)+1;
@@ -180,9 +195,14 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       }
       const probability=kind===4?smooth(13,2,y)*.95:[.8,.42,1.52,.37,.32,0,.94,.31][kind];
       // Concentrate trees in connected copses and leave larger clearings.
-      const density=(dawn && d<620?smooth(-.38,.19,forest)*1.055:smooth(-.59,.32,forest))
+      const local=ecology(x,z,y);
+      const banks=local?fade(80,123,x)*fade(353,254,x)*fade(-283,-212,z)*fade(40,6,z):0;
+      const density=Math.max(banks*((local?local.nature/160:.5)+.42*noise(x,z,24,159)),
+        dawn && d<620?smooth(-.38,.19,forest)*1.055:smooth(-.59,.32,forest))
         *mix(.77,probability,w)*smooth(forestLine,forestLine-46,y)*smooth(1.28,.51,slope);
-      if (y<WATER+.75 || hash(rx,rz,286)>density) continue;
+      if (y<WATER+.75 || hash(rx,rz,286)>density || local && (x<44 ||
+          (x>107 && x<170 && z>-44 && z<-30) ||
+          orchard.some(([a,b])=>(x-a)**2+(z-b)**2<23))) continue;
       // Bake a soft contact shadow into the grass. Only interior samples are
       // changed, so separate tiles do not leave dark lines at their edges.
       if (coverLod<2) {
@@ -195,6 +215,10 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
         }
       }
       const species=hash(rx,rz,32);
+      if(local?.distribution==='plots' && species<.42) {
+        scatter(broad,u,y,v,4+size*4.3,rx,rz);
+        continue;
+      }
       if(dawn && d<550 && y<67 && species<.28+.56*noise(x,z,49,941)) {
         scatter(stonepine,u,y,v,8+size*9.4,rx,rz);
         continue;
@@ -202,6 +226,39 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const deciduous=kind!==3 && (kind===2 || kind===4 || kind===6 || y<42 && (noise(x,z,119,633)+species*.73>.41 || species>.827));
       const sizeScale=kind===2?1.9:kind===4?1.25:dawn && d<620?1.3:kind===0?1.14:1;
       scatter(deciduous?broad:trees,u,y,v,((deciduous?5:6)+size*(deciduous?6:10))*sizeScale,rx,rz);
+    }
+  }
+  if(coverLod<=2) for(const [x,z,height] of orchard) {
+    const u=x-ox,v=z-oz;
+    if(u<0 || v<0 || u>=SIZE || v>=SIZE || reserved(x,z,.45)) continue;
+    const y=elevation(u,v);
+    if(y>WATER+.5) scatter(ecology(x,z,y).plants.includes('willow')?willow:broad,u,y,v,height,x,z);
+  }
+  // Exposed schist breaks up the spillway at the head and tail of each fall.
+  if(coverLod<2 && cz===-1 && cx>=0 && cx<=2) {
+    for(let x=102;x<275;x+=2) for(const side of [-1,1]){
+      const h=hash(x,side,301);
+      if(h<.28 || x>122 && x<155 && side<0) continue;
+      const r=stream(x),u=x-ox,v=r.z+(r.width-.76+2.6*hash(x,side,143))*side-oz;
+      if(u<0 || u>=SIZE || v<0 || v>=SIZE) continue;
+      const y=elevation(u,v);
+      if(Math.abs(y-r.y)>3) continue;
+      scatter(rocks,u,y,v,(x>167?2.8:1.23)*(.71+h),x,side);
+    }
+  }
+  if(coverLod<2 && cx>=-1 && cx<=1 && cz>=-2 && cz<=0) {
+    const step=coverLod?1.55:.82;
+    for(let i=0;i<SIZE/step;i++) for(let j=0;j<SIZE/step;j++) {
+      const u=(i+hash(i,j,643))*step,v=(j+hash(j,i,115))*step;
+      if(u>=SIZE || v>=SIZE) continue;
+      const x=ox+u,z=oz+v;
+      const bloom=garden(x,z);
+      if(!bloom || hash(i,j,59)>bloom*.78 || reserved(x,z,.29)) continue;
+      const y=elevation(u,v), k=(1+Math.floor(v/stride))*pitch+Math.floor(u/stride)+1;
+      const slope=Math.hypot(grid[k]-grid[k+pitch],grid[k]-grid[k+1])/stride;
+      if(y<.12 || slope>.72) continue;
+      const hue=.5+.42*noise(x,z,5,122)+.14*noise(x,z,1.9,77);
+      blossom.push(u,y,v,(coverLod?1.48:1)*(.65+.48*hash(i,j,299)),hash(i,j,99)*6.28,hue);
     }
   }
   // Sample the same triangles as the lake. Shelter alternates between
@@ -214,6 +271,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const y=elevation(u,v), bank=y-WATER;
       if(bank<-.52 || bank>2.4) continue;
       const x=ox+u,z=oz+v, local=region(x,z);
+      if(reserved(x,z,.55)) continue;
       if(local.kind!==0 || local.w<.6) continue;
       const shelter=noise(x,z,21,959)*.75+noise(x,z,6,217)*.48;
       const vigor=hash(rx,rz,423);
@@ -242,8 +300,11 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const u=(i+hash(rx,rz,82))*step, v=(j+hash(rx,rz,12))*step;
       const x=u+ox, z=v+oz, y=elevation(u,v);
       if (y<WATER+.33 || y>60) continue;
+      if (reserved(x,z,.38)) continue;
+      const k=(1+Math.floor(v/stride))*pitch+Math.floor(u/stride)+1;
+      if(inside(x,z) && Math.hypot(grid[k]-grid[k+pitch],grid[k]-grid[k+1])>stride*.9) continue;
       const province=region(x,z), {kind,d}=province;
-      if(kind!==1 && d<230) {
+      if(kind!==1 && plainEdge(province)<0) {
         if(!province.dawn || !farmVerge(province)) continue;
         const patch=noise(x,z,9,174);
         if(patch>-.42) scatter(grass,u,y,v,.21+.22*hash(rx,rz,44)+.17*patch,rx,rz);
@@ -258,14 +319,14 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
         const a=u+hash(rx,rz,732)*1.68-.84, b=v+hash(rx,rz,765)*1.68-.84;
         if(a>=0 && a<SIZE && b>=0 && b<SIZE) {
           const base=elevation(a,b);
-          if(base>WATER+.27) scatter(grass,a,base,b,.25+.31*meadow,rx+831,rz);
+          if(base>WATER+.27 && !reserved(ox+a,oz+b,.36)) scatter(grass,a,base,b,.25+.31*meadow,rx+831,rz);
         }
       }
     }
   }
   const center=region(ox+64,oz+64);
   return {kind:center.kind, dawn:center.dawn && center.d<620, stonepine:new Float32Array(stonepine),
-    shingle:new Float32Array(shingle),
+    shingle:new Float32Array(shingle),willow:new Float32Array(willow),blossom:new Float32Array(blossom),tracks,
     positions, normals, colors, deposits, indices, trees:new Float32Array(trees), shrubs:new Float32Array(shrubs), reeds:new Float32Array(reeds),
     broad:new Float32Array(broad), rocks:new Float32Array(rocks), grass:new Float32Array(grass), wet};
 }

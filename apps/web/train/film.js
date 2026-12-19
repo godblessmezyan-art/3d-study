@@ -112,7 +112,7 @@ const finish=`
     // grazing view across the humid basin. Separate the distant ridges
     // without turning the rooftops grey when seen from altitude.
     float grazing=1.-smoothstep(.15,.83,abs(ray.y/d));
-    float valley=.00011*base+(.00043+.00053*grazing)*smoothstep(290.,880.,d);
+    float valley=.0001*base+(.00032+.00059*grazing)*smoothstep(390.,1000.,d);
     depth=mix(depth,max(0.,d-23.)*(valley+.00072*storm),basin);
     vec3 extinction=1.-exp(-vec3(.83,.97,1.08)*depth);
     vec3 light=haze*mix(vec3(.53,.74,.96),vec3(1.,.74,.56),amber*.7);
@@ -128,7 +128,7 @@ const finish=`
       float span=abs(highY-lowY)/58.;
       float mean=exp(-min(lowY,highY)/58.)*
         (span<.005?1.-span*.5:(1.-exp(-span))/span);
-      float banks=smoothstep(265.,645.,d)*(.27+.73*grazing)*mean;
+      float banks=smoothstep(340.,760.,d)*(.22+.78*grazing)*mean;
       float optical=banks*(.5+.49*amber)*(1.-.75*storm);
       vec3 mist=mix(haze*vec3(.82,.94,1.1),vec3(1.,.59,.28),amber*(.21+.6*shaft));
       aerial=mix(aerial,mist,basin*(1.-night)*(1.-exp(-optical)));

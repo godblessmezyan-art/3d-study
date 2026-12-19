@@ -89,6 +89,14 @@ export function kit() {
     clay:pitch(.21), limestone:new T.BoxGeometry(), render:new T.BoxGeometry(),
     promenade:promenade(),casement:casement(),balcony:balcony(),
     flowerBox:flowerBox(),pennant:standard(),board:new T.BoxGeometry(),cask:barrel(),
+    fountain:new T.CylinderGeometry(1,1,1,32),court:new T.BoxGeometry(),
+    hourHand:new T.CylinderGeometry(.112,.17,2.23,8).translate(0,.9,0),
+    minuteHand:new T.CylinderGeometry(.084,.13,3.32,8).translate(0,1.29,0),
+    linen:new T.PlaneGeometry(1,1,8,6).translate(0,-.5,0),
+    jet:new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:13},(_,i)=>{
+      const t=i/12;
+      return new T.Vector3(.56+2.22*t,2.48+1.84*t-3.76*t*t,0);
+    })),12,.046,5,false),
     produce:new T.IcosahedronGeometry(1,1),
     awning:awning(),
     archway:archway(),
@@ -146,6 +154,7 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
   const varyings='varying vec3 bay; varying vec3 extent;\n'+(townhouse?'varying vec3 windowEye;\n':'');
   if(finish==='piazza') m.vertexColors=true;
   if(finish==='piazza') m.emissive.setHex(0xffa357);
+  if(finish==='court') m.emissive.setHex(0xffac57);
   m.normalScale.setScalar(finish==='plaster'?.46:paving?.77:.84);
   m.customProgramCacheKey=()=>'masonry:'+[paving,curve,homes,finish].join('/');
   m.onBeforeCompile=sh=>{
@@ -158,6 +167,7 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
       ${townhouse?windowView:''}
       bay=vec3(endGable?localM.z:localM.x,localM.y+.5*scaleM.y,worldM.y);
       ${finish==='piazza'?'bay.xy=worldM.xz;':''}
+      ${finish==='court'?'bay.xy=localM.xz+vec2(scaleM.x>50.?5.:0.,0.);':''}
       extent=vec3(endGable?scaleM.z:scaleM.x,scaleM.y,instanceMatrix[3].x);
       #ifdef USE_MAP
         vec2 metric=${paving?'worldM.xz':curve?'vec2(uv.x*max(1.,floor(scaleM.x*6.283/4.6))*4.6,worldM.y)':'abs(normal.y)>.5?worldM.xz:vec2(bay.x,worldM.y)'};
@@ -182,6 +192,26 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
         vec2 delta=vec2(bay.x,abs(bay.y))-lightPos;
         float lightPool=1.-smoothstep(.5,7.6,length(delta));
         totalEmissiveRadiance=emissive*lightPool*lightPool*diffuseColor.rgb;
+      `:''}
+      ${finish==='court'?`
+        // Four lamp sockets and two stall rows in the square's own axes.
+        vec2 p=abs(bay.xy);
+        float lamps=1.-smoothstep(.3,8.,length(p-vec2(15.,6.)));
+        float market=1.-smoothstep(0.,5.2,length(vec2(p.x-8.25,abs(p.y-12.)-2.75)));
+        float lux=lamps*lamps+market*market*step(extent.x,52.);
+        float edge=min(abs(p.x-18.),abs(p.y-17.));
+        float aa=clamp(length(fwidth(p)),.001,.42);
+        float band=1.-smoothstep(.14-aa,.14+aa,edge);
+        float border=1.-smoothstep(.029-aa,.029+aa,abs(edge-.23));
+        float radius=length(p);
+        float petals=.28*max(p.x,p.y)+min(p.x,p.y);
+        vec2 q=abs(vec2(p.x+p.y,p.x-p.y))*.7071;
+        float star=min(petals,.28*max(q.x,q.y)+min(q.x,q.y));
+        float court=step(52.,extent.x)*(1.-smoothstep(.98-aa,.98+aa,star));
+        float ring=1.-smoothstep(.059-aa,.059+aa,abs(radius-4.52));
+        diffuseColor.rgb*=mix(vec3(1.),vec3(.155,.31,.38),band);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.6,.79,.21),max(ring,max(border,court)));
+        totalEmissiveRadiance=emissive*diffuseColor.rgb*(lux+.075*ring);
       `:''}
       ${paving?'':`
         #ifdef USE_MAP
@@ -264,13 +294,20 @@ function maps(diff,normal,arm,albedo) {
     const map=new T.CanvasTexture(swatch);
     map.wrapS=map.wrapT=T.RepeatWrapping;
     map.anisotropy=4;
-    new T.ImageLoader().load(url.href,image=>{
+      const install=image=>{
       // WebGL2 allocates immutable storage. Release the 1px allocation
       // before replacing the texture source with its full-size image.
       map.dispose();
       map.image=image;
       map.needsUpdate=true;
-    });
+      };
+      const loader=new T.ImageLoader();
+      loader.load(url.href,install,undefined,()=>{
+        // Keep older embedded browsers usable while modern browsers take the
+        // smaller WebP path. The source JPGs remain in the asset kit.
+        const fallback=url.href.replace(/\.webp$/i,'.jpg');
+        if(fallback!==url.href) loader.load(fallback,install);
+      });
     return map;
   };
   const map=load(diff,albedo), normalMap=load(normal,'#8080ff'), roughnessMap=load(arm,'#f4c900');
@@ -279,22 +316,22 @@ function maps(diff,normal,arm,albedo) {
 }
 
 export function paints(rain={value:0}) {
-  const stone=maps(new URL('./stone_wall_02_diff_1k.jpg',import.meta.url),
-    new URL('./stone_wall_02_nor_gl_1k.jpg',import.meta.url),
-    new URL('./stone_wall_02_arm_1k.jpg',import.meta.url),'#5e5046');
-  const pavers=maps(new URL('./cobblestone_floor_03_diff_1k.jpg',import.meta.url),
-    new URL('./cobblestone_floor_03_nor_gl_1k.jpg',import.meta.url),
-    new URL('./cobblestone_floor_03_arm_1k.jpg',import.meta.url),'#777161');
+  const stone=maps(new URL('./stone_wall_02_diff_1k.webp',import.meta.url),
+    new URL('./stone_wall_02_nor_gl_1k.webp',import.meta.url),
+    new URL('./stone_wall_02_arm_1k.webp',import.meta.url),'#5e5046');
+  const pavers=maps(new URL('./cobblestone_floor_03_diff_1k.webp',import.meta.url),
+    new URL('./cobblestone_floor_03_nor_gl_1k.webp',import.meta.url),
+    new URL('./cobblestone_floor_03_arm_1k.webp',import.meta.url),'#777161');
   const facade=dressed(stone,false,false,true);
   facade.emissive.setHex(0xf5944b);
   const render=dressed(stone,false,false,true,'plaster');
   render.emissive.copy(facade.emissive);
-  const blocks=maps(new URL('./medieval_blocks_05_diff_1k.jpg',import.meta.url),
-    new URL('./medieval_blocks_05_nor_gl_1k.jpg',import.meta.url),
-    new URL('./medieval_blocks_05_arm_1k.jpg',import.meta.url),'#a18261');
-  const roof=maps(new URL('./clay_roof_tiles_diff_1k.jpg',import.meta.url),
-    new URL('./clay_roof_tiles_nor_gl_1k.jpg',import.meta.url),
-    new URL('./clay_roof_tiles_arm_1k.jpg',import.meta.url),'#59331c');
+  const blocks=maps(new URL('./medieval_blocks_05_diff_1k.webp',import.meta.url),
+    new URL('./medieval_blocks_05_nor_gl_1k.webp',import.meta.url),
+    new URL('./medieval_blocks_05_arm_1k.webp',import.meta.url),'#a18261');
+  const roof=maps(new URL('./clay_roof_tiles_diff_1k.webp',import.meta.url),
+    new URL('./clay_roof_tiles_nor_gl_1k.webp',import.meta.url),
+    new URL('./clay_roof_tiles_arm_1k.webp',import.meta.url),'#59331c');
   const clay=new T.MeshStandardMaterial({...roof,roughness:.91,aoMapIntensity:.64});
   clay.normalScale.setScalar(.93);
   // Resolve UVs in the physical roof plane, so channels run downhill
@@ -382,6 +419,25 @@ export function paints(rain={value:0}) {
       diffuseColor.rgb*=1.+slats.y*(bevel*.72-.43)*(1.-smoothstep(.021,.095,fwidth(slats.x)));`);
   };
   const seconds={value:0};
+  const linen=new T.MeshStandardMaterial({roughness:.87,side:T.DoubleSide});
+  linen.onBeforeCompile=sh=>{
+    sh.uniforms.breeze=seconds;
+    sh.vertexShader='uniform float breeze;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      float t=1.54*breeze+instanceMatrix[3].x;
+      float depth=1.-uv.y;
+      transformed.z+=depth*(.21*sin(t+depth*2.)+.063*cos(uv.x*21.+t));
+      transformed.y+=.045*(sin(uv.x*3.14159)*-.8+depth*cos(t+uv.x*6.));`);
+  };
+  const stream=new T.MeshStandardMaterial({roughness:.16,metalness:.2,emissive:0x2b7881});
+  stream.onBeforeCompile=sh=>{
+    sh.uniforms.fountainTime=seconds;
+    sh.fragmentShader='uniform float fountainTime;\n'+sh.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      vec3 waterPos=cameraPosition-vViewPosition*mat3(viewMatrix);
+      float t=fountainTime*3.;
+      float glint=sin(waterPos.y*20.+t*3.+sin(waterPos.x*9.+t))*cos(waterPos.z*15.+t);
+      diffuseColor.rgb+=vec3(.28,.37,.39)*smoothstep(.13,.87,glint);`);
+  };
   const oak=cooperage();
   const produce=new T.MeshStandardMaterial({roughness:.48,emissive:0xffae53});
   produce.onBeforeCompile=sh=>{
@@ -392,7 +448,8 @@ export function paints(rain={value:0}) {
     slate:tile,hip:tile,rib:timber,reveal:timber,lancet:glass,rose:glass,banner:silk,
     limestone:dressed(blocks,false,false,false,'limestone'),promenade:dressed(pavers,true,false,false,'piazza',rain),
     loggia,render,clay,casement:joinery,balcony:joinery,produce,board:oak,cask:oak,
-    flowerBox:flowers(),pennant:embroidery(seconds)};
+    flowerBox:flowers(),pennant:embroidery(seconds),jet:stream,fountain:stream,linen,
+    court:dressed(pavers,true,false,false,'court')};
   return {materials,update(night,time){
     seconds.value=time;
     oak.emissiveIntensity=.78*night;
@@ -400,6 +457,7 @@ export function paints(rain={value:0}) {
     facade.emissiveIntensity=1.55*night;
     render.emissiveIntensity=facade.emissiveIntensity;
     materials.promenade.emissiveIntensity=night*1.27;
+    materials.court.emissiveIntensity=night*1.31;
     glass.emissive.setHex(0xf9a847).multiplyScalar(1.03*night);
   },dispose(){
     for(const x of new Set([...Object.values(stone),...Object.values(pavers),...Object.values(blocks),...Object.values(roof),...Object.values(materials)])) x.dispose?.();

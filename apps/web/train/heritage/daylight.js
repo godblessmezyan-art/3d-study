@@ -34,6 +34,11 @@ export function dawnLight() {
   let map;
   return {
     bind(material,gain) { finishes.push({material,gain}); },
+    unbind(material) {
+      const i=finishes.findIndex(f=>f.material===material);
+      if(i>=0) finishes.splice(i,1);
+      material.envMap=null;
+    },
     update(weight,atmosphere,active) {
       const {solar,night,storm}=atmosphere;
       const power=weight*(1-.85*night.value)*(1-.56*storm.value);

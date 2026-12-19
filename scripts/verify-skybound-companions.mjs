@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import WebSocket from '../apps/web/node_modules/ws/index.js';
 import {attachMultiplayer} from '../apps/web/train/multiplayer-server.js';
+import {WORLD_ID} from '../apps/web/train/atlas.js';
 import {createMovement} from '../apps/web/train/movement.js';
 import {travelerPose,withinReach} from '../apps/web/train/companions.js';
 
@@ -11,8 +12,8 @@ attachMultiplayer(server);
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
 const connections=[];
-function join() {
-  const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/train-multiplayer?room=VERIFY');
+function join(world=WORLD_ID) {
+  const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/train-multiplayer?room=VERIFY&world='+world);
   connections.push(ws);
   const queue=[];
   ws.on('message',data=>queue.push(JSON.parse(data.toString())));
@@ -30,8 +31,11 @@ function join() {
   };
 }
 try {
+  assert.equal((await join('obsolete').read('incompatible')).world,WORLD_ID);
   const a=join();
-  assert.equal((await a.read('welcome')).slot,0);
+  const first=await a.read('welcome');
+  assert.equal(first.slot,0);
+  assert.equal(first.world,WORLD_ID);
   a.send('music',{music:{track:'snow',playing:true,position:12,volume:1}});
   const echo=await a.read('music');
   assert.equal(echo.music.volume,undefined);
@@ -41,6 +45,8 @@ try {
   assert.equal((await a.read('cabDoor')).open,true);
   const b=join();
   const late=await b.read('welcome');
+  assert.equal(first.world,late.world);
+  assert.ok(late.epoch>first.epoch);
   assert.equal(late.closed,true);
   assert.equal(late.cabDoorOpen,true);
   assert.equal(late.slot,1);

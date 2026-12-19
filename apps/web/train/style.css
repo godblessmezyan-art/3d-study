@@ -262,6 +262,36 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #route footer button {border-radius:24px;padding:10px 17px;background:#ffffff0a;border:1px solid var(--edge);font-size:14px}
 #route #depart {color:#232419;background:linear-gradient(130deg,#ffe6aa,#dab073)}
 #route footer button:hover {filter:brightness(1.13)}
+#route.local {width:min(94vw,580px)}
+#route.local :is([data-pan],#home,#here,footer) {display:none}
+#route.local #plane {height:auto;aspect-ratio:1}
+#route.local #plane button {
+  --hue:#ffda8d; background:#10222eeb; padding:6px 8px; color:#fff3d4;
+  border:1px solid #ded0a557; border-radius:5px; font:600 clamp(12px,3.2vw,15px) var(--serif);letter-spacing:.04em;
+  transform:translate(-50%,calc(-50% + 26px - 52px * var(--above,0)));
+}
+#route.local #plane button:before {content:"";position:absolute;top:calc(50% - 26px + 52px * var(--above,0));left:50%;width:8px;height:8px;background:#fff1bc;border:1px solid #6e4927;transform:translate(-50%,-50%) rotate(45deg)}
+#route.local #plane button[aria-current=true] {background:#f9d99e;color:#182938;text-shadow:none}
+#route.local #locator {color:white;text-shadow:0 1px 3px #10222e;background:#146079;border:1px solid #87f6ff;border-radius:50%;width:20px;height:20px;display:grid;place-items:center;font-size:12px}
+#route.local #lore {margin-bottom:0}
+@media(min-width:560px) and (max-height:570px) {
+  #route.local[open] {
+    width:min(95vw,760px);display:grid;gap:0 18px;
+    grid-template-columns:min(43vw,80dvh) 1fr;grid-template-rows:auto auto auto 1fr;
+    padding:12px 16px;
+  }
+  #route.local #sheet {grid-column:1;grid-row:1/-1;align-self:center}
+  #route.local .legend {flex-direction:column;align-items:flex-start;gap:4px}
+  #route.local :is(#port,header) {gap:5px;flex-wrap:wrap}
+  #route.local #plane button {font-size:12px;padding:5px 3px}
+  #route.local #lore {font-size:12px;line-height:1.6}
+}
+@media(max-width:480px) {
+  #route.local #plane button {padding:5px 3px;transform:translate(-50%,calc(-50% + 21px - 42px * var(--above,0)))}
+  #route.local #plane button:before {top:calc(50% - 21px + 42px * var(--above,0))}
+  #route:has(#districts:not([hidden])):not(.local) #continent {display:none}
+  #route:has(#districts:not([hidden])) .map-tools {gap:7px;font-size:12px}
+}
 @media (max-width:950px),(max-height:550px) {
   .telemetry {gap:5px}
   #bearing {padding:5px 10px;gap:8px;font-size:12px}

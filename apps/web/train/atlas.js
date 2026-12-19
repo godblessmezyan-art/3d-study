@@ -2,6 +2,8 @@
 // Rendering, navigation, and worker code import the same seed.
 export const WORLD = '艾瑟兰';
 export const SEED = 0x73a4b15e;
+export const GENERATOR_VERSION = 2;
+export const WORLD_ID = SEED.toString(16)+'-'+GENERATOR_VERSION;
 export const SCALE = 1850;
 export const cultures = [
   ['圣辉王国','曙光王都','日冕大教堂',14,'#f8cf80','白石拱廊沿山脊通向王宫，西风吹拂城外的麦田。'],

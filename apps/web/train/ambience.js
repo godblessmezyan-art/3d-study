@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import {drops,stream} from './mere/plan.js';
 
 // Keep Web Audio's listener at the origin. Transform each emitter to the
 // listener frame so that moving the world origin introduces no audio jump.
@@ -105,8 +106,14 @@ function engine() {
   }
 
   const rain=sustain(mix,'highpass',1900);
+  const falls=ctx.createPanner();
+  falls.panningModel='equalpower';
+  falls.refDistance=24;
+  falls.connect(mix);
+  const rumble=sustain(falls,'lowpass',585),spray=sustain(falls,'bandpass',2550);
+  const source=stream(drops[1]);
   let lastThunder=-5;
-  function update(camera,trainGroup,speed,outside,night,walking,precipitation=0,thunder=false) {
+  function update(camera,trainGroup,speed,outside,night,walking,precipitation=0,thunder=false,world) {
     const now = ctx.currentTime;
     const dt = prev < 0 ? 0 : Math.min(.25,now-prev);
     prev = now;
@@ -134,6 +141,13 @@ function engine() {
     }
     pos.copy(song);
     place(woods);
+    if(world){
+      pos.set(drops[1]-world.x,source.y-world.y,source.z-world.z);
+      const gain=Math.max(0,1-pos.length()/245)*(outside?1:.25);
+      smooth(rumble.amp,.31*gain,.24);
+      smooth(spray.amp,.105*gain,.24);
+      if(gain>0) place(falls);
+    }
 
     const v = Math.abs(speed);
     const load = Math.min(v/35,1);

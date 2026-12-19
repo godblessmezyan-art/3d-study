@@ -1,7 +1,9 @@
 // Seeded landscape field shared by the worker and pedestrian controller.
 import { closest, SEED } from './atlas.js';
+import { inside, shape } from './mere/plan.js';
 import { createErosion } from './geology/erosion.js';
 import { hill } from './heritage/hill.js';
+import { plainEdge } from './heritage/bounds.js';
 
 export const WATER = -1.55;
 export const SIZE = 128;
@@ -61,8 +63,10 @@ function elevation(x,z) {
   const i=Math.floor(x/16),j=Math.floor(z/16),u=x/16-i,v=z/16-j;
   return mix(mix(talus(i,j),talus(i+1,j),u),mix(talus(i,j+1),talus(i+1,j+1),u),v);
 }
-function bedrock(x,z,{kind,d,u,v,w,level,dawn}=region(x,z)) {
-  if(kind!==1 && d<230) return dawn ? level+hill(d) : level;
+function bedrock(x,z,r=region(x,z)) {
+  const {kind,d,u,v,w,level,dawn}=r;
+  const edge=plainEdge(r);
+  if(kind!==1 && edge<=0) return dawn ? level+hill(d) : level;
   const ridge=elevation(x,z), hills=noise(x,z,94,133)*13+noise(x,z,39,18)*6;
   const ripple=noise(x,z,17,27)*2+noise(x,z,7,63)*.87+noise(x,z,3,46)*.31;
   const ravine=Math.abs(noise(x+27*noise(x,z,63,924),z,345,17));
@@ -130,8 +134,8 @@ function bedrock(x,z,{kind,d,u,v,w,level,dawn}=region(x,z)) {
   }
   // Keep the apron, plots and harbour level. Vary the length of each
   // foothill spur to avoid a circular crease around the outer tree line.
-  const blend=dawn && u<230 && d<335?smooth(230,172,u)*(26*noise(x,z,99,43)+12):0;
-  const inland=kind===1?h:mix(level,h,smooth(230,kind===6?267:297+blend,d));
+  const blend=dawn && u<230 && edge<106?smooth(230,172,u)*(26*noise(x,z,99,43)+12):0;
+  const inland=kind===1?h:mix(level,h,smooth(0,kind===6?37:67+blend,edge));
   return mix(base,inland,w);
 }
 
@@ -139,13 +143,15 @@ const erosion=createErosion(bedrock);
 // The same signed displacement drives terrain, footing and deposition masks.
 // Leave the port slab undisturbed, even if a neighbouring cliff sheds scree.
 export function reliefChange(x,z,r=region(x,z)) {
-  if (r.kind!==1 && r.d<=230) return 0;
-  const amount=r.kind===1?1:smooth(230,286,r.d);
+  const edge=plainEdge(r);
+  if (r.kind!==1 && edge<=0) return 0;
+  const amount=r.kind===1?1:smooth(0,56,edge);
   return Math.tanh(erosion(x,z)/16)*13*amount;
 }
 function height(x,z) {
   const r=region(x,z);
-  return bedrock(x,z,r)+reliefChange(x,z,r);
+  const h=bedrock(x,z,r)+reliefChange(x,z,r);
+  return inside(x,z)?shape(x,z,h,noise(x,z,9,316)+.48*noise(x,z,4,92)):h;
 }
 
 // Pedestrians follow the same two triangles as the high-resolution grid.

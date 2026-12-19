@@ -28,6 +28,7 @@ function terrainMesh(tile,material) {
   geometry.setAttribute('normal',new T.BufferAttribute(tile.normals,3));
   geometry.setAttribute('color',new T.BufferAttribute(tile.colors,3,true));
   geometry.setAttribute('deposits',new T.BufferAttribute(tile.deposits,2,true));
+  geometry.setAttribute('tracks',new T.BufferAttribute(tile.tracks,1,true));
   geometry.setIndex(new T.BufferAttribute(tile.indices,1));
   const mesh=new T.Mesh(geometry,material);
   mesh.receiveShadow=tile.lod<3;
@@ -75,7 +76,7 @@ export function createTerrain(scene) {
     flora.add(group,tile,low);
     const obstacles=[];
     if (lod===0) {
-      for (const plants of [tile.trees,tile.broad,tile.stonepine,tile.rocks]) {
+      for (const plants of [tile.trees,tile.broad,tile.stonepine,tile.willow,tile.rocks]) {
         for (let i=0;i<plants.length;i+=6) {
           const size=plants[i+3], rock=plants===tile.rocks;
           if(rock && size<1.2) continue;
@@ -147,6 +148,9 @@ export function createTerrain(scene) {
       const limit=(l,r)=>r+(old<=l?delta:0);
       const coverLod=distance<limit(0,low?135:164)?0:distance<limit(1,low?250:315)?1:distance<limit(2,low?540:690)?2:3;
       let lod=coverLod;
+      // Keep the island abutments, race and stepped road on their survey grid.
+      if(cx>=-1 && cx<=2 && cz>=-2 && cz<=-1 && (cx>=0 || cz===-1) && distance<1020)
+        lod=distance<446 || (cz===-1 && cx>=0 && cx<2)?0:1;
       // Preserve the paving clearance on the abbey hill even from a
       // distance, without adding a second set of close-up trees.
       if(lod>1 && Math.hypot((cx+.5)*SIZE+395,(cz+.5)*SIZE+48)<224) lod=1;

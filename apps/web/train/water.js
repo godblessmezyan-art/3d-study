@@ -255,7 +255,7 @@ export function createWater(scene,detail) {
       // the wave distortion. Reproject with the matching texture matrix for
       // at most one frame. Always refresh on cuts, zoom or origin changes.
       const reuse=this.userData.dawn && camera.position.y>55 && now>lastShot &&
-        now-lastShot<.04 && travel>.001 && travel<3 &&
+        now-lastShot<.04 && travel<3 &&
         Math.abs(lastRotation.dot(camera.quaternion))>.99996 &&
         camera.fov===lastFov && camera.aspect===lastAspect;
       if(reuse) lastShot=-Infinity;

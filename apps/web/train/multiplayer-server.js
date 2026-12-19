@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { WORLD_ID } from './atlas.js';
 import { gestures, hands, inviteSeconds, travelerPose, withinReach } from './companions.js';
 
 const DEFAULT_ENDPOINT = '/train-multiplayer';
@@ -107,6 +108,12 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT) {
   const rooms = new Map();
   const wss = new WebSocketServer({noServer:true,maxPayload:32*1024});
   wss.on('connection',(socket,request,roomId)=>{
+    const version=new URL(request.url,'http://localhost').searchParams.get('world');
+    if(version!==WORLD_ID){
+      send({socket},{type:'incompatible',world:WORLD_ID});
+      socket.close(1008,'world-version');
+      return;
+    }
     const room=rooms.get(roomId)||{players:new Set(),round:1,closed:false,cabDoorOpen:false,music:null};
     const players=room.players;
     if (players.size>=2) {
@@ -119,7 +126,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT) {
       wins:0,hand:null,invite:0,lastAction:-Infinity,lastSync:performance.now()};
     players.add(peer);
     rooms.set(roomId,room);
-    send(peer,{type:'welcome',id:peer.id,room:roomId,count:players.size,slot:peer.slot,
+    send(peer,{type:'welcome',world:WORLD_ID,epoch:performance.now(),id:peer.id,room:roomId,count:players.size,slot:peer.slot,
       closed:room.closed,cabDoorOpen:room.cabDoorOpen,music:musicSnapshot(room.music),round:room.round});
     if (other) {
       send(other,{type:'peer-joined',id:peer.id,name:peer.name});

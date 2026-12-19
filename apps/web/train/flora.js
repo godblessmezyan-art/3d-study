@@ -29,7 +29,7 @@ function boulder(lod,variant) {
 }
 
 // A fan of five flowers shares one surveyed root and the reed wind shader.
-function wildflowers(variant) {
+function wildflowers(variant,drift=false,distant=false) {
   const points=[], colors=[], normals=[];
   function face(a,b,c,color) {
     points.push(...a,...b,...c);
@@ -38,18 +38,25 @@ function wildflowers(variant) {
       normals.push(0,1,0);
     }
   }
-  for(let i=0;i<5;i++){
+  for(let i=0;i<(drift?4:5);i++){
     const angle=i*2.4, radius=.17+i*.12;
     const x=radius*Math.cos(angle),z=radius*Math.sin(angle);
     const h=.55+.42*hash(i,variant,613);
     const center=[x,h,z], green=[.18,.55,.066];
+    if(distant) {
+      // At 120+ metres a folded crown covers the same pixels as six petals.
+      face([0,-.08,0],[x+.04,h,z],[x-.04,h,z],green);
+      face([x-.22,h,z-.12],[x+.22,h+.03,z-.14],[x,h+.16,z+.24],[1.21,1.18,1.03]);
+      continue;
+    }
     face([0,-.14,0],[x+.017,h,z],[x-.017,h,z],green);
     face([0,-.14,0],[x,h,z-.017],[x,h,z+.017],green);
     face([x*.37,h*.37,z*.37],[x+.2,h*.67,z+.1],[x*.51,h*.54,z*.51],green);
     for(let k=0;k<6;k++){
       const a=angle+k*Math.PI/3;
-      const tip=t=>[x+.085*Math.cos(t),h+.036,z+.085*Math.sin(t)];
-      face(center,tip(a+.4),tip(a-.4),[1.25,1.19,1.02]);
+      const scale=drift?.155:.085;
+      const tip=t=>[x+scale*Math.cos(t),h+(drift?.081:.036),z+scale*Math.sin(t)];
+      face(center,tip(a+.48),tip(a-.48),[1.25,1.19,1.02]);
     }
     face([x-.032,h+.018,z-.022],[x,h+.022,z+.032],[x+.032,h+.018,z-.022],[1.2,.45,.03]);
   }
@@ -164,25 +171,25 @@ export function createFlora(crag,valley={value:0}) {
     if (!data.length) return;
     const lod=Math.min(2,(tile.coverLod??tile.lod)+(low?1:0));
     const column=name==='cypress', parasol=name==='stonepine';
-    const cutout=column || parasol || ['broad','trees','grass','shrubs'].includes(name);
+    const cutout=column || parasol || ['willow','broad','trees','grass','shrubs'].includes(name);
     const variant=tile.variant??(hash(tile.cx,tile.cz,65)>.48?1:0);
     const key=name+lod+variant;
     if (!geometry.has(key)) {
       const shape=cutout?canopy(name,lod,variant):
         name==='shingle'?new T.IcosahedronGeometry(.52,0).scale(1,.59,.83):
-        name==='flowers'?wildflowers(variant):
+        name==='flowers'||name==='blossom'?wildflowers(variant,name==='blossom',lod>0 && name==='blossom'):
         name==='rocks'?boulder(lod,variant):name==='reeds'?rushes(lod,variant):palmShape(lod);
       geometry.set(key,shape);
     }
     const stone=name==='rocks'||name==='shingle';
-    const bloom=name==='flowers';
+    const bloom=name==='flowers'||name==='blossom';
     const finish=cutout?foliage.material:stone?rock:name==='reeds'||bloom?shore:material;
     const mesh=new T.InstancedMesh(geometry.get(key),finish,data.length/6);
     mesh.name=name;
     for (let i=0; i<data.length; i+=6) {
       const x=data[i], y=data[i+1], z=data[i+2], size=data[i+3], yaw=data[i+4], hue=data[i+5];
       transform.position.set(x,y,z);
-      const tree=name==='trees' || name==='broad' || column || parasol;
+      const tree=name==='trees' || name==='broad' || name==='willow' || column || parasol;
       const grass=name==='grass' && tile.dawn;
       const breadth=tree ? .87+(yaw%1)*.49 : grass?1.18+(yaw%1)*1.47:name==='grass'?1.47:1;
       const depth=tree ? 1.07+(yaw%1)*.15:breadth;
@@ -198,7 +205,9 @@ export function createFlora(crag,valley={value:0}) {
       transform.scale.set(size*breadth,size*(.77+hue*.39),size*depth);
       transform.updateMatrix();
       mesh.setMatrixAt(i/6,transform.matrix);
-      if(bloom) color.setHex(hue<.34?0xffca56:hue<.63?0xbcabff:0xfffae8);
+      if(name==='blossom') color.setHex(hue<.29?0xffbd58:hue<.47?0xb88bf2:hue<.58?0xfff6ea:hue<.73?0xe4718b:0x886bdd);
+      else if(name==='willow') color.setHex(hue<.4?0x82a93e:0x7ead64);
+      else if(bloom) color.setHex(hue<.34?0xffca56:hue<.63?0xbcabff:0xfffae8);
       else if(name==='shingle') color.setRGB(.49+hue,.48+.8*hue,.43+.62*hue);
       else if(tile.dawn && name==='grass') color.setRGB(.34+.57*hue,.62+.31*hue,.47+.15*hue);
       else if(name==='shrubs') color.setRGB(.33+.45*hue,.79-hue*.24,.33+hue*.28);
@@ -211,13 +220,26 @@ export function createFlora(crag,valley={value:0}) {
       else color.setRGB(.61+hue*.5,.72+hue*.37,.67+hue*.32);
       mesh.setColorAt(i/6,color);
     }
-    mesh.castShadow=!low && !tile.lod && name!=='grass' && name!=='shrubs';
-    mesh.receiveShadow=!tile.lod;
+    const near=(tile.coverLod??tile.lod)===0;
+    mesh.castShadow=!low && near && name!=='grass' && name!=='shrubs';
+    mesh.receiveShadow=near;
+    if(name==='blossom' && near){
+      // Keep roots stable on the current tile when switching to the cheap crown.
+      const farKey='blossom'+1+variant;
+      if(!geometry.has(farKey)) geometry.set(farKey,wildflowers(variant,true,true));
+      const close=mesh.geometry,far=geometry.get(farKey);
+      const eye=new T.Vector3();
+      mesh.computeBoundingSphere();
+      mesh.onBeforeRender=(_,scene,camera)=>{
+        eye.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+        mesh.geometry=eye.distanceTo(camera.position)>98?far:close;
+      };
+    }
     if (bloom || name==='shingle') {
       mesh.castShadow=false;
       mesh.layers.set(1);
     }
-    if (name==='grass' || bloom) {
+    if (name==='grass' || name==='flowers') {
       // Use short patches so frustum culling removes vegetation behind the
       // player. The remaining patches thin out gradually beyond the meadow.
       mesh.computeBoundingSphere();
@@ -272,6 +294,8 @@ export function createFlora(crag,valley={value:0}) {
         plant(group,tile,palm?'palms':name,low,tile[name]);
       }
       if(tile.stonepine?.length) plant(group,tile,'stonepine',low);
+      if(tile.willow?.length) plant(group,tile,'willow',low);
+      if(tile.blossom?.length && (!low || !tile.coverLod)) plant(group,tile,'blossom',low);
       if(tile.reeds?.length) plant(group,tile,'reeds',low);
       if(!low && tile.shingle?.length) plant(group,tile,'shingle',low);
       if(tile.shrubs?.length) plant(group,tile,'shrubs',low);

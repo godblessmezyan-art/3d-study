@@ -4,7 +4,8 @@ import { site, nearby, randomAt } from './atlas.js';
 import { foil, whaleSkin } from './wildlife/whale.js';
 import { sunfalcon } from './wildlife/falcon.js';
 import { createFlora } from './flora.js';
-import { bazaar, processionalWalk, royalTrees } from './heritage/plan.js';
+import { bazaar, planFor, processionalWalk, royalTrees } from './heritage/plan.js';
+import { routines } from './heritage/routines.js';
 import { riseAt } from './heritage/hill.js';
 import { createIslands } from './levitation.js';
 
@@ -198,7 +199,7 @@ function upload(mesh) {
 }
 // Tailored travelling uniform. Build the garment from elliptical cross
 // sections so the waist, hem and shoulders share a continuous silhouette.
-function outfit(a,b,coat,vendor=false) {
+function outfit(a,b,coat,vendor=false,shopper=false) {
   const gold=0xf2bd5e, cloth=new T.Color(coat).multiplyScalar(1.38);
   const velvet=new T.Color(coat).multiplyScalar(.47), leather=0x533329;
   const boots=0x39272a, linen=0xffedcb, hair=0x442a22, skin=0xe7ab83;
@@ -220,6 +221,30 @@ function outfit(a,b,coat,vendor=false) {
     geo.setIndex(f);geo.computeVertexNormals();dst.piece(geo,tint,0,0,0);
   }
   const strip=(color,x,y,z,w,h,d,angle=0)=>a.piece(new T.BoxGeometry(w,h,d),color,x,y,z,0,0,angle);
+  if(shopper) {
+    // A pleated overskirt, shoulder shawl, gathered hair and a basket.
+    // Leave the lower legs free to use the same walking cycle.
+    form(a,[[.37,.295,.245],[.59,.25,.19],[.95,.16,.123]],coat,.047,24);
+    form(a,[[.37,.301,.25],[.401,.294,.249]],0xe5b574,.047,24);
+    form(a,[[.94,.166,.13],[1.25,.206,.132],[1.37,.18,.124],[1.42,.08,.07]],linen);
+    form(a,[[1.17,.25,.154],[1.34,.25,.149],[1.433,.102,.088]],cloth,.04,22);
+    form(a,[[.924,.179,.143],[.987,.173,.135]],leather);
+    a.oval(0,1.446,0,.079,.083,.077,skin);
+    a.oval(0,1.252,.156,.03,.04,.023,gold);
+    for(const s of [-1,1]) {
+      a.oval(s*.214,1.14,.019,.07,.21,.074,linen,s*.12);
+      a.oval(s*.236,.931,.03,.051,.104,.054,skin);
+      a.oval(s*.24,.848,.073,.047,.06,.052,skin);
+    }
+    portrait();
+    a.oval(0,1.677,-.128,.099,.111,.094,hair);
+    a.oval(0,1.669,-.033,.128,.037,.126,coat);
+    a.oval(.303,.65,.126,.138,.135,.178,0xa7622e);
+    a.oval(.303,.71,.126,.157,.041,.19,0xd9a85f);
+    a.piece(new T.TorusGeometry(.131,.013,5,12,pi),0xb87539,.303,.71,.126,0,pi/2,0);
+    for(let j=-1;j<=1;j++)a.oval(.30,.756,.12+j*.091,.061,.059,.069,j?0xcd4534:0xaabd43);
+    return;
+  }
   if(vendor) {
     // Rolled sleeves, canvas apron and the dyed ribbon of a sun hat.
     form(a,[[.57,.23,.16],[.97,.162,.13],[1.32,.204,.138],[1.41,.071,.074]],linen,.034,22);
@@ -309,7 +334,7 @@ function outfit(a,b,coat,vendor=false) {
   form(b,[[-.62,.069,.125,.046],[-.57,.065,.114,.042],[-.534,.06,.077,.012]],leather);
   b.oval(0,-.56,.063,.064,.041,.089,leather);
 }
-function contactShadows(root) {
+function contactShadows(root,capacity) {
   const geometry=new T.PlaneGeometry(1.46,1.28).rotateX(-pi*.5);
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
@@ -324,7 +349,7 @@ function contactShadows(root) {
       gl_FragColor=vec4(.048,.039,.047,a);
     }`
   });
-  const dark=instances({geometry,material},32,'resident-contact');
+  const dark=instances({geometry,material},capacity,'resident-contact');
   root.add(dark);
   return dark;
 }
@@ -336,7 +361,7 @@ function paving(kind,x,z) {
   if(Math.min(Math.abs(x),Math.abs(z))<5 && r>33 && r<143) return .12;
   return 0;
 }
-function figures(root,coat,coarse) {
+function figures(root,coat,coarse,capacity) {
   const a=artist(true), b=artist(true);
   if(!coarse) outfit(a,b,coat);
   else {
@@ -351,9 +376,10 @@ function figures(root,coat,coarse) {
   const torso=a.finish(),leg=b.finish();
   const parts=[torso,leg,leg];
   if(coat===robes[0] && !coarse) {
-    const vendor=artist(true);
+    const vendor=artist(true), shopper=artist(true);
     outfit(vendor,null,coat,true);
-    parts.push(vendor.finish());
+    outfit(shopper,null,coat,false,true);
+    parts.push(vendor.finish(),shopper.finish());
   }
   for(const body of parts) if(coat===robes[0] && body!==leg) {
     // Only the dyed cloth changes livery. Separate the wool from skin,
@@ -373,13 +399,11 @@ function figures(root,coat,coarse) {
       `);
     };
   }
-  const models=parts.map((m,i)=>i===3?instances(m,bazaar.length,'resident-vendor',true):
-    instances(m,32,coarse?'resident-far':'resident-near',!coarse));
+  const models=parts.map((m,i)=>instances(m,capacity,i===4?'resident-shopper':i===3?'resident-vendor':coarse?'resident-far':'resident-near',!coarse));
   // The uniform dye shader needs the instance colour attribute even
   // during precompilation, before the first resident enters the frustum.
   if(coat===robes[0]){
-    models[0].setColorAt(0,livery[0]);
-    models[3]?.setColorAt(0,livery[0]);
+    for(const m of models) if(m.geometry.attributes.wool) m.setColorAt(0,livery[0]);
   }
   root.add(...models);
   return models;
@@ -393,34 +417,42 @@ const marketLines=[
 ];
 function residents(kind) {
   const root=new T.Group(), coat=robes[kind];
-  const detail=figures(root,coat,false), distant=figures(root,coat,true), shadow=contactShadows(root), all=[...detail,...distant,shadow];
+  const day=kind===0?routines(planFor(site(0,0))):[], evening=day.filter(r=>r.late);
+  const capacity=32+day.length;
+  const detail=figures(root,coat,false,capacity), distant=figures(root,coat,true,capacity);
+  const shadow=contactShadows(root,capacity), all=[...detail,...distant,shadow];
   const person=new T.Object3D(),tmp=new T.Object3D();
   const lines=['钟楼上能看到整条金色河谷。','我们用凝结的云露为浮岛补水。','世界树的种子会跟着季风远行。','等星星出来，抬头看看北方。','水比黄金贵，沿绿洲走才不会迷路。','小心山口，入夜后常有龙群经过。','满潮时，鲸群会在港外换气。','别忘了回望遗迹，巨像还守着旧城。'];
   const people=[];
   return {root,people,update(s,t,night,low,visible) {
     const count=night>.6?10:32;
     const royal=s.id==='0,0';
+    const schedule=royal?(night>.6?evening:day):[];
     for(const m of all) m.count=0;
     people.length=0;
-    for(let i=0;i<count;i++){
+    for(let j=0;j<count+schedule.length;j++){
+      const route=j<count?null:schedule[j-count], i=route?.index??j;
       const u=t*.086+i*5.18, r=i<6?0:49+Math.floor(i%4)*21;
       const x=i<6?162-i*4+sin(u)*5:r*cos(u*.5), z=i<6?((i%2?-1:1)*(6+i*.73)):r*sin(u*.5);
       // Reuse six daytime residents and the same instanced animation
       // batches. The public interaction point follows each visible figure.
-      const vendor=royal && i>=10 && i%4===2 ? bazaar[(i-10)/4] : null;
-      const [px,pz,py,yaw,step,stride]=vendor?
+      const vendor=royal && !route && i>=10 && i%4===2 ? bazaar[(i-10)/4] : null;
+      const [px,pz,py,yaw,step,stride]=route?route.pose(t):vendor?
         [vendor.x-1.17,vendor.z-vendor.side*.27,0,
           (vendor.side>0?pi:0)+.23*sin(t*.68+i),0,0]:
         kind===0 && i>=6 ? processionalWalk(i,t,royal) :
         [i===0?175:x,i===0?-8:z,paving(kind,i===0?175:x,i===0?-8:z)];
       const lift=vendor?vendor.bed+.12:royal?riseAt(px,pz):0;
-      const line=vendor?marketLines[(i-10)/4]:i%3===1?s.lore:lines[kind];
-      people.push({x:px+s.x,z:pz+s.z,y:s.y+lift,line,vendor:!!vendor});
+      const line=route?(night>.6?route.nightLine:route.line):vendor?marketLines[(i-10)/4]:
+        royal && i===0?'欢迎来到曙光王都。打开航图可以找到王宫和各处集市。':i%3===1?s.lore:lines[kind];
+      people.push({x:px+s.x,z:pz+s.z,y:s.y+lift,line,vendor:!!vendor || route?.role==='vendor'});
       // Keep all inhabitants interactive, independent of visual quality.
-      const d=visible(root.position.x+px,root.position.y+lift+.9,root.position.z+pz,1.1,low?165:275);
+      const d=visible(root.position.x+px,root.position.y+lift+.9,root.position.z+pz,1.1,route?(low?54:92):low?165:275);
       if(d===Infinity) continue;
-      const models=d<(vendor?(low?12:22):low?23:41) ? detail : distant;
-      const torso=vendor && models===detail ? models[3] : models[0];
+      const reach=route?(low?11:Math.hypot(px-172,pz)<30?14:27):vendor?(low?12:22):low?23:41;
+      const models=d<reach ? detail : distant;
+      const apron=vendor || route && (route.role==='vendor'||route.role==='porter');
+      const torso=models===distant?models[0]:apron?models[3]:route?.role==='shopper'?models[4]:models[0];
       const upper=torso.count++;
       const slot=models[1].count++;
       models[2].count++;
@@ -429,13 +461,13 @@ function residents(kind) {
         const breadth=.92+.17*randomAt(i,88), stature=.955+.106*randomAt(i,18);
         person.scale.set(breadth,stature,breadth);
       }
-      const walking=royal && i>=6 && !vendor;
-      const swing=walking?sin(step)*stride:vendor||i===0?0:sin(t*4.7+i);
+      const walking=royal && i>=6 && !vendor && stride>0;
+      const swing=walking?sin(step)*stride:vendor||route||i===0?0:sin(t*4.7+i);
       person.position.set(px,py+lift,pz);
       person.rotation.y=yaw??(i===0?0:i<6?Math.sign(cos(u))*pi/2:-u*.5);
       person.updateMatrix();
       torso.setMatrixAt(upper,person.matrix);
-      if(models===detail) {
+      if(models===detail || route && d<38) {
         tmp.position.set(0,.006/person.scale.y,0);
         tmp.rotation.set(0,0,0);tmp.updateMatrix();
         shadow.setMatrixAt(shadow.count++,tmp.matrix.premultiply(person.matrix));
@@ -515,8 +547,14 @@ export function createLife(scene) {
   return {
     near(p){
       // At a counter, keep the vendor selectable as passers-by walk past.
-      const close=(n,r)=>Math.hypot(n.x-p.x,n.z-p.z)<r && Math.abs(p.y-n.y)<4;
-      return crowd.find(n=>n.vendor && close(n,3.1))??crowd.find(n=>close(n,4.7));
+      let nearest,best=4.7**2;
+      for(const person of crowd) {
+        if(Math.abs(p.y-person.y)>=4) continue;
+        const d=(person.x-p.x)**2+(person.z-p.z)**2;
+        if(person.vendor && d<3.1**2) return person;
+        if(d<best) {nearest=person;best=d;}
+      }
+      return nearest;
     },
     update(x,z,ox,oz,time,night,low,s,camera) {
       cull=!!camera;
@@ -551,14 +589,15 @@ export function createLife(scene) {
         f.animate(time);
       }
       // Prepare the home crowd during the same load as the tree avenue.
-      // Visibility, animation and interaction still start at 330 metres.
-      if((len<330 || (s.id==='0,0' && avenue.visible)) && !towns.has(s.kind)){
+      // The longer outer roads need the crowd beyond the old city limit.
+      const populated=len<(s.id==='0,0'?402:330);
+      if((populated || (s.id==='0,0' && avenue.visible)) && !towns.has(s.kind)){
         const town=residents(s.kind);
         root.add(town.root);towns.set(s.kind,town);
       }
       for(const town of towns.values()) town.root.visible=false;
       crowd=[];
-      if(len<330){
+      if(populated){
         const town=towns.get(s.kind);
         town.root.visible=true;town.root.position.set(dx,s.y,dz);
         town.update(s,time,night,low,visible);crowd=town.people;

@@ -1,8 +1,9 @@
 import WebSocket from '../apps/web/node_modules/ws/index.js';
+import {WORLD_ID} from '../apps/web/train/atlas.js';
 
 const room = 'VERIFY' + Math.random().toString(36).slice(2, 6);
 const port = process.env.SKYBOUND_PORT || '5188';
-const endpoint = `ws://127.0.0.1:${port}/train-multiplayer?room=${room}`;
+const endpoint = `ws://127.0.0.1:${port}/train-multiplayer?room=${room}&world=${WORLD_ID}`;
 const peers = [new WebSocket(endpoint), new WebSocket(endpoint)];
 const messages = peers.map(() => []);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));

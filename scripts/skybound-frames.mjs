@@ -13,9 +13,39 @@ const series=process.env.FRAME_SET || 'dawn';
 assert.match(series,/^[A-Za-z0-9-]+$/);
 const dir='.shots/'+series+'/'+pass;
 await mkdir(dir,{recursive:true});
+// Survey positions in metres, independent of the capital's local origin.
+const mere=(x,y,z,a,b,c,fov=52,hour=15.3)=>[395+x,y-14,48+z,395+a,b-14,48+c,fov,hour];
 const cameras={
-  vintner:[55.95,2.06,180.8,8,15,88,61,9.12],
-  vinery:[103,10.4,-189,65,6,-124,60,9.66],
+  mere:mere(-84,94,20,99,15,-103,49),
+  arches:mere(-15,14,-56,31,8,-104,52),
+  silk:mere(39,7,-94,6,11,-104,47),
+  town:mere(44,63,-65,155,14,-110,52),
+  weir:mere(98,17,-28,163,17,-54,50),
+  highroad:mere(158,57,-210,219,45,-143,54),
+  estate:mere(61,25,-140,118,15,-175,51),
+  moonmere:mere(-38,28,-21,64,6,-104,50,19.65),
+  isle:mere(29,6.35,-104,5,13,-104,62,9.3),
+  falls:mere(77,45,9,177,32,-49,49,15.9),
+  tower:mere(236,89,-184,267,89,-206,46,8.7),
+  inn:mere(185,39,-132,211,39,-153,54,15.5),
+  meadow:mere(129,20,-18,164,34,-59,64,14.3),
+  jetty:mere(64,5,-190,94,6,-193,48,16.4),
+  approachEast:mere(-71,71,-138,93,18,-86,47,16.6),
+  kingdom:[487,436,-314,-43,10,0,54,9.35],
+  crown:[292,242,387,-70,26,0,53,8.84],
+  palace:[-168,1.87,82,-222,23,107,65,8.8],
+  court:[-129,58,46,-228,23,107,66,9.5],
+  weavers:[86,1.82,166,107,4,187,65,9.5],
+  lanterns:[86,1.82,166,107,4,187,65,19.46],
+  guild:[-62,1.84,191,-81,11,231,64,8.92],
+  landing:[188,1.84,4,146,9,20,66,8.8],
+  vintner:[115.7,2.06,324.6,68,15,232,61,9.12],
+  vinery:[178,10.4,-331,139,6,-266,60,9.66],
+  laundry:[130,1.81,123,118,4.6,129,66,9.1],
+  courtwide:[-159,3,75,-222,29,108,73,9.24],
+  bookstall:[-82,1.76,-185,-90,2.6,-193,66,9.06],
+  metropolis:[384,369,242,-42,13,-6,55,8.79],
+  skyline:[355,195,124,-56,40,-4,57,8.82],
   south:[-164,107,368,-84,41,4,55,8.65],
   grove:[193,6,13,122,18,31,68,9],
   arcade:[60,1.86,-8,50,6,-17,71,8.76],
@@ -50,7 +80,7 @@ const cameras={
   approach:[415,65,40,0,38,-25,49,15.87],
   ridge:[-164,133,-256,-515,88,-200,64,8.6],
   dusk:[185,43,105,0,40,0,55,17.41],
-  mill:[60,19,224,94,10,150,63,8.95],
+  mill:[149,19,335,201,10,273,63,8.95],
   abbey:[202,54,-128,0,63,0,52,9.35],
   valley:[269,37,-91,-120,50,-24,49,8.2],
   fly:[423,85,68,0,44,10,52,9.32],
@@ -119,19 +149,20 @@ try {
     // Cross the skyline/detail threshold once, without waiting for the
     // worker queue to empty between frames. Time the presented intervals,
     // including the first frame after each LOD change and the final frame.
-    const start=[705,126,40,0,47,0,57,9.4];
+    const lakeRoute=process.env.FRAME_APPROACH==='mere';
+    const start=lakeRoute?mere(-85,97,32,285,20,-134,55,15.3):[705,126,40,0,47,0,57,9.4];
     await page.evaluate(args=>frameAt(args,false),start);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready);
-    report.approach=await page.evaluate(async start=>{
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading');
+    report.approach=await page.evaluate(async ({start,lakeRoute})=>{
       const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
       const frames=480, deltas=[];
       for(let i=0;i<25;i++){frameAt(start,true);await tick();}
       let previous=performance.now(), maxPending=0;
       for(let i=1;i<=frames;i++){
         const t=i/frames, data=start.slice();
-        data[0]-=560*t;
-        data[1]-=71*t;
-        data[2]-=52*t;
+        data[0]+=lakeRoute?288*t:-560*t;
+        data[1]-=(lakeRoute?46:71)*t;
+        data[2]-=(lakeRoute?127:52)*t;
         data[8]=22+i/60;
         const stats=frameAt(data,true);
         if(!stats.ready || stats.failed) throw Error('Terrain unavailable on approach');
@@ -146,13 +177,13 @@ try {
       const round=n=>Number(n.toFixed(2));
       return {frames,fps:round(fps),p95:round(deltas[Math.ceil(.95*frames)-1]),
         max:round(deltas.at(-1)),slowestFrame,over50:deltas.filter(t=>t>50).length,maxPending};
-    },start);
+    },{start,lakeRoute});
     console.log('Moving approach',report.approach);
   }
   for(const name of selected.length?selected:Object.keys(cameras)){
     const data=cameras[name];assert.ok(data,name);
     await page.evaluate(args=>frameAt(args,false),data);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready);
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading');
     await page.evaluate(args=>frameAt(args,true),data);
     await page.waitForTimeout(450);
     // Let outstanding depth queries resolve before measuring submission.

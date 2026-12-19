@@ -206,7 +206,7 @@ export function createMovement(t, coach, terrain) {
       second=slot===1;
       if (body.mode==='bed'||body.mode==='lounge') set(body.mode);
     },
-    location(){ const p=absolute(body.x,body.z);return {...p,y:t.y+body.y,walking:body.mode==='field'}; },
+    location(){ const p=absolute(body.x,body.z);return {...p,y:t.y+body.y,yaw:t.yaw+body.yaw,walking:body.mode==='field'}; },
     get transitioning(){return path.length>0;},
     get nearCabDoor(){return !!door && Math.abs(body.z-door.z)<1.35 && Math.abs(body.x)<.74;},
     get distance(){ return Math.hypot(body.x-1.8,body.z-3); }

@@ -1,3 +1,5 @@
+import {WORLD_ID} from './atlas.js';
+
 const MAX_ROOM_LENGTH = 32;
 const ROOM_PATTERN = /^[a-z0-9_-]{1,32}$/i;
 const DEFAULT_NAME = '旅人';
@@ -17,7 +19,7 @@ function localRoom() {
 
 function endpoint(room) {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return protocol + '//' + location.host + '/train-multiplayer?room=' + encodeURIComponent(room);
+  return protocol + '//' + location.host + '/train-multiplayer?room=' + encodeURIComponent(room)+'&world='+WORLD_ID;
 }
 
 export function createMultiplayer({ onEvent = () => {} } = {}) {
@@ -54,6 +56,13 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
     next.onmessage = event => {
       let message;
       try { message = JSON.parse(event.data); } catch { return; }
+      if (message?.type==='incompatible' || (message?.type==='welcome' && message.world!==WORLD_ID)) {
+        next.onclose=null;
+        next.close();
+        socket=null;
+        setStatus('incompatible');
+        return;
+      }
       if (message?.type === 'welcome') {
         id=message.id;
         setStatus('connected');

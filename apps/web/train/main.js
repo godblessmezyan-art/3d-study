@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { createReader } from './reader.js';
 import { createFlightControl, distance } from './navigation.js';
 import { createChart } from './chart.js';
+import { overlook } from './mere/plan.js';
 import { createAmbience } from './ambience.js';
 import { createOnline } from './online.js';
 import { createMusic } from './music.js';
@@ -37,8 +38,16 @@ const fingers = new Map();
 let peeking=false, busy=false, feedback, menu='', pendingExit=false;
 let time=0, prev=performance.now(), lastDraw=0, costly=0, firstFrame=false;
 const stopped = () => train.landed;
-const chart=createChart(drive,()=>motion?.location()||train, (region,warp)=>{
+const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking) return;
+  if(view==='mere') {
+    drive.overlook(overlook);
+    if(mode==='view') motion.go('view',true);
+    else go('view');
+    motion.drag(.96,.095);
+    motion.zoom(17);
+    return notice('银镜湖 · 东岸村落沿山路通向驿站和观景亭');
+  }
   if(warp) {
     drive.approach(region);
     go('seat');

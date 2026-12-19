@@ -1,5 +1,7 @@
 import {closest, randomAt} from './atlas.js';
 import {ground, WATER} from './land.js';
+import {deck,rooftop} from './mere/plan.js';
+import {plainEdge} from './heritage/bounds.js';
 
 export const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
 const towards=(v,w,amount)=>v+clamp(w-v,-amount,amount);
@@ -58,6 +60,8 @@ export function islandHeight(a,dx,dz) {
   return a.y+q.y*(v-q.k*(1-u/p.k))/(1-q.k);
 }
 export function surface(x,z,s=closest(x,z)) {
+  const built=deck(x,z);
+  if(built!==null) return built;
   if(s.kind===1) for(const a of islands(s)) {
     const y=islandHeight(a,x-a.x,z-a.z);
     if(y!==null) return y;
@@ -66,10 +70,12 @@ export function surface(x,z,s=closest(x,z)) {
 }
 function clearance(x,z) {
   const s=closest(x,z), r=Math.hypot(s.x-x,s.z-z);
-  let h=Math.max(WATER,surface(x,z,s));
-  if (r<225) {
+  let h=Math.max(WATER,surface(x,z,s),rooftop(x,z));
+  const royal=s.id==='0,0';
+  if (r<225 || royal && plainEdge({d:r,u:x-s.x,dawn:true})<0) {
     const apron=Math.hypot(x-s.port.x,z-s.port.z);
-    const crown=r<92 ? 174 : r<155 ? 74 : 44;
+    const palace=royal && Math.hypot(x-s.x+223,z-s.z-108)<82;
+    const crown=r<92 ? 174 : palace?110:r<155 ? 74 : royal && r<320?60:44;
     h=Math.max(h,s.y+crown*clamp((apron-19)/13,0,1));
   }
   return h;
@@ -120,16 +126,20 @@ export function createFlightControl(notify) {
     t.destination=s;
     stage='rise';
   }
-  function approach(s) {
+  function overlook({x,y,z,yaw}) {
     stop();
-    Object.assign(t,{x:s.x+395,z:s.z+48,y:Math.max(s.y+(s.kind===2?91:s.kind===1?35:s.kind===6?39:66),clearance(s.x+395,s.z+48)+32),
-      speed:0,climb:0,roll:0,drift:0,yaw:0,landed:false});
+    Object.assign(t,{x,z,y:Math.max(y,clearance(x,z)+32),
+      speed:0,climb:0,roll:0,drift:0,yaw,landed:false});
     yawRate=0;
     requested=t.y;
   }
+  function approach(s) {
+    overlook({x:s.x+395,z:s.z+48,y:s.y+(s.kind===2?91:s.kind===1?35:s.kind===6?39:66),yaw:0});
+  }
   function canLand(x,z) {
+    if(Number.isFinite(rooftop(x,z))) return false;
     const s=closest(x,z), h=surface(x,z,s);
-    if(h<WATER+.1 || distance(s,{x,z})<245) return false;
+    if(h<WATER+.1 || plainEdge({d:distance(s,{x,z}),u:x-s.x,dawn:s.id==='0,0'})<15) return false;
     const cos=Math.cos(t.yaw), sin=Math.sin(t.yaw);
     for(const [l,f] of footprint) {
       const u=x+cos*l+sin*f, v=z+cos*f-sin*l;
@@ -260,6 +270,6 @@ export function createFlightControl(notify) {
     t.altitude=Math.max(0,t.y-Math.max(WATER,surface(t.x,t.z)));
     t.heading=Math.round((360-t.yaw*180/Math.PI)%360)%360;
   }
-  const control={train:t,update,speed,land,navigate,approach,stop,clear,keys,launch,blocked:null};
+  const control={train:t,update,speed,land,navigate,approach,overlook,stop,clear,keys,launch,blocked:null};
   return control;
 }

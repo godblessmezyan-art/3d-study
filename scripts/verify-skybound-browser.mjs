@@ -141,6 +141,27 @@ try{
         }).map(b=>b.outerHTML.slice(0,75)));
         await shot('width'+width);assert.deepEqual(bad,[]);
       }
+      if(local && process.argv.includes('--arcades')){
+        await p.setViewportSize({width:390,height:844});
+        await click('#destination');await click('#home');await click('[data-id="0,0"]');await click('#depart');
+        await p.evaluate(()=>{const d=journey.drive;for(let i=0;i<600&&!d.train.landed;i++) d.update(.08);});
+        await until(()=>journey.train.landed);
+        await act('door');await settle();await act('exit');await settle();
+        await act('map');await until(()=>document.querySelector('#route.local[open]'));
+        for(const [width,height] of [[390,844],[320,640],[667,375]]){
+          await p.setViewportSize({width,height});
+          await p.getByRole('button',{name:'金穹宫',exact:true}).tap();
+          await shot('districts'+width);
+          const fits=await p.evaluate(()=>{
+            const bounds=document.querySelector('#plane').getBoundingClientRect();
+            const rects=[...document.querySelectorAll('#plane button')].map(el=>el.getBoundingClientRect());
+            return bounds.top>=0 && bounds.bottom<=innerHeight && rects.every((a,i)=>a.left>=bounds.left && a.right<=bounds.right &&
+              rects.slice(0,i).every(b=>a.left>=b.right||a.right<=b.left||a.top>=b.bottom||a.bottom<=b.top));
+          });
+          assert.ok(fits,'street map labels overlap at '+width);
+        }
+        await click('#route .dismiss');
+      }
     }else{
       await act('cab');await settle();await shot('cab');
       await click('#power'); await until(()=>document.querySelector('#airspeed').textContent!=='0 km/h');
@@ -152,6 +173,17 @@ try{
       await act('door');await settle();await act('exit');await until(()=>document.querySelector('#train').dataset.view==='field');
       await settle();await shot('field');
       if(local && process.argv.includes('--arcades')){
+        await act('map');
+        await until(()=>document.querySelector('#route.local[open]'));
+        assert.equal(await p.locator('#plane button').count(),8);
+        await p.getByRole('button',{name:'金穹宫',exact:true}).click();
+        assert.equal(await p.locator('#city').textContent(),'金穹宫');
+        await shot('city-map');
+        await click('#districts');
+        assert.equal(await p.locator('#plane [data-id]').count(),9);
+        await click('#districts');
+        assert.equal(await p.locator('#city').textContent(),'空港');
+        await click('#route .dismiss');
         // Walk the real movement controller from the door. The route
         // crosses both porticoes in each direction, then returns on foot.
         const counters=[114.83,94.83,74.83].flatMap(x=>[
