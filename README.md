@@ -2,6 +2,22 @@
 
 苍穹旅人是一个以私人列车为起点的开放世界阅读与飞行体验。玩家可以在车厢中阅读，驾驶列车飞往八个区域，在港口降落后步行探索王都、田野和浮岛。
 
+## 新电脑与 AI 开发入口
+
+[给 AI 的项目说明](AGENTS.md) · [按症状排查](AI_INDEX.md) · [本地检索工具](.ai/find.mjs)
+
+首次克隆后，从仓库根目录打开项目。默认分支 `main` 的排查表为 M1–M6。开发分支 [`codex/train`](https://github.com/godblessmezyan-art/3d-study/tree/codex/train) 的 01–48 覆盖世界生成、驾驶、联机与冒险。新电脑要开发这些功能，可用 `git clone -b codex/train https://github.com/godblessmezyan-art/3d-study.git`。
+
+检索只需 Node.js 22+，无需安装游戏依赖。以下命令分别检查索引、按症状定位、查看引用关系。
+
+```sh
+node .ai/find.mjs check
+node .ai/find.mjs "王都"
+node .ai/find.mjs refs scene.js
+```
+
+如果工具未自动读取仓库指令，可直接告诉它「先读根目录的 AGENTS.md，按 AI_INDEX.md 和当前分支定位问题」。源码变动后的更新方法见 [AGENTS.md](AGENTS.md)。
+
 ## 本地运行
 
 需要 Node.js 22+、Corepack 和 pnpm。
