@@ -75,6 +75,6 @@ jobs:
             studytrain@wxhappylife.top publish
       - name: Check the public revision
         run: |
-          curl -fsS --retry 3 --max-time 30 "https://wxhappylife.top/train/version.json?$GITHUB_SHA" \
+          curl -fsS --retry 3 --max-time 30 "https://wxhappylife.top/train-3D-2/version.json?$GITHUB_SHA" \
             | jq -e --arg sha "$GITHUB_SHA" '.sha == $sha'
-          curl -fsS --retry 3 --max-time 30 -o /dev/null https://wxhappylife.top/train/
+          curl -fsS --retry 3 --max-time 30 -o /dev/null https://wxhappylife.top/train-3D-2/

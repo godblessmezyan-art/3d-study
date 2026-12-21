@@ -1,11 +1,13 @@
 import { flightEngine } from './flight-engine.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Metres in coach space. -Z is the windscreen. The gangway and stairwell
 // are left clear all the way through from the cab to the sleeping compartment.
 const pi = Math.PI, half = pi / 2;
 const sides = [-1, 1];
+const cabZ = -6.074, rearCurtainOffset = 8.11;
 
 function pattern(w, h, paint) {
   const canvas = document.createElement('canvas');
@@ -19,7 +21,7 @@ function pattern(w, h, paint) {
   return map;
 }
 
-function gaugeFace(ctx, cell, unit, step) {
+function gaugeFace(ctx, cell, unit, step, start=0) {
   ctx.save();
   ctx.translate(256 + 512*cell, 256);
   const enamel=ctx.createRadialGradient(-40,-64,28,0,0,256);
@@ -49,7 +51,7 @@ function gaugeFace(ctx, cell, unit, step) {
     ctx.fillRect(-2,-238,4,i % 5 ? 17 : 36);
     ctx.translate(0,-171);
     ctx.rotate(-angle);
-    if (!(i % 5)) ctx.fillText(String(Number((i*step).toFixed(1))),0,8);
+    if (!(i % 5)) ctx.fillText(String(Number((start+i*step).toFixed(1))),0,8);
     ctx.restore();
   }
   ctx.restore();
@@ -59,8 +61,8 @@ function instruments(ctx) {
   gaugeFace(ctx,0,'BAR',.2);
   gaugeFace(ctx,1,'A',10);
   gaugeFace(ctx,2,'KM/H',8);
-  gaugeFace(ctx,3,'V',20);
-  gaugeFace(ctx,4,'°C',3);
+  gaugeFace(ctx,3,'M/S',2.5,-50);
+  gaugeFace(ctx,4,'M',15);
 }
 
 function paintRug(ctx) {
@@ -211,26 +213,36 @@ const teal=0x11544e, green=0x0a3935, ivory=0xffe7b8, gold=0xf1b95c, bronze=0xb27
 const walnut=0x864328, ebony=0x45221a, cherry=0xb16836, iron=0x243031, black=0x13191b;
 const white=0xffffff;
 
-// Curved, gathered velvet with a narrow rope at the waist. Open centre is
-// actual space, so the sight line changes naturally when rising or leaning.
-function curtain({add,box,orb}, s, edge, dir, width, desk) {
-  const fabric = new T.PlaneGeometry(1,1,30,9);
+// Each half draws from its own jamb. Both hems meet at the same centre line.
+function curtain({box,orb}, s, edge, dir, span, desk, rear=false) {
+  const width = span*.19, folds = Math.max(5,Math.round(span*2.1));
+  const fabric = new T.PlaneGeometry(1,1,folds*8,10), drawn = fabric.clone();
   const {position,uv} = fabric.attributes;
-  const shades = new Float32Array(position.count);
+  const colors = new T.BufferAttribute(new Float32Array(position.count*3),3);
+  const velvet = new T.Color(0x1e7067);
   const waist = desk ? (dir > 0 ? 1.07 : .798) : width*.3;
-  const bottom = desk ? 1.997 : 1.85;
+  const bottom = rear ? 2.04 : desk ? 1.997 : 1.85;
+  const top = rear ? 3.48 : 3.66;
   for (let i=0; i<position.count; i++) {
     const u = uv.getX(i), v = uv.getY(i);
     const bow = (v-.375)**2;
     const spread = waist+width*bow*(desk ? 1.18 : 1.9);
-    const pleat = Math.cos(10*pi*u+v*.44);
+    const pleat = Math.cos(2*pi*folds*u+v*.44+.28*Math.sin(5*pi*u));
     const out = .087 + pleat*(.022+.06*bow) + .06*bow;
-    position.setXYZ(i,-s*out,v*(3.66-bottom)+.016*pleat*(1-v),dir*(spread*u-.095));
-    shades[i] = (.95+.58*pleat)*(1-.28*bow);
+    position.setXYZ(i,s*(1.58-out),bottom+v*(top-bottom)+.016*pleat*(1-v),edge+dir*(spread*u-.095));
+    drawn.attributes.position.setXYZ(i,s*(1.59-.035*pleat),top-(1-v)*(rear?1.44:1.75),edge+dir*((span*.5+.095)*u-.095));
+    const shade = (.95+.58*pleat)*(1-.28*bow);
+    colors.setXYZ(i,velvet.r*shade,velvet.g*shade,velvet.b*shade);
+    uv.setXY(i,u*span*2.5,v*16);
+  }
+  if (rear) {
+    for (const sheet of [fabric,drawn]) sheet.rotateY(-half).translate(0,0,rearCurtainOffset);
   }
   fabric.computeVertexNormals();
-  fabric.setAttribute('shade', new T.BufferAttribute(shades,1));
-  add('cloth',0x1e7067,fabric,s*1.58,bottom,edge);
+  drawn.computeVertexNormals();
+  fabric.setAttribute('color',colors);
+  fabric.morphAttributes.position = [drawn.attributes.position];
+  fabric.morphAttributes.normal = [drawn.attributes.normal];
   const z = edge+dir*(waist*(desk ? .86 : .5)-.095);
   for (const y of [2.515,2.555]) {
     box('metal',gold,s*1.49,y,edge+dir*(waist*.5-.095),.11,.024,waist+.021);
@@ -238,10 +250,12 @@ function curtain({add,box,orb}, s, edge, dir, width, desk) {
   orb('metal',gold,s*1.415,2.53,z,.032);
   box('metal',gold,s*1.419,2.44,z,.012,.17,.012);
   orb('metal',bronze,s*1.419,2.33,z,.032,.062,.032);
+  return fabric;
 }
 
-function body(parts) {
+function body(parts, ties, rearTies) {
   const {box,cylinder,add,orb} = parts;
+  const panels = [];
   box('paint',green,0,1.01,0,3.58,.19,19.92,.08);
   for (let i=0; i<20; i++) {
     box('wood',i%3 ? cherry : walnut,(i-9.5)*.174,1.11,0,.172,.02,19.72);
@@ -297,7 +311,7 @@ function body(parts) {
       }
       for (const edge of [a,b]) {
         box('metal',gold,s*1.737,2.77,edge,.134,1.58,.037);
-        if (a > -6) curtain(parts,s,edge,edge === a ? 1 : -1,d*.19,s<0 && a<0 && b>0);
+        if (a > -6) panels.push(curtain(ties,s,edge,edge === a ? 1 : -1,d,s<0 && a<0 && b>0));
       }
       if (a > -6) {
         cylinder('metal',gold,s*1.49,3.59,z,.022,d+.18,half);
@@ -318,6 +332,12 @@ function body(parts) {
     }
     for (const y of [2.13,3.414]) box('metal',gold,0,y,s*9.904,3.52,.04,.21);
   }
+  // Overlap the side curtains at the two rear corners without covering the windshield.
+  cylinder('metal',gold,0,3.47,9.60,.022,3.21,0,half);
+  for (const s of sides) {
+    orb('metal',gold,s*1.605,3.47,9.60,.046);
+    panels.push(curtain(rearTies,1,s*1.55,-s,3.1,false,true));
+  }
   for (const z of [-8,-4.4,-1.6,1.7,4.95,8.04]) {
     box('wood',ebony,0,3.636,z,2.6,.093,.14,.031);
     for (const [y,r,h] of [[3.555,.25,.068],[3.511,.214,.026],[3.42,.11,.03]]) {
@@ -326,6 +346,7 @@ function body(parts) {
     orb('bulb',ivory,0,3.494,z,.202,.086,.202);
     orb('metal',bronze,0,3.39,z,.033);
   }
+  return mergeGeometries(panels);
 }
 
 function outside({box,orb,cylinder,add}) {
@@ -398,7 +419,7 @@ function entrance(still, sliding, stairs) {
 }
 
 function partitions({box,cylinder,orb}) {
-  for (const z of [-6.074,4.045]) {
+  for (const z of [cabZ,4.045]) {
     box('wood',walnut,0,3.461,z,3.278,.395,.169);
     box('metal',gold,0,3.274,z,1.5,.016,.185);
     for (const s of sides) {
@@ -421,6 +442,57 @@ function partitions({box,cylinder,orb}) {
       }
     }
   }
+}
+
+// Two opaque pocket doors. The pulls stay outside the pockets on both faces.
+function createCabDoor(parent,materials) {
+  const group = new T.Group();
+  group.name='驾驶舱隔门';
+  group.position.z=cabZ;
+  parent.add(group);
+  for (const s of sides) {
+    const leaf=new T.Group();
+    group.add(leaf);
+    const {box,cylinder,orb,finish}=batch(leaf,materials);
+    const x=s*.36;
+    box('wood',walnut,x,2.2,0,.72,2.16,.072);
+    for (const face of sides) {
+      box('wood',cherry,x,2.2,face*.037,.64,2.08,.012);
+      box('metal',gold,s*.012,2.2,face*.045,.024,2.15,.012);
+      for (const [y,h] of [[1.59,.70],[2.64,1.11]]) {
+        box('metal',bronze,x,y,face*.045,.505,h,.014);
+        box('paint',green,x,y,face*.054,.482,h-.025,.014);
+        for (const p of sides) {
+          box('metal',gold,x+p*.20,y,face*.063,.007,h-.116,.006);
+          box('metal',gold,x,y+p*(h-.116)/2,face*.063,.406,.007,.006);
+        }
+      }
+      // A brass lozenge and stepped rays echo the mouldings on the bulkhead.
+      for (const p of sides) for (let i=-1;i<=1;i++) {
+        box('metal',gold,x+i*.038,2.64+p*.237,face*.064,.009,i?.18:.32,.008);
+      }
+      box('metal',gold,x,2.64,face*.068,.172,.172,.012,0,0,0,pi/4);
+      box('paint',teal,x,2.64,face*.074,.126,.126,.009,0,0,0,pi/4);
+      orb('metal',gold,x,2.64,face*.081,.032);
+      cylinder('metal',gold,s*.063,2.22,face*.107,.019,.40);
+      for (const y of [2.04,2.40]) {
+        cylinder('metal',bronze,s*.063,y,face*.076,.027,.065,half);
+        orb('metal',gold,s*.063,y,face*.108,.025);
+      }
+    }
+    finish();
+  }
+  let progress=0;
+  return {
+    group, z:cabZ, open:false, gap:0,
+    update(dt,reduced,passing) {
+      const open=this.open || passing;
+      progress=reduced ? +open : T.MathUtils.clamp(progress+(open?1:-1)*dt*2,0,1);
+      this.gap=.625*T.MathUtils.smoothstep(progress,0,1);
+      group.children[0].position.x=-this.gap;
+      group.children[1].position.x=this.gap;
+    },
+  };
 }
 
 function library({box,cylinder,orb},rand) {
@@ -493,29 +565,30 @@ function sofa({box,orb,cylinder},x,z,dir) {
 }
 
 function sleeper({box,cylinder,orb},rand) {
-  const x=-.959;
-  box('wood',ebony,x,1.348,7.3,1.309,.412,2.693,.071);
-  box('wood',cherry,x,1.50,7.3,1.343,.188,2.736,.056);
-  box('metal',gold,x,1.547,7.3,1.356,.019,2.743,.008);
-  box('cloth',ivory,x,1.706,7.3,1.333,.302,2.619,.106);
-  box('wood',walnut,x,1.919,8.659,1.358,1.56,.128,.054);
-  box('cloth',green,x,2.258,8.551,1.192,.765,.158,.069);
+  // A single 1.6 m wide berth leaves the aisle clear while sleeping two.
+  const x=-.82, bedWidth=1.6, halfBed=bedWidth/2;
+  box('wood',ebony,x,1.348,7.3,bedWidth,.412,2.693,.071);
+  box('wood',cherry,x,1.50,7.3,bedWidth+.034,.188,2.736,.056);
+  box('metal',gold,x,1.547,7.3,bedWidth+.048,.019,2.743,.008);
+  box('cloth',ivory,x,1.706,7.3,bedWidth-.02,.302,2.619,.106);
+  box('wood',walnut,x,1.919,8.659,bedWidth,1.56,.128,.054);
+  box('cloth',green,x,2.258,8.551,bedWidth-.14,.765,.158,.069);
   for (const p of sides) {
-    const u=x+p*.633;
+    const u=x+p*(halfBed-.06);
     cylinder('wood',cherry,u,1.92,8.601,.061,1.599);
     orb('metal',gold,u,2.747,8.601,.083);
-    box('cloth',0xfff5df,x+.294*p,1.959,8.19,.6,.256,.487,.117,-.153,p*.064);
-    for (const dy of [2.13,2.379]) for (const dx of [.136,.412]) {
+    box('cloth',0xfff5df,x+.39*p,1.959,8.19,.68,.256,.487,.117,-.153,p*.064);
+    for (const dy of [2.13,2.379]) for (const dx of [.16,.53]) {
       orb('metal',gold,x+p*dx,dy,8.47,.019);
     }
   }
   // A duvet falls over the side, with two bands of woven trim.
-  box('cloth',0xede0c0,x,1.821,6.96,1.392,.259,1.96,.124);
-  box('cloth',ivory,x,1.957,7.772,1.378,.099,.322,.046);
-  box('cloth',teal,x,1.762,6.494,1.431,.443,.716,.079);
+  box('cloth',0xede0c0,x,1.821,6.96,bedWidth-.02,.259,1.96,.124);
+  box('cloth',ivory,x,1.957,7.772,bedWidth-.04,.099,.322,.046);
+  box('cloth',teal,x,1.762,6.494,bedWidth+.02,.443,.716,.079);
   for (const p of sides) {
     for (const dz of [.243,.284]) {
-      box('cloth',gold,x,1.763,6.494+p*dz,1.439,.451,.019,.008);
+      box('cloth',gold,x,1.763,6.494+p*dz,bedWidth+.028,.451,.019,.008);
     }
   }
   for (const z of [5.302,9.27]) {
@@ -537,7 +610,60 @@ function sleeper({box,cylinder,orb},rand) {
   }
 }
 
+// Mount the radio below the brass wall sconce. Leave the gangway clear.
+function loungeRadio(parent,materials) {
+  const radio=new T.Group();
+  radio.name='观景厅 · 旅途唱片';
+  radio.position.set(-1.126,2.31,-5.724);
+  radio.rotation.y=.24;
+  parent.add(radio);
+  const {box,add,cylinder,finish}=batch(radio,materials);
+  box('wood',cherry,0,-.295,0,.816,.063,.45,.026);
+  box('metal',gold,0,-.29,.224,.772,.012,.006);
+  for(const side of sides) {
+    box('metal',bronze,.254*side,-.387,-.025,.034,.034,.358,0,-.48);
+    cylinder('metal',gold,side*.25,-.242,0,.041,.049);
+  }
+  box('wood',walnut,0,0,0,.72,.45,.297,.055);
+  box('metal',gold,0,0,.129,.696,.426,.057,.028);
+  box('paint',green,0,0,.145,.674,.407,.043,.026);
+  for(const s of sides) {
+    const x=.21*s;
+    cylinder('metal',bronze,x,0,.168,.118,.012,half,0,.118,40);
+    cylinder('cloth',black,x,0,.176,.11,.008,half,0,.11,40);
+    add('metal',gold,new T.TorusGeometry(.111,.005,6,40),x,0,.183);
+    for(let i=-4;i<=4;i++) {
+      const dx=i*.021;
+      box('metal',bronze,x+dx,0,.182,.005,2*Math.sqrt(.109**2-dx**2),.006);
+    }
+    for(const y of [-.171,.171]) box('metal',gold,x,y,.167,.182,.005,.004);
+    cylinder('metal',gold,s*.049,-.123,.181,.036,.037,half,0,.036,24);
+    cylinder('paint',ebony,s*.049,-.123,.201,.029,.009,half,0,.029,24);
+    box('metal',ivory,s*.049,-.104,.207,.004,.017,.002);
+  }
+  cylinder('metal',gold,0,.052,.166,.079,.022,half,0,.079,36);
+  cylinder('paint',black,0,.052,.18,.071,.008,half,0,.071,36);
+  for(let i=-5;i<=5;i++) {
+    const a=i*.24;
+    box('metal',ivory,.057*Math.sin(a),.052+.057*Math.cos(a),.186,.003,i%2?.009:.015,.003,0,0,-a);
+  }
+  finish();
+  const needle=new T.Mesh(new T.BoxGeometry(.005,.052,.004),
+    new T.MeshBasicMaterial({color:0xffbc69}));
+  needle.geometry.translate(0,.026,0);
+  needle.position.set(0,.05,.19);
+  const lamp=new T.Mesh(new T.SphereGeometry(.014,12,8),
+    new T.MeshStandardMaterial({color:0xc8934d,emissive:0xff9b26}));
+  lamp.position.set(0,-.048,.18);
+  radio.add(needle,lamp);
+  return {group:radio,update(level){
+    needle.rotation.z=1.12-2.24*level;
+    lamp.material.emissiveIntensity=level>0?1.5+level*3:.07;
+  }};
+}
+
 function controls({box,cylinder,add,orb},group,materials) {
+  const levers=[], needles=[];
   box('wood',walnut,0,1.592,-9.321,3.085,.93,.805,.079);
   box('wood',cherry,0,2.036,-9.288,3.17,.157,1.207,.053);
   for(const z of [-8.75,-8.781,-9.077]) box('metal',gold,0,2.115,z,2.38,.003,.006);
@@ -561,8 +687,15 @@ function controls({box,cylinder,add,orb},group,materials) {
     box('metal',iron,p*.932,2.131,-8.913,.286,.05,.413,.021);
     for (let i=0; i<6; i++) box('metal',gold,p*1.032,2.16,-9.066+.056*i,.052,.012,.012);
     box('metal',black,p*.932,2.155,-8.917,.042,.027,.324);
-    cylinder('metal',gold,p*.932,2.296,-8.909,.019,.348,.32*p);
-    orb('wood',p<0 ? cherry : ebony,p*.932,2.452,-8.858+.052*(p-1),.099,.062,.063);
+    const lever=new T.Group();
+    lever.position.set(p*.932,2.155,-8.917);
+    const handle=batch(lever,materials);
+    handle.cylinder('metal',gold,0,.157,0,.019,.314);
+    handle.cylinder('metal',bronze,0,.267,0,.035,.03);
+    handle.orb('wood',p<0 ? cherry : ebony,0,.314,0,.099,.062,.063);
+    handle.finish();
+    group.add(lever);
+    levers.push(lever);
   }
   const gauges = [[-.724,.104],[-.408,.141],[0,.191],[.408,.141],[.724,.104]];
   for (const [index,[x,r]] of gauges.entries()) {
@@ -578,20 +711,30 @@ function controls({box,cylinder,add,orb},group,materials) {
     const uv = dial.attributes.uv;
     for (let j=0; j<uv.count; j++) uv.setX(j,(index+uv.getX(j))/gauges.length);
     add('dial',white,dial,x,2.243,-9.077);
-    if (x) {
-      const angle = [-.78,1.09,0,-.39,-.18][index];
-      box('paint',0xf48250,x-.31*r*Math.sin(angle),2.243+.31*r*Math.cos(angle),
-        -9.073,.007,r*1.06,.004,0,0,0,angle);
-    }
+    const needle = new T.Group();
+    needle.position.set(x,2.243,-9.071);
+    const hand = batch(needle,materials);
+    hand.box('paint',0xff763e,0,.35*r,0,.007,1.02*r,.005);
+    hand.finish();
+    group.add(needle);
+    needles.push(needle);
     orb('metal',gold,x,2.243,-9.065,.018);
   }
-  const needle = new T.Group();
-  needle.position.set(0,2.243,-9.071);
-  const hand = batch(needle,materials);
-  hand.box('paint',0xff6a36,0,.069,0,.008,.179,.005);
-  hand.finish();
-  group.add(needle);
-  return needle;
+  return {levers,update(t,dt) {
+    const values=[t.brake,t.power,Math.abs(t.speed)*3.6/320,.5+t.climb/100,t.altitude/600];
+    for(const [i,hand] of needles.entries()) {
+      hand.rotation.z=(.5-T.MathUtils.clamp(values[i],0,1))*1.5*pi;
+    }
+    const [master,helm]=levers;
+    let thrust=t.handle;
+    if(!thrust) {
+      const dir=Math.sign(t.target)||Math.sign(t.speed)||1;
+      thrust=(t.power-t.brake)*dir;
+    }
+    master.rotation.x=T.MathUtils.damp(master.rotation.x,-.44*thrust,12,dt);
+    helm.rotation.x=T.MathUtils.damp(helm.rotation.x,-.42*(t.lift || t.climb/47),12,dt);
+    helm.rotation.z=T.MathUtils.damp(helm.rotation.z,.23*t.steer,12,dt);
+  }};
 }
 
 function nameplate(ctx) {
@@ -651,17 +794,29 @@ export function createCoach(daylight) {
   const door = new T.Group(), steps = new T.Group();
   interior.add(door,steps);
   const still = batch(interior,materials), sliding = batch(door,materials), stairs = batch(steps,materials);
-  body(still);
+  const ties = new T.Group(), tieParts = batch(ties,materials);
+  const rearTies = new T.Group(), rearTieParts = batch(rearTies,materials);
+  rearTies.rotation.y=-half;
+  rearTies.position.z=rearCurtainOffset;
+  ties.add(rearTies);
+  const curtains = new T.Mesh(body(still,tieParts,rearTieParts),materials.cloth);
+  tieParts.finish();
+  rearTieParts.finish();
+  curtains.name = 'Coach / curtains';
+  curtains.castShadow = curtains.receiveShadow = true;
+  interior.add(curtains,ties);
   outside(still);
   const engines = flightEngine(group,materials,batch,still);
   entrance(still,sliding,stairs);
   partitions(still);
+  const cabDoor=createCabDoor(interior,materials);
   library(still,rand);
   sofa(still,-1.121,-4.244,1);
   sofa(still,1.121,-4.244,-1);
   sofa(still,1.128,7.019,-1);
+  const radio = loungeRadio(interior,materials);
   sleeper(still,rand);
-  const needle = controls(still,interior,materials);
+  const instruments = controls(still,interior,materials);
   still.finish();
   sliding.finish();
   stairs.finish();
@@ -669,25 +824,33 @@ export function createCoach(daylight) {
   const obstacles = [
     [-1.67,1.67,-10,-8.67], [-1.73,-.66,-1.15,1.15], [.998,1.74,-2.023,1.21],
     [-1.68,-.646,-5.487,-3], [.646,1.68,-5.487,-3], [.655,1.68,5.764,8.28],
-    [-1.68,-.231,5.938,8.75], [-1.68,-.71,4.893,5.709], [-1.68,-.71,8.857,9.68],
+    [-1.68,.05,5.938,8.75], [-1.68,-.71,4.893,5.709], [-1.68,-.71,8.857,9.68],
+    [-1.61,-.66,-5.96,-5.42],
   ];
-  for (const z of [-6.074,4.045]) {
+  for (const z of [cabZ,4.045]) {
     obstacles.push([-1.68,-.69,z-.132,z+.132],[.69,1.68,z-.132,z+.132]);
   }
 
-  let open = 0, previous;
-  function update(time,speed,doorOpen,night,distance=0,airborne=false) {
+  let open = 0, previous, curtainsClosed = false, draw = 0;
+  function toggleCurtains(value) {
+    curtainsClosed = value === undefined ? !curtainsClosed : Boolean(value);
+    return curtainsClosed;
+  }
+  function update(time,train,doorOpen,night,distance=0,airborne=false,reduced=false) {
     distant.visible = distance > (distant.visible ? 64 : 70);
     interior.visible = !distant.visible;
     const dt = previous === undefined ? 0 : T.MathUtils.clamp(time-previous,0,.12);
     previous = time;
-    engines(time,dt,speed,airborne,distance,night);
+    engines(time,dt,train.speed,airborne,distance,night);
+    draw = reduced ? +curtainsClosed : T.MathUtils.clamp(draw+(curtainsClosed ? 1 : -1)*dt*1.25,0,1);
+    curtains.morphTargetInfluences[0] = T.MathUtils.smoothstep(draw,0,1);
+    ties.visible = draw < .08;
     open = T.MathUtils.clamp(open+(doorOpen ? 1 : -1)*dt*1.74,0,1);
     door.position.x = .129*T.MathUtils.smoothstep(open,0,.21);
     door.position.z = 1.29*T.MathUtils.smoothstep(open,.14,1);
     steps.visible = open > 0;
     steps.position.x = -.99*(1-T.MathUtils.smoothstep(open,0,.72));
-    needle.rotation.z = (.5-Math.min(1,Math.abs(speed)*3.6/320))*1.5*pi;
+    instruments.update(train,dt);
     materials.bulb.emissiveIntensity = 1.16 + 1.92*night;
     materials.dial.emissiveIntensity = .21+.6*night;
   }
@@ -698,5 +861,8 @@ export function createCoach(daylight) {
     for(const {map} of Object.values(materials)) if(map?.isCanvasTexture) renderer.initTexture(map);
     renderer.initTexture(materials.metal.roughnessMap);
   }
-  return {group,update,obstacles,prepare};
+  return {group,radio,cabDoor,levers:instruments.levers,update,obstacles,prepare,curtains,toggleCurtains,
+    get curtainsClosed(){return curtainsClosed;},
+    get curtainShade(){return curtains.morphTargetInfluences[0];},
+  };
 }

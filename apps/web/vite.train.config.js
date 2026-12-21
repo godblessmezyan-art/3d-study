@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import { multiplayerPlugin } from './train/multiplayer-server.js';
 
 const root = resolve(import.meta.dirname, 'train');
 export default defineConfig({
@@ -13,7 +14,7 @@ export default defineConfig({
       output: { manualChunks: { three: ['three'] } },
     },
   },
-  plugins: [{
+  plugins: [multiplayerPlugin(), {
     name: 'epub-pagehide',
     // Use the supported lifecycle event for the embedded EPUB manager as well.
     transform(code, id) {

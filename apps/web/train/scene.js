@@ -1,17 +1,65 @@
 import * as T from 'three';
 import { createCoach } from './coach.js';
 import { createTerrain } from './terrain.js';
+import {blocked as mereBlocked} from './mere/plan.js';
+import {createMere} from './mere/district.js';
+import {createValley} from './valley/scenery.js';
+import {createSaints} from './saints/district.js';
+import {createMarches} from './marches/district.js';
+import {createRooms} from './rooms/district.js';
+import {blocked as eastBlocked} from './marches/plan.js';
+import {obstructed} from './saints/plan.js';
+import {createNetwork} from './valley/network.js';
+import {blocked as frostBlocked} from './frost/plan.js';
+import {createFrost} from './frost/district.js';
 import { createCivilization } from './civilization.js';
-import { createLife } from './life.js';
+import { createLife,artist } from './life.js';
+import {createAdventure,occupied} from './adventure/ledger.js';
+import {createRelics} from './adventure/relics.js';
+import {createEncounterScenery} from './adventure/scenery.js';
 import { createWeather } from './weather.js';
-import { closest } from './atlas.js';
+import { territory,blended,cultures } from './atlas.js';
 import { createFilm } from './film.js';
 import { createSky } from './sky.js';
 import { createTable } from './table.js';
 import { createFlowers } from './flowers.js';
 import { createObjects } from './objects.js';
 import { createMovement } from './movement.js';
+import { travelerPose, withinReach } from './companions.js';
+import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
+import { createWorldBaseline } from './world-baseline.js';
+import { createVerticalSlice } from './vertical-slice.js';
+import {blocked as valleyBlocked,deck as valleyDeck} from './valley/plan.js';
+
+const levels=cultures.map(c=>c[3]);
+
+// Filter sunlight and sky bounce only on the coach and its occupants. Point
+// lights and emissive bulbs keep their full warmth behind the drawn fabric.
+function curtainLighting(...roots) {
+  const shade = {value:0};
+  const lights = T.ShaderChunk.lights_fragment_begin.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );',
+    '$&\n directLight.color *= 1.0 - .96 * curtainShade;'
+  );
+  function filter(shader) {
+    shader.uniforms.curtainShade = shade;
+    shader.fragmentShader = 'uniform float curtainShade;\n' + shader.fragmentShader
+      .replace('#include <lights_fragment_begin>',lights)
+      .replace('#include <lights_fragment_end>',`
+        // Soft fill from the ceiling lamps, including the unlit stretches of aisle.
+        irradiance += vec3(.62,.39,.22) * curtainShade;
+        #include <lights_fragment_end>
+        vec3 bounce = mix(vec3(1.), vec3(.40,.34,.29), curtainShade);
+        reflectedLight.indirectDiffuse *= bounce;
+        reflectedLight.indirectSpecular *= bounce;
+      `);
+  }
+  for (const root of roots) root.traverse(({material:m})=>{
+    if (m?.isMeshStandardMaterial || m?.isMeshLambertMaterial || m?.isMeshPhongMaterial) m.onBeforeCompile = filter;
+  });
+  return shade;
+}
 
 function readingDesk(parent) {
   const table = createTable(), objects = createObjects(), flowers = createFlowers();
@@ -31,34 +79,91 @@ function readingDesk(parent) {
   const lamp = new T.PointLight(0xffda97,1,3);
   lamp.position.set(-.72,3.34,.45);
   parent.add(lamp);
-  return {book, setTitle:objects.setTitle, update(time,pose,night,visible) {
+  return {book, setTitle:objects.setTitle, update(time,pose,night,visible,shade) {
     pivot.visible = visible;
-    lamp.intensity = .54 + .97*night;
+    lamp.intensity = .54 + .97*night + .68*shade*(1-night);
     if(!visible) return;
     flowers.userData.update(time);
-    table.update(time,1-.81*night);
+    table.update(time,(1-.81*night)*(1-shade));
     objects.update(time,pose.page,pose.desk);
     book.rotation.y = -.17*(1-pose.page);
   }};
 }
 
-export function createScene(canvas, train, audio, options) {
+export function createScene(canvas, train, audio, options, music) {
   const renderer = new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.type = T.PCFShadowMap;
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(66,1,.035,3900);
+  const baseline = createWorldBaseline();
+  const stageOne = createVerticalSlice();
   // The reflection camera keeps layer zero. Sub-pixel shutter hardware
   // and iron railings belong to the player's main camera only.
   camera.layers.enable(1);
   const daylight=dawnLight();
   const sky = createSky(scene), terrain = createTerrain(scene), cities = createCivilization(scene,daylight);
   const film = createFilm(renderer,scene,camera);
-  const creatures = createLife(scene), weather = createWeather(scene);
+  const mere=createMere(scene,cities.masonry,daylight,film.prepareDistrict);
+  const valley=createValley(scene,cities.shapes,cities.masonry);
+  const saints=createSaints(scene,cities,daylight,film.prepareDistrict);
+  const marches=createMarches(scene,cities.masonry,daylight,film.prepareDistrict);
+  const frost=createFrost(scene,cities.masonry,daylight);
+  const stageTwo=createNetwork();
+  let storage;
+  try {storage=window.localStorage;} catch { /* Session only. */ }
+  const adventure=createAdventure(stageTwo,storage);
+  const relics=createRelics(scene,artist,adventure);
+  const encounters=createEncounterScenery(scene,artist,adventure.events);
+  const rooms=createRooms(scene,cities.masonry,daylight);
+  const creatures = createLife(scene,stageTwo,adventure,rooms), weather = createWeather(scene);
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
-  const blocked=(x,z)=>terrain.blocked(x,z)||cities.blocked(x,z);
-  const motion = createMovement(train,coach,{blocked});
+  const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
+    (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
+    eastBlocked(x,z,margin)||obstructed(x,z,margin)||valleyBlocked(x,z,margin)||(valleyDeck(x,z)===null && mereBlocked(x,z))||
+    frostBlocked(x,z)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
+  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor});
   const car=coach.group;
+  const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
+  const remoteTraveler = createTraveler();
+  remoteTraveler.root.visible = false;
+  scene.add(remoteTraveler.root);
+  let remote=null, target=null;
+  const avatar=remoteTraveler.root;
+  const shade=curtainLighting(car,avatar);
+  function peerClose() {
+    const local=motion.body.mode==='field' ? {...motion.location(),outside:true}
+      : motion.body.mode==='view'?null:{...motion.body,outside:false};
+    return withinReach(local,target);
+  }
+  function drawPeer(dt,body,p,ox,oz) {
+    const visible=target && body.mode!=='view' && target.outside===(body.mode==='field');
+    const wasVisible=avatar.visible;
+    avatar.visible=false;
+    if(!visible) return;
+    const {x,y,z,yaw,outside}=target;
+    const distance=outside ? Math.hypot(x-p.x,z-p.z) : Math.hypot(x-motion.eye.x,z-motion.eye.z);
+    if(distance<.38 || distance>(outside?150:26)) return;
+    // Smooth in car space to avoid dragging the other rider behind a moving train.
+    const parent=outside?scene:car;
+    const k=!wasVisible || avatar.parent!==parent ? 1 : 1-Math.exp(-dt*15);
+    if (avatar.parent!==parent) parent.add(avatar);
+    avatar.visible=true;
+    const reclining=remote.mode==='bed';
+    const seated=['seat','cab','lounge'].includes(remote.mode);
+    const px=outside?x-ox:x, pz=outside?z-oz:reclining?z-1.625:z;
+    const py=reclining?2.18:remote.mode==='cab'?1.03:seated?.92:outside?y-1.65:y-1.61;
+    const pos=avatar.position;
+    pos.x+=(px-pos.x)*k;
+    pos.y+=(py-pos.y)*k;
+    pos.z+=(pz-pos.z)*k;
+    const facing=reclining || remote.mode==='cab'?0:remote.mode==='lounge'?Math.sign(x)*Math.PI/2:
+      remote.mode==='seat'?Math.PI/2:yaw;
+    const turn=facing-avatar.rotation.y;
+    avatar.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;
+    avatar.rotation.x+=((reclining?Math.PI/2:0)-avatar.rotation.x)*k;
+    remoteTraveler.update(dt,remote,Math.atan2(Math.sin(yaw-facing),Math.cos(yaw-facing)));
+  }
   scene.add(car);
   const ray = new T.Raycaster();
   const cabin = new T.PointLight(0xffbc69,.58,6);
@@ -81,9 +186,9 @@ export function createScene(canvas, train, audio, options) {
     camera.updateProjectionMatrix();
   }
   resize();
-  function draw(dt, time, pose, hour, render) {
+  function draw(dt, time, pose, hour, render, freightTime=time) {
     elapsed += dt;
-    const p = motion.update(dt,pose,options.reduced);
+    const p = motion.update(dt,pose,options.reduced,target);
     const {body} = motion;
     // Keep GPU coordinates local even after many hours in flight.
     const ox = Math.round(p.x/256)*256, oz = Math.round(p.z/256)*256;
@@ -96,40 +201,56 @@ export function createScene(canvas, train, audio, options) {
       camera.updateProjectionMatrix();
     }
     car.position.set(train.x-ox,train.y,train.z-oz);
-    car.rotation.set(0,train.yaw,train.roll,'YXZ');
+    const level=options.reduced && !['field','view'].includes(body.mode) && !train.landed;
+    car.rotation.set(level?0:train.pitch,train.yaw,level?0:train.roll,'YXZ');
     if (!['field','view'].includes(body.mode)) {
-      camera.position.sub(car.position).applyAxisAngle(new T.Vector3(-Math.sin(train.yaw),0,-Math.cos(train.yaw)),-train.roll).add(car.position);
-      camera.rotation.z=train.roll*Math.cos(p.yaw-train.yaw);
-      camera.rotation.x-=train.roll*Math.sin(p.yaw-train.yaw);
+      baseYaw.setFromAxisAngle(up,train.yaw);
+      tilt.copy(car.quaternion).multiply(baseYaw.invert());
+      camera.position.sub(car.position).applyQuaternion(tilt).add(car.position);
+      camera.quaternion.premultiply(tilt);
     }
     const dist = Math.hypot(p.x-train.x,p.z-train.z);
     car.visible = dist < (low?790:1120);
-    const region=closest(p.x,p.z);
+    const {capital:region,weights}=territory(p.x,p.z);
+    const climate={kind:region.kind,weights};
     // Keep this light rig local to the original capital, including at the
     // world origin seam. Distant provinces can share its culture and seed.
     const outside=body.mode==='field'||body.mode==='view';
-    const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),480,770):0;
+    drawPeer(dt,body,p,ox,oz);
+    const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
     scene.userData.inCoach=['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2;
     scene.userData.onStreet=body.mode==='field' && basin>0;
-    scene.userData.groundLevel=region.y;
+    scene.userData.groundLevel=blended(climate,levels);
     const night = sky.update(camera,time,hour,low,ox,oz);
-    weather.update(camera,time,night,low,region,options.weather,ox,oz,train);
-    daylight.update(basin,scene.userData.atmosphere,scene.userData.filmActive);
+    rooms.update(p,ox,oz,dt,time,night,options.reduced);
+    weather.update(camera,time,night,low,climate,options.weather,ox,oz,train,rooms.room);
+    const sacredLight=saints.update(p,ox,oz,options.reduced?0:time,night,low);
+    const eastLight=marches.update(p,ox,oz,night,low,options.reduced?0:time,hour);
+    daylight.update(Math.max(basin,frost.lightAt(p),sacredLight,eastLight),scene.userData.atmosphere,scene.userData.filmActive);
     terrain.update(p.x,p.z,ox,oz,time,low,p.y);
-    cities.update(p.x,p.z,ox,oz,time,night,low,p.y);
-    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera);
+    cities.update(p.x,p.z,ox,oz,time,night,low,p.y,hour);
+    mere.update(p,ox,oz,time,night,low,hour);
+    valley.update(p,ox,oz,low,motion.boatX,options.reduced?0:time);
+    frost.update(p,ox,oz,time,night,low);
+    const visitors=encounters.update(p,ox,oz,hour,options.reduced?0:time,low);
+    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera,hour,freightTime,visitors);
+    creatures.lightRoad(terrain.patrol,ox,oz);
+    relics.update(p,ox,oz,dt,time,options.reduced);
     cabin.intensity = .5+1.28*night;
-    bedside.intensity = .7+1.68*night;
-    coach.update(elapsed,train.speed,body.door,night,dist,!train.landed);
-    desk.update(time,pose,night,dist<13);
+    coach.update(elapsed,train,body.door,night,dist,!train.landed,options.reduced);
+    // The cab has its own uncovered windows. Fade back to daylight at the partition.
+    shade.value = outside ? 0 : coach.curtainShade*T.MathUtils.smoothstep(motion.eye.z,-6.6,-5.5);
+    bedside.intensity = .7+1.68*night+1.05*coach.curtainShade*(1-night);
+    coach.radio.update(music?.update(motion.eye,outside,options.reduced) || 0);
+    desk.update(time,pose,night,dist<13,coach.curtainShade);
     if(!prepared){
       coach.prepare(renderer);
       const model=cities.capitalModel();
-      if(model) film.prepare(model);
+      film.prepare(model,terrain,car);
       prepared=true;
     }
-    audio.update(camera,car,train.speed,['view','field'].includes(body.mode),night,body.walking,weather.precipitation,weather.thunder);
+    audio.update(camera,car,train,outside,night,body.walking,weather.precipitation,weather.thunder,p);
     if (render && scene.userData.terrain.ready) {
       film.render();
       return true;
@@ -138,12 +259,35 @@ export function createScene(canvas, train, audio, options) {
   }
   function hit(x,y) {
     ray.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
-    return ray.intersectObject(desk.book,true).some(i=>i.distance<2.4);
+    if(motion.body.mode==='field') {
+      const door=rooms.hitDoor(ray,motion.location());
+      if(door)return door;
+    }
+    if(motion.body.mode==='cab') {
+      for(const [i,lever] of coach.levers.entries()) {
+        if(ray.intersectObject(lever,true).length) return i?'helm':'master';
+      }
+    }
+    const inside=!['field','view'].includes(motion.body.mode);
+    const first=inside && ray.intersectObjects(coach.curtains.parent.children,false)[0];
+    const leaf=inside && ray.intersectObject(coach.cabDoor.group,true)[0];
+    const doorDistance=leaf && (!first || leaf.distance<first.distance) ? leaf.distance : Infinity;
+    if (motion.eye.z>-6 && ray.intersectObject(coach.radio.group,true).some(i=>i.distance<Math.min(3.6,doorDistance))) return 'music';
+    if (avatar.visible && ray.intersectObject(avatar,true).some(i=>i.distance<Math.min(4,doorDistance))) return 'coop';
+    if (ray.intersectObject(desk.book,true).some(i=>i.distance<Math.min(2.4,doorDistance))) return 'read';
+    if (doorDistance<Infinity) return 'cabDoor';
+    if (first?.object===coach.curtains && first.distance<4.5) return 'curtains';
+    return null;
+  }
+  function remoteAction(action) {
+    if (typeof action === 'string') remoteTraveler.trigger(action);
   }
   let disposed=false;
   function dispose() {
     if(disposed) return;
     disposed=true;
+    adventure.flush();relics.dispose();encounters.dispose();
+    rooms.dispose(); marches.dispose(); saints.dispose(); valley.dispose(); mere.dispose(); frost.dispose();
     daylight.dispose();
     terrain.dispose(); cities.dispose(); creatures.dispose(); weather.dispose(); sky.dispose();
     const used = new Set();
@@ -151,6 +295,7 @@ export function createScene(canvas, train, audio, options) {
       if(!x?.dispose || used.has(x)) return;
       used.add(x); x.dispose();
     }
+    avatar.removeFromParent();
     car.traverse(obj=>{
       if(obj.isInstancedMesh) free(obj);
       free(obj.geometry);
@@ -160,13 +305,32 @@ export function createScene(canvas, train, audio, options) {
       for (const u of Object.values(m.uniforms||{})) if (u.value?.isTexture) free(u.value);
       free(m);
     });
+    remoteTraveler.dispose();
     film.dispose();
     renderer.dispose();
   }
-  return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,
+  return {draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
+    debug: baseline,
+    stageOne,stageTwo,
+    syncMere:mere.sync,
+    syncFrost:frost.sync,
+    toggleCabDoor(value=!coach.cabDoor.open) { return coach.cabDoor.open=!!value; },
+    get cabDoorOpen() { return coach.cabDoor.open; },
+    toggleCurtains(value) { return coach.toggleCurtains(value); },
+    get curtainsClosed() { return coach.curtainsClosed; },
+    peerClose,
+    setRemote(value) {
+      remote=value?.state||null;
+      target=travelerPose(remote);
+      if (!target) {
+        avatar.visible=false;
+        remoteTraveler.trigger(null);
+      }
+    },
     get low(){return low;},
     get failed(){return scene.userData.terrain.failed;},
     limit(value=true){limited=value;resize();},
     stats:()=>({...scene.userData.terrain,...renderer.info.render,...renderer.info.memory}),
+    ...(import.meta.env.DEV ? {coverage:terrain.coverage} : {}),
   };
 }

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>银镜湖 · 无尽旅途实景对照</title>
+<style>
+*{box-sizing:border-box}body{max-width:1344px;margin:auto;padding:clamp(14px,3.3vw,40px);background:#0e191d;color:#ebebde;font:16px/1.8 "Microsoft YaHei",sans-serif;--gold:#ead09c}
+a{color:var(--gold);text-underline-offset:5px}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+h1,h2{font-family:Georgia,"Songti SC","SimSun",serif;letter-spacing:.12em;margin:.2em 0;font-weight:500}
+small{color:var(--gold);letter-spacing:.2em}h1{font-size:clamp(30px,5vw,60px)}h2{margin:1.55em 0 .5em}p,footer,figcaption{color:#bbcbc8}
+button{font:inherit;border:1px solid #597175;color:inherit;background:transparent;padding:.38em .93em;cursor:pointer;border-radius:3px}
+button[aria-pressed=true],button:hover{background:var(--gold);color:#172225}button:focus-visible,.stage:focus-within{outline:2px solid white;outline-offset:3px}
+.stage{--cut:33%;position:relative;aspect-ratio:16/9;margin:1rem 0 .55rem;overflow:hidden}
+.stage>*{position:absolute;inset:0}img{width:100%;display:block}.stage img{height:100%}#old{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#rule{left:var(--cut);border-left:2px solid white;filter:drop-shadow(0 1px 5px #101f24)}
+#rule:after{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);background:#122028dc;color:white;border:2px solid white;border-radius:50%;text-align:center;width:40px;font:25px/40px Arial}
+#range{width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.tag{background:#0e191ddd;inset:auto auto 12px 12px;font-size:14px;padding:1px 10px}.end{right:12px;left:auto}
+nav{justify-content:flex-start}.gallery{display:grid;grid-template-columns:1fr 1fr;gap:20px}figure{margin:0}figcaption{margin-top:5px}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{text-align:right;border-bottom:1px solid #2f474b;padding:10px 14px}th{color:var(--gold);font-weight:500}td:first-child,th:first-child{text-align:left;padding-left:0}
+footer{margin-top:2rem;border-top:1px solid #405259;padding-top:1rem;font-size:14px}
+@media(max-width:680px){.gallery{grid-template-columns:1fr}body{font-size:14px}button{padding:.35em .55em}.tag{font-size:12px}#rule:after{font:19px/28px Arial;width:28px}}
+</style>
+<header><div><small>无尽旅途　／　圣辉王国　·　01</small><h1>银镜湖</h1></div><nav><a href="phase2.md">第二阶段优化报告</a><a href="#bench">查看性能数据 ↓</a></nav></header>
+<nav aria-label="切换对比视角">
+<button data-view="mere" aria-pressed="true">列车航拍</button>
+<button data-view="arches" aria-pressed="false">六孔石桥</button>
+<button data-view="town" aria-pressed="false">湖畔村庄</button>
+<button data-view="weir" aria-pressed="false">磨坊溪谷</button>
+</nav>
+<div class="stage">
+<img id="now" src="after/mere.jpg" alt="改造后的列车航拍">
+<img id="old" src="before/mere.jpg" alt="改造前的列车航拍">
+<div id="rule"></div><span class="tag">改造前</span><span class="tag end">改造后</span>
+<input id="range" type="range" value="33" aria-label="改造前画面的占比">
+</div>
+<header><span>拖动分隔线，或用方向键调整。四组画面均来自游戏内同一机位、同一时刻。</span>
+<nav><a id="prev" href="before/mere.jpg">前图</a>　<a id="next" href="after/mere.jpg">后图</a></nav></header>
+<h2>从湖心到山顶</h2>
+<p>按 M 打开航图，选「圣辉王国」再点「俯瞰银镜湖」。从湖心看过去，石桥的另一端分出三条路，向左沿岸去庄园，向右顺着水声去磨坊，直行穿过村庄就能上山。入夜后，桥灯和窗光会照亮这条路线。</p>
+<div class="gallery" id="photos"></div>
+<h2 id="bench">同机位性能</h2>
+<p>AMD Radeon 780M · Edge / ANGLE D3D11 · 1280 × 720 · 高画质 HDR。每个机位等待分块就绪，预热后记录 90 个浏览器动画帧间隔。下表按改造前 → 改造后排列，绘制调用和三角形数取截图时的渲染器统计。</p>
+<div style="overflow:auto"><table>
+<thead><tr><th>机位</th><th>平均 FPS</th><th>P95 帧间隔 / ms</th><th>绘制调用</th><th>三角形 / 万</th></tr></thead>
+<tbody>
+<tr><td>列车航拍</td><td>59.96 → 58.67</td><td>17.3 → 22.5</td><td>612 → 743</td><td>220.98 → 249.55</td></tr>
+<tr><td>六孔石桥</td><td>59.97 → 52.17</td><td>17.3 → 23.0</td><td>531 → 690</td><td>177.57 → 205.38</td></tr>
+<tr><td>湖畔村庄</td><td>59.94 → 60.05</td><td>17.2 → 20.9</td><td>585 → 740</td><td>204.99 → 225.62</td></tr>
+<tr><td>磨坊溪谷</td><td>59.92 → 59.96</td><td>17.7 → 19.0</td><td>292 → 390</td><td>110.63 → 140.27</td></tr>
+</tbody></table></div>
+<p>石桥近景在本轮下降 7.80 FPS，四个机位的 P95 帧间隔均有增加。改造后另测连续进场 480 帧，平均 53.46 FPS，P95 为 25.3 ms，最慢一帧 39.6 ms。移动测试包含分块调度和细节切换，未采集改造前的移动基线。短时采样受垂直同步与系统负载影响。</p>
+<nav>原始数据　<a href="before/metrics.json">改造前</a>　<a href="after/metrics.json">改造后</a>　<a href="portfolio/metrics.json">连续进场</a></nav>
+<h2>列车实机与资产检查</h2>
+<a href="ride/ride-high.jpg"><img src="ride/ride-high.jpg" alt="在航图选择俯瞰银镜湖后的桌面实机画面"></a>
+<p>两名玩家各自选择同一航图入口。桌面高画质与窄屏低画质的建筑布局、道路采样高度和初始列车姿态均一致。车内可以独立移动，窗帘开合同步。驾驶仍由各自客户端控制。</p>
+<nav><a href="ride/cab.jpg">驾驶室</a>　<a href="ride/ride-low.jpg">窄屏低画质</a>　<a href="ride/chart-high.jpg">桌面航图</a>　<a href="ride/chart-low.jpg">窄屏航图</a></nav>
+<footer><span>世界版本 73a4b15e-2</span><nav><a href="survey.png">Blender 选址</a>　<a href="coverage.png">湖心亭六面检查</a>　<a href="surface_coverage_report.json">UV 报告</a>　<a href="README.md">制作与验证</a></nav></footer>
+<script>
+const find=s=>document.querySelector(s);
+const range=find('#range');
+range.oninput=()=>find('.stage').style.setProperty('--cut',range.value+'%');
+range.oninput();
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{
+  for(const other of document.querySelectorAll('[data-view]'))other.setAttribute('aria-pressed',other===b);
+  const name=b.dataset.view+'.jpg';
+  find('#old').src=find('#prev').href='before/'+name;
+  find('#now').src=find('#next').href='after/'+name;
+  find('#old').alt='改造前的'+b.textContent;
+  find('#now').alt='改造后的'+b.textContent;
+};
+for(const [file,title] of Object.entries({isle:'从石桥走进湖心亭',estate:'湖岸台地上的庄园',jetty:'船屋与私人码头',falls:'三级瀑布下的水磨坊',meadow:'花坡与林缘',inn:'山路上的驿站和马厩',tower:'山顶观景亭',moonmere:'夜航时的桥灯与倒影'})){
+  const frame=document.createElement('figure');
+  frame.innerHTML='<a href="portfolio/'+file+'.jpg"><img src="portfolio/'+file+'.jpg" alt="'+title+'"></a><figcaption>'+title+'</figcaption>';
+  find('#photos').append(frame);
+}
+</script>
+</html>

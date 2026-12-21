@@ -1,5 +1,6 @@
 import { randomAt } from '../atlas.js';
 import { riseAt } from './hill.js';
+import { lowerCity } from './wards.js';
 
 // Stall decks are level on the sloping road. Use the same datum for
 // the vendor's soles and for the physical platform under the counter.
@@ -89,6 +90,7 @@ function collapse(lots,rand) {
 // of a service lane independently, then link touching rear boundaries.
 export function cityPlan(s) {
   const lots=[],roads=[],trees=[],fields=[],mills=[],lanes=[];
+  const farmsites=[];
   const royal=s.i===0 && s.j===0;
   let n=0;
   const rand=()=>randomAt(++n,s.i,s.j+557);
@@ -126,6 +128,7 @@ export function cityPlan(s) {
       const x=r*cos(a)-u*sin(a), z=r*sin(a)+u*cos(a);
       const i=lots.length;
       lots.push({x,z,a:-a+side*PI/2+(rand()-.5)*.23,w:8+rand()*2,d:8,zone:3,sector,links:[],seed:rand()});
+      if(royal) farmsites.push([lots[i],a,sector]);
       if(j) link(i-1,i);
     }
     // Crop strips follow the bisector between two radial roads. Leave
@@ -143,21 +146,28 @@ export function cityPlan(s) {
         for(const [left,right] of [[start,cut],[cut,finish]]) {
           fields.push({...plot((left+right)*.5,u),w:strip-2.3,d:right-left-2.75,
             crop:Math.floor(5*rand()),along:rand()<.5});
+          if(royal) farmsites.push([fields.at(-1),b]);
         }
         // Face the sails across the field edge towards the outer farm lane.
-        if(mill) mills.push({...plot(204,u),a:-b-.61});
+        if(mill) {
+          mills.push({...plot(204,u),a:-b-.61});
+          if(royal) farmsites.push([mills.at(-1),b]);
+        }
         for(const sign of [-1,1]) {
           const left=plot(cut,u+sign*strip*.46);
           tree(left.x,left.z,7+rand()*6);
+          if(royal) farmsites.push([trees.at(-1),b]);
         }
       }
       // A farm lane forks away from the main road and follows the field edge.
       const sign=hamlets.has(sector)?-1:1;
       const boundary=185*Math.tan((end-a)*.5), u=sign*(half+3);
       lanes.push({...plot(180,u),d:76,w:2.8});
+      if(royal) farmsites.push([lanes.at(-1),b]);
       if(boundary-half>27) for(let j=0;j<3;j++) {
         const point=plot(187+j*11.1,sign*(half+8.7+rand()*.9));
         lots.push({...point,a:-b-sign*PI/2,w:8.4,d:7.6,zone:3,sector,links:[],seed:rand()});
+        if(royal) farmsites.push([lots.at(-1),b]);
         if(j) link(lots.length-2,lots.length-1);
       }
     }
@@ -239,7 +249,11 @@ export function cityPlan(s) {
       else trees[i][1]=riseAt(x,z);
     }
   }
-  return {lots,roads,trees,fields,mills,lanes,removed};
+  const plan={lots,roads,trees,fields,mills,lanes,removed};
+  // Expand after collapse so the old town, orchard varieties and shop
+  // colours retain their original seeds. Other kingdoms share no new lots.
+  if(royal) lowerCity(plan,farmsites,spokes,rand,tree,link,compatible);
+  return plan;
 }
 
 const cache=new Map();

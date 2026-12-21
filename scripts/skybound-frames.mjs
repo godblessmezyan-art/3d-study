@@ -1,5 +1,6 @@
 // Reproducible in-engine art review. Uses the Vite-only journey handle and
 // the unmodified game renderer. No camera controls are shipped to players.
+import {cx as frostX,cz as frostZ} from '../apps/web/train/frost/plan.js';
 import { createRequire } from 'node:module';
 import { localBookFixture } from './skybound-fixture.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -13,9 +14,91 @@ const series=process.env.FRAME_SET || 'dawn';
 assert.match(series,/^[A-Za-z0-9-]+$/);
 const dir='.shots/'+series+'/'+pass;
 await mkdir(dir,{recursive:true});
+// Survey positions in metres, independent of the capital's local origin.
+const mere=(x,y,z,a,b,c,fov=52,hour=15.3)=>[395+x,y-14,48+z,395+a,b-14,48+c,fov,hour];
+// The survey origin lies in the pass north of Frostcrown's level city apron.
+const [fx,fz]=process.env.FRAME_OLD_ATLAS==='1'?[-2189,-2261]:[frostX,frostZ];
+const frost=(x,y,z,a,b,c,fov=52,hour=9.6)=>mere(x+fx,y,z+fz,a+fx,b,c+fz,fov,hour);
+const east=offset=>[offset,221,0,offset+250,12,0,57,9.6];
 const cameras={
-  vintner:[55.95,2.06,180.8,8,15,88,61,9.12],
-  vinery:[103,10.4,-189,65,6,-124,60,9.66],
+  honey:mere(336.4,6.82,359.12,333.08,6.17,364,48,9.6),
+  barrel:mere(336.2,6.88,369.5,333.03,6.22,364,45,9.6),
+  noticeboard:mere(235.94,18.55,306.08,233,18.28,301.4,48,9.6),
+  inscription:mere(710.4,24.53,-205.6,713.11,23.97,-211,51,10),
+  watch:mere(1772,12.22,-6,1766,11.67,-9,46,20.6),
+  wagon:mere(1779.5,12.29,-3.6,1775.5,11.68,-8,49,9.6),
+  relay:mere(490,7.25,246.9,497.5,6.53,248,49,9.6),
+  crossing:mere(1139,53.54,173,1144,51.63,181,46,15.6),
+  trade:mere(345,7.73,363,331,6.18,364,58,9.6),
+  stall:mere(333.3,6.91,362.3,331,6.55,357.8,56,9.6),
+  closed:mere(333.3,6.91,362.3,331,6.55,357.8,56,19.05),
+  merchants:mere(1822,12.45,-5,1813,12,-15,58,9.6),
+  nightwatch:mere(1822,12.45,-5,1813,12,-15,58,20.5),
+  wayfarers:mere(1784,12.52,-5,1775,11.92,-8,46,9.6),
+  city:mere(1931,103,139,1826,17,-14,50,9.6),
+  mount:mere(2806,138,-2,2756,104,-90,45,9.6),
+  goddess:mere(2164,97,9,2152,96,-80,49,9.6),
+  garden:mere(1502,62,22,1474,57,-52,42,10),
+  skybridge:mere(1247,92,253,1144,50,186,46,10),
+  fort:mere(3596,96,238,3544,71,142,43,10),
+  lotus:mere(28,15,-75,6,14,-104,44,10),
+  port:mere(1856,45,-40,1826,38,-126,42,10),
+  souk:mere(1825,14,17,1824,18,-10,65,15.3),
+  lodgeway:mere(2759,101.8,-82,2737,105,-94,56,10),
+  pilgrim:mere(1191,90,112,1162,88,34,48,10),
+  equinox:mere(597,94,881,568,89,830,43,15.5),
+  gilt:mere(224,64,781,253,68,708,49,10),
+  requiem:mere(1074,41,489,1056,35,429,42,9.6),
+  relics:mere(716,31,-182,710,33,-223,49,10),
+  sails:mere(846,66,442,804,37,357,48,15.6),
+  ravine:mere(1244,78,238,1144,42,185,50,10),
+  jade:mere(429,154,552,453,13,285,55,9.5),
+  bazaar:mere(365,11,364,302,7,364,58,9.7),
+  golden:mere(546,68,340,627,23,257,54,15),
+  ferry:mere(436,12,393,403,2,359,51,10),
+  viaduct:mere(484,18,306,475,4,248,55,15),
+  ...Object.fromEntries([1850,3100,3900,4600,5300,6100,7400].map(m=>['east'+m,east(m)])),
+  road:frost(-72,135.82,-14,-66,147,-40,71,10.5),
+  frostgate:frost(64,120,54,54,121,29,59,9.75),
+  ruins:frost(86,136,-39,87,136,-58,68,15.7),
+  porch:frost(-67,137,-18,-67,140,-29,62,10.2),
+  lodge:frost(66,123,94,76,123,73,53,10.2),
+  pass:frost(74,179,131,-17,118,-21,53),
+  snowbridge:frost(9,106,42,0,117,0,61),
+  vigil:frost(-38,140,-7,-67,150,-39,61),
+  winter:frost(37,145,88,-27,123,-26,55,19.3),
+  orrery:frost(-95,178,-72,-117,188,-96,56),
+  innfire:frost(64,119,96,76,119,73,52,17.6),
+  mere:mere(-84,94,20,99,15,-103,49),
+  arches:mere(-15,14,-56,31,8,-104,52),
+  silk:mere(39,7,-94,6,11,-104,47),
+  town:mere(44,63,-65,155,14,-110,52),
+  weir:mere(98,17,-28,163,17,-54,50),
+  highroad:mere(158,57,-210,219,45,-143,54),
+  estate:mere(61,25,-140,118,15,-175,51),
+  moonmere:mere(-38,28,-21,64,6,-104,50,19.65),
+  isle:mere(29,6.35,-104,5,13,-104,62,9.3),
+  falls:mere(77,45,9,177,32,-49,49,15.9),
+  tower:mere(236,89,-184,267,89,-206,46,8.7),
+  inn:mere(185,39,-132,211,39,-153,54,15.5),
+  meadow:mere(129,20,-18,164,34,-59,64,14.3),
+  jetty:mere(64,5,-190,94,6,-193,48,16.4),
+  approachEast:mere(-71,71,-138,93,18,-86,47,16.6),
+  kingdom:[487,436,-314,-43,10,0,54,9.35],
+  crown:[292,242,387,-70,26,0,53,8.84],
+  palace:[-168,1.87,82,-222,23,107,65,8.8],
+  court:[-129,58,46,-228,23,107,66,9.5],
+  weavers:[86,1.82,166,107,4,187,65,9.5],
+  lanterns:[86,1.82,166,107,4,187,65,19.46],
+  guild:[-62,1.84,191,-81,11,231,64,8.92],
+  landing:[188,1.84,4,146,9,20,66,8.8],
+  vintner:[115.7,2.06,324.6,68,15,232,61,9.12],
+  vinery:[178,10.4,-331,139,6,-266,60,9.66],
+  laundry:[130,1.81,123,118,4.6,129,66,9.1],
+  courtwide:[-159,3,75,-222,29,108,73,9.24],
+  bookstall:[-82,1.76,-185,-90,2.6,-193,66,9.06],
+  metropolis:[384,369,242,-42,13,-6,55,8.79],
+  skyline:[355,195,124,-56,40,-4,57,8.82],
   south:[-164,107,368,-84,41,4,55,8.65],
   grove:[193,6,13,122,18,31,68,9],
   arcade:[60,1.86,-8,50,6,-17,71,8.76],
@@ -50,7 +133,7 @@ const cameras={
   approach:[415,65,40,0,38,-25,49,15.87],
   ridge:[-164,133,-256,-515,88,-200,64,8.6],
   dusk:[185,43,105,0,40,0,55,17.41],
-  mill:[60,19,224,94,10,150,63,8.95],
+  mill:[149,19,335,201,10,273,63,8.95],
   abbey:[202,54,-128,0,63,0,52,9.35],
   valley:[269,37,-91,-120,50,-24,49,8.2],
   fly:[423,85,68,0,44,10,52,9.32],
@@ -119,19 +202,21 @@ try {
     // Cross the skyline/detail threshold once, without waiting for the
     // worker queue to empty between frames. Time the presented intervals,
     // including the first frame after each LOD change and the final frame.
-    const start=[705,126,40,0,47,0,57,9.4];
+    const route=process.env.FRAME_APPROACH;
+    const [start,offset]=route==='border'?[east(4320),[640,0,0]]:
+      route==='frost'?[frost(80,200,184,-73,143,-56,56,9.6),[-105,-48,-169]]:
+      route==='mere'?[mere(-85,97,32,285,20,-134,55,15.3),[288,-46,-127]]:
+      [[705,126,40,0,47,0,57,9.4],[-560,-71,-52]];
     await page.evaluate(args=>frameAt(args,false),start);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready);
-    report.approach=await page.evaluate(async start=>{
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
+    report.approach=await page.evaluate(async ({start,offset})=>{
       const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
       const frames=480, deltas=[];
       for(let i=0;i<25;i++){frameAt(start,true);await tick();}
       let previous=performance.now(), maxPending=0;
       for(let i=1;i<=frames;i++){
         const t=i/frames, data=start.slice();
-        data[0]-=560*t;
-        data[1]-=71*t;
-        data[2]-=52*t;
+        for(let j=0;j<3;j++)data[j]+=offset[j]*t;
         data[8]=22+i/60;
         const stats=frameAt(data,true);
         if(!stats.ready || stats.failed) throw Error('Terrain unavailable on approach');
@@ -146,13 +231,13 @@ try {
       const round=n=>Number(n.toFixed(2));
       return {frames,fps:round(fps),p95:round(deltas[Math.ceil(.95*frames)-1]),
         max:round(deltas.at(-1)),slowestFrame,over50:deltas.filter(t=>t>50).length,maxPending};
-    },start);
+    },{start,offset});
     console.log('Moving approach',report.approach);
   }
   for(const name of selected.length?selected:Object.keys(cameras)){
     const data=cameras[name];assert.ok(data,name);
     await page.evaluate(args=>frameAt(args,false),data);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready);
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
     await page.evaluate(args=>frameAt(args,true),data);
     await page.waitForTimeout(450);
     // Let outstanding depth queries resolve before measuring submission.
@@ -166,7 +251,7 @@ try {
     if(device.hdr && report.quality==='high' && ['street','grove','lake'].includes(name)){
       assert.equal(stats.mirrored,name==='lake',name+' reflection visibility');
     }
-    await page.screenshot({path:dir+'/'+name+'.jpg',quality:96});
+    await page.screenshot({path:dir+'/'+name+'.jpg',quality:process.env.FRAME_THUMBNAIL?83:96});
     const timing=samples?await page.evaluate(async ({data,samples})=>{
       const deltas=[];
       let previous;

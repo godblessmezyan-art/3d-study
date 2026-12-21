@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import {influence} from './atlas.js';
 import { SIZE, WATER, region } from './land.js';
 
 // Reuse the bed vertices, winding and LOD of the actual terrain. The fragment
@@ -20,10 +21,10 @@ function surface(tile) {
   const biomes=new Uint8Array((n+1)**2*3);
   for(let j=0;j<=n;j++) for(let i=0;i<=n;i++) {
     const pos=3*(j*(n+1)+i);
-    const {kind,w}=region((tile.cx+i/n)*SIZE,(tile.cz+j/n)*SIZE);
-    if(kind===5) biomes[pos]=255*w;
-    if(kind===3) biomes[pos+1]=255*w;
-    if(kind===6) biomes[pos+2]=255*w;
+    const climate=region((tile.cx+i/n)*SIZE,(tile.cz+j/n)*SIZE);
+    biomes[pos]=255*influence(climate,5);
+    biomes[pos+1]=255*influence(climate,3);
+    biomes[pos+2]=255*influence(climate,6);
   }
   geometry.setAttribute('province',new T.BufferAttribute(biomes,3,true));
   geometry.boundingSphere=new T.Sphere(new T.Vector3(SIZE/2,WATER,SIZE/2),SIZE*.71);
@@ -255,7 +256,7 @@ export function createWater(scene,detail) {
       // the wave distortion. Reproject with the matching texture matrix for
       // at most one frame. Always refresh on cuts, zoom or origin changes.
       const reuse=this.userData.dawn && camera.position.y>55 && now>lastShot &&
-        now-lastShot<.04 && travel>.001 && travel<3 &&
+        now-lastShot<.04 && travel<3 &&
         Math.abs(lastRotation.dot(camera.quaternion))>.99996 &&
         camera.fov===lastFov && camera.aspect===lastAspect;
       if(reuse) lastShot=-Infinity;
@@ -278,6 +279,7 @@ export function createWater(scene,detail) {
     if(p?.open) p.gl.beginQuery(p.gl.ANY_SAMPLES_PASSED,p.query);
   }
   return {
+    material,
     add(group,tile){
       setHeights(tile);
       group.userData.waterCell={cx:tile.cx,cz:tile.cz,lod:tile.lod};

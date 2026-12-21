@@ -50,6 +50,7 @@ class PreviewTests(unittest.TestCase):
                     receive.unpack(package(bad_name), root)
             with self.assertRaises(ValueError):
                 receive.unpack(package("assets/broken.js"), root)
+            receive.unpack(package("assets/silvermere.glb"), root)
 
     @unittest.skipUnless(hasattr(receive.os, "getuid"), "POSIX release lock")
     def test_atomic_publication(self):

@@ -1,14 +1,16 @@
 import { capitals } from '../atlas.js';
 import { planFor } from '../heritage/plan.js';
+import { plainRadius } from '../heritage/bounds.js';
 
 // Bake the actual farm plan once per worker, in metre-wide cells. The
 // exclusion margin covers both cell rounding and the outer wildflower
 // sprays. Farm lanes, stoops and the port stay clear at every camera LOD.
 let exclusion;
-const cell=(x,z)=>256+Math.round(x)+512*(256+Math.round(z));
+const half=plainRadius+8;
+const cell=(x,z)=>half+Math.round(x)+2*half*(half+Math.round(z));
 
 function bake() {
-  const mask=new Uint8Array(512*512);
+  const mask=new Uint8Array(4*half*half);
   const {lots,fields,lanes,mills,roads}=planFor(capitals[0]);
   function reserve({x,z,a,w,d},margin=1.5) {
     const ux=Math.cos(a),uz=-Math.sin(a);
@@ -37,7 +39,7 @@ function bake() {
 }
 
 export function farmVerge({u,v,d}) {
-  if(d<=144 || d>=230) return false;
+  if(d<=300 || d>=plainRadius) return false;
   exclusion??=bake();
   return !exclusion[cell(u,v)];
 }

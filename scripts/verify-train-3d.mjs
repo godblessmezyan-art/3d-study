@@ -11,7 +11,8 @@ function run(n) { for(let i=0;i<n;i++) d.update(.08); }
 function visit(dest) {
   d.navigate(dest);
   let i=0;
-  for(;i<3000 && !t.landed;i++) {
+  const timeout=3000+Math.ceil(distance(t,dest.port)/8);
+  for(;i<timeout && !t.landed;i++) {
     d.update(.1);
     assert.ok(Number.isFinite(t.y+t.x+t.z+t.yaw));
     assert.ok(t.y>=surface(t.x,t.z)-.18,'clearance');
@@ -123,6 +124,71 @@ d.land();run(250);
 assert.ok(t.landed && distance(t,wilderness)>0 && distance(t,wilderness)<=64);
 assert.ok(Math.abs(t.y-ground(t.x,t.z))<.01 && t.altitude===0);
 console.log('manual takeover, bounded survey, obstacle recheck, wild landing and island rim OK');
+
+// A landed carriage must ignore brakes and steering until the pilot lifts off.
+const parked={x:t.x,y:t.y,z:t.z,yaw:t.yaw};
+d.keys.add('KeyS');run(30);d.keys.delete('KeyS');
+assert.ok(t.landed && distance(t,parked)===0 && Math.abs(t.y-parked.y)<.001,'brake cannot drag a parked train');
+d.keys.add('KeyA');run(20);d.keys.clear();
+assert.ok(t.landed && Math.abs(t.yaw-parked.yaw)<.001 && distance(t,parked)===0,'steering cannot move a parked train');
+
+// Manual traction responds promptly, holds power through the ramp, and
+// coasts with inertia once released. Braking distance matches the HUD.
+const c=createFlightControl(()=>{}), car=c.train;
+c.overlook({x:0,y:600,z:0,yaw:0});
+car.x=0;car.z=0;
+c.keys.add('KeyW');for(let i=0;i<100;i++) c.update(.02);
+assert.ok(car.speed>12 && car.speed<22,'manual traction '+car.speed.toFixed(2));
+assert.ok(car.power>.9,'traction power '+car.power.toFixed(2));
+c.keys.delete('KeyW');
+const released=car.speed;
+for(let i=0;i<100;i++) c.update(.02);
+assert.ok(car.power<.001 && car.brake<.001,'coasting reports neither traction nor brake');
+assert.ok(car.speed<released+1.5 && car.speed>released-2,'coasting keeps momentum');
+const braking=car.speed, stopX=car.x, stopZ=car.z, predicted=car.stoppingDistance;
+c.keys.add('KeyS');
+let brakeFrames=0;
+while(car.speed>0 && brakeFrames<600){c.update(.02);brakeFrames++;}
+const stoppedAt=Math.hypot(car.x-stopX,car.z-stopZ);
+assert.ok(car.speed===0 && stoppedAt>0,'service brake stops the train');
+assert.ok(stoppedAt<=predicted*1.12,'braking distance advisory '+stoppedAt.toFixed(1)+' vs '+predicted.toFixed(1));
+for(let i=0;i<20;i++) c.update(.02);
+assert.ok(car.speed===0 && Math.hypot(car.x-stopX,car.z-stopZ)===stoppedAt,'holding the brake never reverses');
+c.keys.delete('KeyS');c.update(.02);
+c.keys.add('KeyS');for(let i=0;i<100;i++) c.update(.02);
+assert.ok(car.speed<-6,'a fresh brake pull from rest reverses '+car.speed.toFixed(2));
+c.keys.delete('KeyS');c.update(.02);
+c.keys.add('KeyW');
+for(let i=0;i<250 && car.speed!==0;i++) c.update(.02);
+assert.ok(car.speed===0,'holding forward traction brakes a reverse without flipping direction');
+c.keys.delete('KeyW');c.update(.02);
+c.keys.add('KeyW');for(let i=0;i<60;i++) c.update(.02);
+assert.ok(car.speed>3,'a fresh traction pull accelerates forward');
+c.keys.clear();
+
+// Speed-dependent steering: the nose pivots freely while hovering, but a
+// fast turn needs a wide arc and banks the cabin.
+c.overlook({x:0,y:600,z:0,yaw:0});
+c.keys.add('KeyA');for(let i=0;i<50;i++) c.update(.02);
+const hoverYaw=car.yaw;
+assert.ok(hoverYaw>.45 && Math.abs(car.steer)>.9,'hover pivot '+hoverYaw.toFixed(2));
+c.keys.clear();c.overlook({x:0,y:600,z:0,yaw:0});
+c.speed(70);
+for(let i=0;i<1200 && Math.abs(car.speed-70)>.01;i++) c.update(.02);
+for(let i=0;i<120;i++) c.update(.02);
+c.keys.add('KeyA');for(let i=0;i<180;i++) c.update(.02);
+const before=car.yaw;c.update(.02);
+const rate=Math.abs(Math.atan2(Math.sin(car.yaw-before),Math.cos(car.yaw-before)))/.02;
+assert.ok(rate<.3,'fast steering radius '+(70/Math.max(rate,1e-6)).toFixed(0)+'m');
+assert.ok(car.steer>.9 && car.roll>.08,'bank into turn '+car.roll.toFixed(3));
+c.keys.clear();
+// A governor cruise holds its set speed and can be cancelled to a hover.
+c.overlook({x:0,y:600,z:0,yaw:0});
+c.speed(24);for(let i=0;i<400;i++) c.update(.02);
+assert.ok(Math.abs(car.speed-24)<.05,'governor holds cruise '+car.speed.toFixed(2));
+c.stop();for(let i=0;i<400 && car.speed>0;i++) c.update(.02);
+assert.ok(car.speed===0 && car.governor && car.target===0,'stop engages the holding brake');
+console.log('manual traction, coasting, service brake, reverse interlock and speed-dependent steering OK');
 const start=site(0,0);
 for(let i=0;i<380;i++) site(i,-500);
 assert.deepEqual(start,site(0,0));

@@ -25,7 +25,10 @@ coverage/
 # ---- 临时文件 ----
 *.log
 .tmp/
+__pycache__/
 .wrangler/
 runtime-data/
 git-mirror/
 dist-train/
+# Optional personal recording for the train player
+/apps/web/train/assets/snow.mp3

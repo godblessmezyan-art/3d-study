@@ -5,6 +5,8 @@ import {capitals} from '../apps/web/train/atlas.js';
 import {createCivilization} from '../apps/web/train/civilization.js';
 import {surface,createFlightControl} from '../apps/web/train/navigation.js';
 import {riseAt} from '../apps/web/train/heritage/hill.js';
+import {localPoint} from '../apps/web/train/heritage/wards.js';
+import {routines} from '../apps/web/train/heritage/routines.js';
 
 const T=createRequire(new URL('../apps/web/package.json',import.meta.url))('three');
 const scene=new T.Scene(), cities=createCivilization(scene);
@@ -47,6 +49,64 @@ assert.ok(first.lots.length>=300);
 assert.equal(first.fields.filter(f=>f.crop===2).length,7);
 for(const [x,y,z] of first.trees) assert.equal(y,riseAt(x,z));
 const home=capitals[0];
+function checkOuterCity(model) {
+  assert.ok(first.lots.filter(l=>l.type!=='garden').length>=750);
+  assert.equal(first.wards.length,6);
+  assert.equal(first.booths.length,20);
+  assert.ok(first.lines.length>20);
+  const blocked=(x,z)=>cities.blocked(home.x+x,home.z+z);
+  for(const {x,z} of first.walls) assert.ok(blocked(x,z),'missing tower');
+  for(const {x,z,a,d,w} of [...first.lots,...first.fields]) if(Math.hypot(x,z)>151){
+    for(const u of [-d/2,d/2]) for(const v of [-w/2,w/2]){
+      const p=localPoint({x,z,a},u,v);
+      assert.ok(Math.abs(surface(home.x+p.x,home.z+p.z)-home.y)<.001,'unsupported outer lot');
+    }
+  }
+  // Walk a 1 m lattice, starting on the train steps. Search within the
+  // walls' radius, and check both sides of every booth, not just its centre.
+  const side=641, mid=320, cell=(x,z)=>Math.round(x)+mid+(Math.round(z)+mid)*side;
+  const seen=new Uint8Array(side*side),queue=[cell(175,-4)];
+  seen[queue[0]]=1;
+  for(let i=0;i<queue.length;i++){
+    for(const d of [1,-1,side,-side]){
+      const j=queue[i]+d;
+      if(seen[j]) continue;
+      const x=j%side-mid,z=Math.floor(j/side)-mid;
+      seen[j]=2;
+      if(x*x+z*z>310**2 || blocked(x,z)) continue;
+      seen[j]=1;
+      queue.push(j);
+    }
+  }
+  for(const ward of first.wards) {
+    const p=localPoint(ward,ward.sector===3?20:-7,0);
+    assert.equal(seen[cell(p.x,p.z)],1,'no path to '+ward.name);
+  }
+  for(const booth of first.booths){
+    for(const v of [-1,1]){
+      const p=localPoint(booth,2.88,v);
+      assert.equal(seen[cell(p.x,p.z)],1,'no path to '+booth.ware);
+    }
+  }
+  const extra=routines(first);
+  assert.ok(extra.length>=180 && extra.filter(p=>p.late).length>=30);
+  for(const r of extra) for(let t=0;t<=460;t+=1.25){
+    const [x,z,,yaw,step,stride]=r.pose(t);
+    assert.ok(Number.isFinite(yaw+step) && stride>=0 && stride<=1);
+    if(r.role==='vendor') continue; // Staff are inside their counter's footprint.
+    assert.ok(!blocked(x,z),'blocked pedestrian '+r.index+' at '+t);
+    if(stride>.06) {
+      const [u,v]=r.pose(t+.001);
+      assert.ok((u-x)*Math.sin(yaw)+(v-z)*Math.cos(yaw)>0,'wrong orientation '+r.index);
+    }
+  }
+  const angle=name=>Array.from(model.getObjectByName(name).instanceMatrix.array);
+  const minute=angle('minuteHand'),hour=angle('hourHand');
+  cities.update(home.x,home.z,0,0,0,0,false,home.y,9.25);
+  assert.notDeepEqual(minute,angle('minuteHand'));
+  assert.notDeepEqual(hour,angle('hourHand'));
+  console.log('Dawn access',first.wards.length,'wards',first.booths.length,'stalls',extra.length,'extra residents');
+}
 // Starting outside the detail band must not put the standby model in
 // the scene. Reuse it on the way in, release both on region unload.
 cities.update(home.x+705,home.z,0,0,0,0,false);
@@ -170,6 +230,7 @@ assert.notEqual(cities.capitalModel(),prepared,'unloaded models must leave the c
 assert.ok(full.length>4);
 assert.ok(full.every(([n,t],i)=>n===compact[i][0] && t>compact[i][1]));
 assert.deepEqual(market(false),full);
+checkOuterCity(cities.capitalModel());
 const vine=first.fields.find(f=>f.crop===2);
 function grapeDetail(height) {
   cities.update(home.x+vine.x,home.z+vine.z,0,0,0,0,false,height);

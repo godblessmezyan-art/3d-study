@@ -260,7 +260,8 @@ export function farms(plan,part,block,frame,far,royal=false) {
       }
     }
   }
-  plan.lanes.forEach(({x,z,a,w,d},i)=>part('street',0xc39569,x,.021+(i%3)*.005,z,d,.07,w,a));
+  plan.lanes.forEach(({x,z,a,w,d,urban,court},i)=>part(court?'court':'street',urban?0xe1ceb4:0xc39569,x,
+    court?.091:urban?.063+(i%7)*.003:.021+(i%3)*.005,z,d,.07,w,a));
   for(const {x,z,a,d,zone} of plan.lots) if(zone===3) {
     const at=frame(x,z,a);
     at('street',0xc69d71,d*.5+3.31,.022,0,7.1,.042,2.12);

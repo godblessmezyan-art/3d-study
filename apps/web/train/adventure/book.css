@@ -1,0 +1,170 @@
+.journals {display:flex;gap:9px}
+#events-page {display:grid;grid-template-columns:158px 1fr;gap:18px;color:#c7d9d8}
+.event-list {display:grid;gap:6px}
+.event-list button {display:grid;gap:5px;text-align:left;padding:12px 16px;border-radius:8px;border:1px solid #ddcb9833}
+.event-list [aria-pressed=true] {background:#37645e71;border-color:#dbb473;box-shadow:inset 3px 0 #ebc57b}
+.event-list strong {color:#ffedc9;font:16px var(--serif)}
+#events-page small,#events-page aside {color:#a8cbc5;font-size:12px}
+#events-page aside {grid-column:1/-1;text-align:center;line-height:1.7}
+#events-page time {color:var(--gold);font-variant-numeric:tabular-nums}
+#events-page article {padding:18px;border-radius:10px;background:radial-gradient(ellipse at top right,#31666755,transparent 64%),#09182088}
+#events-page h3 {font:24px var(--serif);margin:9px 0;color:var(--cream);letter-spacing:.1em}
+#events-page p {font-size:14px;line-height:1.8;margin:14px 0}
+#events-page .event-pay {color:var(--gold);font-size:13px}
+#events-page footer {display:flex;flex-wrap:wrap;gap:7px;font-size:13px}
+#events-page footer button {padding:10px 15px;border-radius:22px;border:1px solid #efc47b66;color:#ffe4af}
+#events-page footer button:first-child {background:#32756277;color:#defbee;border-color:#87dcb89c}
+#events-page button:hover {background-color:#e9bc7622}
+#events-page button:disabled {opacity:.52;cursor:default}
+@media(max-width:620px) {
+  #events-page {grid-template-columns:1fr;gap:12px}
+  .event-list {grid-template-columns:repeat(3,1fr)}
+  .event-list button {padding:9px 2px;text-align:center}
+  .event-list strong {font-size:14px}
+  #events-page article {padding:14px}
+  #events-page p {margin:10px 0}
+  #events-page footer button {padding:10px}
+}
+.journals #saints-open,#adventure-open {
+  flex:1;white-space:nowrap;margin:-6px 0 14px;padding:10px 14px;
+  font-size:14px;text-align:left;border:1px solid #e8c7864d;border-radius:8px;
+}
+#adventure-open {color:#9de3cc;background:linear-gradient(110deg,#24645366,#24645318);border-color:#91dcb347}
+#route.local .journals,#adventure [hidden],#errand-guide[hidden] {display:none}
+#errand-guide {
+  max-width:88vw;pointer-events:auto;
+  white-space:nowrap;color:#ffdfa2;padding:10px 18px;font-size:13px;
+}
+#errand-guide span {display:inline-block;color:#92ebcb;font-size:16px}
+#adventure {
+  width:min(94vw,746px);max-height:94dvh;padding:25px 27px 14px;
+  background:radial-gradient(ellipse at 0 0,#213f44,#10252f 45%,#0a1821 90%);
+  border:1px solid #ceaf764f;box-shadow:inset 0 0 0 5px #07171b77,0 16px 80px #050d1a99;
+}
+#adventure::backdrop {background:#030d15a3}
+#adventure header small {color:#d8ba80;font-size:11px;letter-spacing:.18em}
+#adventure h2 {margin-top:4px}
+#balance {color:var(--gold);font:16px var(--serif);margin:0 18px 0 auto}
+#balance::before {content:"✦";display:inline-grid;place-items:center;font-size:12px;
+  border:1px solid #edc776;outline:1px solid #ad853d;outline-offset:2px;border-radius:50%;
+  width:16px;height:16px;margin-right:10px;background:#79501e;color:#ffe5a5}
+#adventure nav {display:flex;gap:24px;align-items:center;border-bottom:1px solid #d9bc8140;margin-bottom:16px}
+#adventure nav button {font-size:14px;padding:5px 0 10px;border-bottom:2px solid transparent;color:#b6ccd0}
+#adventure nav [aria-pressed=true] {color:var(--gold);border-bottom-color:#eabe7d}
+#seals {color:#a3bfbe;margin-left:auto;font-size:12px}
+#job-page {display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px}
+#job-list {display:flex;flex-direction:column;gap:10px}
+#room-routes {grid-column:1/-1;display:flex;gap:10px}
+#room-routes button {flex:1;font-size:13px;color:#ffe4ae;background:#221e1866;border:1px solid #d4a86261;border-radius:8px;padding:10px 4px}
+#room-routes button:hover,#room-routes button:focus-visible {background:#88673742;border-color:#e4b465}
+@media(max-width:520px){
+  #room-routes {gap:5px}
+  #room-routes button {font-size:12px;line-height:1.5;padding:8px 2px;text-wrap:balance}
+}
+#job-list button {text-align:left;display:grid;gap:7px;padding:16px;border:1px solid #c7dfd222;border-radius:10px;background:#cadeda06}
+#job-list small,#job-detail small {font-size:11px;letter-spacing:.06em;color:#d0b486}
+#job-list strong,.objective strong,.stock strong {font:normal 16px var(--serif);color:#ffeecd}
+#job-list span {font-size:12px;color:#a5cabc}
+#job-list [aria-pressed=true] {background:linear-gradient(108deg,#35605b8c,#16413d6b);border-color:#e3bf74ab;box-shadow:inset 3px 0 #e3bc78}
+.quest-image {position:relative;height:clamp(130px,24vh,206px);isolation:isolate;overflow:hidden;border-radius:10px}
+.quest-image img,.quest-image::after {position:absolute;width:100%;height:100%;inset:0;object-fit:cover;z-index:-2}
+.quest-image::after {content:'';background:linear-gradient(10deg,#07121afc,transparent 67%);z-index:-1}
+.quest-image div {position:absolute;bottom:14px;left:19px;text-shadow:0 2px 4px #030810}
+#job-detail small {color:#ffe0a6}
+#job-detail h3 {font:normal 24px var(--serif);letter-spacing:.12em;margin:4px 0 0}
+#job-detail p,#bag-page p {margin:12px 0;color:#c4d3d6;font-size:14px;line-height:1.7}
+.objective {border-left:2px solid #8dd8bd;padding:4px 11px;display:grid;gap:5px}
+.objective span,.stock small {font-size:12px;color:#aac2c3}
+#job-detail footer,.bag-title {display:flex;gap:10px;align-items:center;color:var(--gold);font-size:14px}
+#job-detail footer {border-top:1px solid #fddba127;padding-top:14px;margin-top:16px}
+#job-detail footer span {margin-right:auto}
+#job-detail button,.stock button {border:1px solid #ffda952e;border-radius:22px;padding:10px 15px;font-size:14px}
+#job-detail button:last-child,.stock button:nth-child(2) {color:#2c2015;background:linear-gradient(110deg,#ffe8b6,#daaf6b)}
+#job-detail button:last-child:hover,.stock button:not(:disabled):hover {filter:brightness(1.1)}
+#ledger-message {margin-top:7px;min-height:18px;font-size:12px;color:#a4dcc5}
+.bag-title {justify-content:space-between}
+.bag-title strong {font:18px var(--serif)}
+.stock {display:grid;grid-template-columns:1fr repeat(2,minmax(114px,24%));align-items:center;gap:12px;
+  border-block-start:1px solid #e2b86930;min-height:61px}
+.stock small {display:block;margin-top:4px}
+.stock span {color:#cfe1db;font-size:14px;text-align:right}
+@media(max-width:620px) {
+  #adventure {padding:18px 14px 9px}
+  #adventure header {margin-bottom:12px}
+  #adventure nav {gap:15px;margin-bottom:12px}
+  #job-page {grid-template-columns:1fr;gap:12px}
+  #job-list {flex-direction:row;gap:5px}
+  #job-list button {flex:1;padding:9px 4px;text-align:center;gap:4px}
+  #job-list strong {font-size:13px}
+  #job-list small {display:none}
+  #job-list span {font-size:11px}
+  #job-detail p,#bag-page p {font-size:13px;margin:9px 0}
+  #job-detail button,.stock button {font-size:13px;padding:10px 9px}
+  .quest-image {height:clamp(116px,21vh,175px)}
+  .stock {grid-template-columns:1fr repeat(2,minmax(68px,25%));gap:6px}
+  .stock span {font-size:11px}
+  .stock strong {font-size:14px}
+  .journals #saints-open,#adventure-open {font-size:12px;padding:11px 4px;text-align:center}
+  #job-detail footer {gap:6px;flex-wrap:wrap;font-size:13px}
+  #errand-guide {font-size:12px;padding:8px 12px}
+}
+@media(max-height:500px) {
+  #adventure {padding:13px 17px}
+  #adventure header {margin-bottom:6px}
+  .quest-image {height:102px}
+}
+#open-orders {font-size:14px;color:#9be0c2;padding:10px 0;text-align:left;width:100%;border-block:1px solid #ecbd7e30}
+#guild-page {color:#ccdbdc;font-size:14px}
+#guild-page strong {font:normal 17px var(--serif);color:var(--cream)}
+#guild-page .rank {display:flex;justify-content:flex-start;gap:22px;padding:14px 23px;
+  border:1px solid #dabe7f45;border-radius:10px;background:linear-gradient(115deg,#345b5566,#182b34)}
+#guild-page .rank strong {font-size:20px;color:var(--gold)}
+.rank div:last-child {flex:1}
+.rank span,.guild-heading span {font-size:13px;line-height:1.5;color:#c1d3d4}
+.rep-track {height:4px;border-radius:3px;background:#071f2a;margin:10px 0 6px}
+.rep-track i {background:linear-gradient(90deg,#c2965a,#ffe7a7);height:100%;display:block;border-radius:3px}
+.guild-star {width:53px;height:53px;line-height:49px;text-align:center;font-size:33px;position:relative;
+  border:1px solid #deae70;outline:1px dashed #edca86a1;outline-offset:4px;border-radius:50%;
+  box-shadow:inset 0 0 0 4px #17383c,inset 0 0 0 5px #dbb676;color:var(--gold)}
+.guild-heading,.request,.orders footer,.freight-news {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.guild-heading {margin:13px 0}
+#rotation {color:#91e1c7;font-variant-numeric:tabular-nums}
+.orders {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.orders article {border-radius:12px;overflow:hidden;background:#ffffff06;border:1px solid #f1d69530}
+.guild-place {position:relative;isolation:isolate;padding:38px 15px 12px;background:#213944}
+.guild-place img,.guild-place:after {position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:50% 43%}
+.guild-place:after {content:'';background:linear-gradient(0deg,#0d1d26,#071a2366 70%,#0a202322);z-index:-1}
+#guild-page .guild-place strong {font-size:19px;letter-spacing:.08em}
+.guild-place small {display:block;color:var(--gold);margin-top:4px;font-size:13px}
+.orders section {padding:14px}
+#guild-page .orders p {margin:6px 0;line-height:1.5;color:#b5cbcf}
+.request b {font-weight:normal;color:#ffdc94;white-space:nowrap}
+.orders footer {margin-top:12px}
+.orders button {min-height:38px;padding:0 13px;border:1px solid #c9b38055;border-radius:30px}
+.orders button:last-child {flex:1;color:#29231b;background:linear-gradient(125deg,#ffe9b6,#dfb169)}
+.orders button:last-child:disabled {background:#d2dad814;color:#e9efec}
+#guild-page .guild-rule {margin:12px 0;color:#b9d0cc}
+.freight-news {font-size:12px;color:#9cdcc4;border-top:1px solid #ddd0b932;padding-top:13px;flex-wrap:wrap}
+.freight-news + .freight-news {padding-top:6px;color:#b8c9d2;border-top:0}
+@media(max-width:620px) {
+  #guild-page .rank {gap:14px;padding:10px 14px}
+  #guild-page .rank strong {font-size:16px}
+  #guild-page,.rank span,#guild-page .guild-rule {font-size:12px}
+  .guild-star {width:34px;height:34px;font-size:22px;line-height:31px}
+  .orders {grid-template-columns:1fr;gap:9px}
+  .orders article {display:grid;grid-template-columns:32% 1fr}
+  .guild-place {padding:12px 7px;display:flex;flex-direction:column;justify-content:flex-end;text-wrap:balance}
+  .orders section {padding:10px}
+  #guild-page strong,#guild-page .guild-place strong {font-size:15px}
+  .guild-place small,#guild-page .orders p {font-size:11px}
+  .orders footer {margin-top:7px}
+  .orders button {padding-inline:9px}
+  #adventure nav {gap:13px}
+  .stock small {font-size:11px}
+}
+@media(max-width:410px) {
+  #seals {display:none}
+  #adventure nav {justify-content:space-between;padding:0 4px}
+  .request {flex-wrap:wrap}
+  #guild-page .orders strong {font-size:14px}
+}

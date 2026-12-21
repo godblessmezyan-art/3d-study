@@ -1,0 +1,55 @@
+{
+  "device": {
+    "gpu": "ANGLE (AMD, AMD Radeon 780M Graphics (0x00001900) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "hdr": true,
+    "samples": [
+      [
+        8,
+        4,
+        2,
+        1
+      ],
+      [
+        8,
+        4,
+        2,
+        1
+      ]
+    ]
+  },
+  "width": 1280,
+  "quality": "high",
+  "samples": 90,
+  "frames": {
+    "arches": {
+      "calls": 671,
+      "triangles": 2017812,
+      "geometries": 399,
+      "textures": 50,
+      "mirrored": true,
+      "fps": 59.79,
+      "p50": 16.7,
+      "p95": 19.4
+    },
+    "town": {
+      "calls": 729,
+      "triangles": 2248190,
+      "geometries": 460,
+      "textures": 50,
+      "mirrored": true,
+      "fps": 59.94,
+      "p50": 16.8,
+      "p95": 20.4
+    },
+    "weir": {
+      "calls": 376,
+      "triangles": 1353891,
+      "geometries": 451,
+      "textures": 50,
+      "mirrored": false,
+      "fps": 59.98,
+      "p50": 16.7,
+      "p95": 17.8
+    }
+  }
+}

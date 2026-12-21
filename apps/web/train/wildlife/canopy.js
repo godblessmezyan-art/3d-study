@@ -90,7 +90,26 @@ export function canopy(name,lod,variant) {
     }
     indices.push(start,start+1,start+2,start+2,start+1,start+3);
   }
-  if(name==='cypress') {
+  if(name==='willow') {
+    const fork=new V(.047,.39,-.06);
+    stem([new V(0,-.12,0),new V(-.028,.18,.02),fork],[.056,.031,.024],lod?5:9);
+    const count=lod===2?6:11;
+    for(let i=0;i<count;i++){
+      const a=i*2.4+random()*.6, c=Math.cos(a),s=Math.sin(a);
+      const h=.64+.26*random(),r=.17+.18*random();
+      const top=new V(c*r,h,s*r);
+      const tip=new V(c*(r+.12),h-.12,s*(r+.12));
+      stem([fork,new V(c*r*.49,h-.06,s*r*.49),top,tip],[.016,.012,.008,.003],lod?3:5);
+      const tint=new T.Color(0xe2ea97);
+      spray(1,top,a+1.57,.34,.235,.208,tint,1);
+      spray(0,top,a,1.48,.235,.21,tint,.86);
+      for(let j=0;j<(lod?3:8);j++) {
+        const b=a+random()-.5,l=.16+.18*random();
+        const p=new V(tip.x+.067*Math.cos(b+1.3*j),tip.y-l*.65,tip.z+.11*Math.sin(b+1.3*j));
+        spray(1,p,b+1.72,.14,.055+lod*.023,l,tint,.81+.28*random(),1.77);
+      }
+    }
+  } else if(name==='cypress') {
     // Italian cypress. Build the narrow ascending crown from side shoots
     // spiralling around the leader. Each spray has a raised spine and two
     // swept wings, so the silhouette holds up when seen from above.

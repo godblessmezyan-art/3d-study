@@ -104,18 +104,21 @@ export function createCivilization(scene,daylight){
   };
   function city(s,far){
     const [stoneColor,roof,gold,tile]=palettes[s.kind];
-    const group=new T.Group(), batches={}, obstacles=[], details=[], adaptive=[];
+    const group=new T.Group(), batches={}, obstacles=[], details=[], adaptive=[],hands=[];
     const o=new T.Object3D(),c=new T.Color();
     let iter=0;
     const rand=()=>randomAt(++iter,s.i,s.j+541);
     function part(name,color,x,y,z,w,h,d,angle=0,tilt=0,lean=0){
       const detail=frontage.has(name);
-      const cell=detail?55:name==='cordon'?96:0;
+      const trim=!far && s.id==='0,0' && Math.hypot(x,z)>150 &&
+        (name==='rib' || name==='board' || name==='cask' || name==='produce' ||
+          name==='pennant' || name==='linen' || name==='awning' && h<1 || name==='limestone' && Math.max(w,h,d)<3.5);
+      const cell=detail?55:name==='cordon'?96:trim?96:0;
       // Isolate thin mullions, brackets and battens. Keep the wide ledges
       // casting shadows, but avoid sub-texel slivers in the sun and lake.
       const slender=s.id==='0,0' && !far && name==='rib' &&
         ((w<.36 && d<.36) || (h<.36 && (w<.36 || d<.36)));
-      const bin=slender?'rib:trim':cell?name+':'+Math.floor(x/cell)+':'+Math.floor(z/cell):name;
+      const bin=cell?name+':'+Math.floor(x/cell)+':'+Math.floor(z/cell):slender?'rib:trim':name;
       const poses=batches[bin]??=[];
       o.position.set(x,y,z);o.rotation.set(tilt,angle,lean,'YXZ');
       o.scale.set(w,h,d);o.updateMatrix();
@@ -501,7 +504,7 @@ export function createCivilization(scene,daylight){
         }
       }
     }
-    const materials={...heritage.materials,needle:trim,oriel:trim,post:trim,lantern:lanterns,crown:leaves,shade:occlusion,lamp:lights,gold:trim,ring:trim,arch:trim,
+    const materials={...heritage.materials,hourHand:trim,minuteHand:trim,needle:trim,oriel:trim,post:trim,lantern:lanterns,crown:leaves,shade:occlusion,lamp:lights,gold:trim,ring:trim,arch:trim,
         sleeve:relic,hood:relic,robe:relic,gem:jewel,sail:fabric,deck:fabric,keel:fabric,rope:fabric};
     for(const [bin,poses] of Object.entries(batches)){
       const [key,i,j]=bin.split(':');
@@ -515,11 +518,17 @@ export function createCivilization(scene,daylight){
       mesh.name=bin;
       poses.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
       mesh.castShadow=mesh.receiveShadow=!far && key!=='lamp'&&key!=='shade';
-      if(['rotor','street','square','fruit','grain','promenade','produce'].includes(key)) mesh.castShadow=false;
-      if(bin==='rib:trim' || key==='pennant'){
+      if(['rotor','street','court','square','fruit','grain','promenade','produce'].includes(key)) mesh.castShadow=false;
+      if(key==='hourHand' || key==='minuteHand'){
+        hands.push({mesh,poses,period:key==='hourHand'?12:1});
+      } else if(bin==='rib:trim' || bin==='pennant'){
         mesh.castShadow=false;
         mesh.layers.set(1);
         if(key==='pennant') details.push({mesh,key,x:91,z:0});
+      } else if(j!==undefined && key!=='cordon' && !frontage.has(key)) {
+        mesh.castShadow=false;
+        mesh.layers.set(1);
+        details.push({mesh,key,x:(Number(i)+.5)*96,z:(Number(j)+.5)*96,outer:true});
       } else if(frontage.has(key)) {
         mesh.castShadow=false;
         mesh.layers.set(1);
@@ -532,9 +541,23 @@ export function createCivilization(scene,daylight){
       }
       group.add(mesh);
     }
-    return {s,far,group,obstacles,details,adaptive};
+    // Index rotated, padded footprints, including long walls and grape
+    // rows. A walking step needs only one cell even at a seam.
+    const grid=new Map();
+    for(const obstacle of obstacles){
+      const [x,z,w,d,sn,cs]=obstacle;
+      const dx=Math.abs(cs)*w+Math.abs(sn)*d, dz=Math.abs(sn)*w+Math.abs(cs)*d;
+      for(let i=Math.floor((x-dx)/24);i<=Math.floor((x+dx)/24);i++)
+        for(let j=Math.floor((z-dz)/24);j<=Math.floor((z+dz)/24);j++){
+          const key=i+64*j;
+          if(!grid.has(key)) grid.set(key,[]);
+          grid.get(key).push(obstacle);
+        }
+    }
+    return {s,far,group,obstacles:grid,details,adaptive,hands};
   }
   const active=new Map();
+  const rotation=new T.Matrix4(),hand=new T.Matrix4();
   // Retain only the alternate LOD of the home port, and only until its
   // region unloads. Detached groups never participate in collision tests.
   let standby;
@@ -548,6 +571,7 @@ export function createCivilization(scene,daylight){
     active.delete(record.s.id);
   }
   return {
+    shapes,masonry:heritage.materials,
     capitalModel(){
       const current=active.get('0,0');
       if(!current) return;
@@ -556,7 +580,7 @@ export function createCivilization(scene,daylight){
       standby.group.position.copy(current.group.position);
       return standby.group;
     },
-    update(x,z,ox,oz,time,night,low,height=0){
+    update(x,z,ox,oz,time,night,low,height=0,hour=9){
       heritage.update(night,time);
       lights.color.setScalar(.081+night*3.3);
       lanterns.emissiveIntensity=.24+night*2.8;
@@ -583,9 +607,14 @@ export function createCivilization(scene,daylight){
           scene.add(item.group);
           active.set(s.id,item);
         }
+        for(const {mesh,poses,period} of item.hands){
+          rotation.makeRotationX(TAU*hour/period);
+          poses.forEach(([pose],i)=>mesh.setMatrixAt(i,hand.multiplyMatrices(pose,rotation)));
+          mesh.instanceMatrix.needsUpdate=true;
+        }
         for(const detail of item.details){
           const flowers=detail.key==='flowerBox', flags=detail.key==='pennant';
-          const reach=flags?160:flowers?(low?0:71):low?58:104;
+          const reach=detail.outer?(low?103:154):flags?160:flowers?(low?0:71):low?58:104;
           detail.mesh.visible=Math.hypot(x-s.x-detail.x,z-s.z-detail.z,height-s.y-12)<reach;
           detail.mesh.geometry=low && compact[detail.key] ? compact[detail.key] : shapes[detail.key];
         }
@@ -598,12 +627,12 @@ export function createCivilization(scene,daylight){
         item.group.position.set(s.x-ox,s.y,s.z-oz);
       }
     },
-    blocked(x,z){
+    blocked(x,z,margin=0){
       for(const {s,obstacles} of active.values()){
         const dx=x-s.x,dz=z-s.z;
-        if(Math.abs(dx)>230||Math.abs(dz)>230) continue;
-        if (obstacles.some(([u,v,w,d,sn,cs])=>
-          Math.abs((dx-u)*cs-(dz-v)*sn)<w && Math.abs((dx-u)*sn+(dz-v)*cs)<d)) return true;
+        const cell=obstacles.get(Math.floor(dx/24)+64*Math.floor(dz/24));
+        if (cell?.some(([u,v,w,d,sn,cs])=>
+          Math.abs((dx-u)*cs-(dz-v)*sn)<w+margin && Math.abs((dx-u)*sn+(dz-v)*cs)<d+margin)) return true;
       }
       return false;
     },

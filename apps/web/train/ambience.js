@@ -1,4 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
+import {abbey,insideFrost} from './frost/plan.js';
+import {drops,stream} from './mere/plan.js';
 
 // Keep Web Audio's listener at the origin. Transform each emitter to the
 // listener frame so that moving the world origin introduces no audio jump.
@@ -104,9 +106,20 @@ function engine() {
     return true;
   }
 
+  const belfry=ctx.createPanner();
+  belfry.panningModel='equalpower';
+  belfry.refDistance=34;
+  belfry.connect(mix);
+  let lastBell=-30;
   const rain=sustain(mix,'highpass',1900);
+  const falls=ctx.createPanner();
+  falls.panningModel='equalpower';
+  falls.refDistance=24;
+  falls.connect(mix);
+  const rumble=sustain(falls,'lowpass',585),spray=sustain(falls,'bandpass',2550);
+  const source=stream(drops[1]);
   let lastThunder=-5;
-  function update(camera,trainGroup,speed,outside,night,walking,precipitation=0,thunder=false) {
+  function update(camera,trainGroup,train,outside,night,walking,precipitation=0,thunder=false,world) {
     const now = ctx.currentTime;
     const dt = prev < 0 ? 0 : Math.min(.25,now-prev);
     prev = now;
@@ -134,22 +147,46 @@ function engine() {
     }
     pos.copy(song);
     place(woods);
+    if(world){
+      pos.set(drops[1]-world.x,source.y-world.y,source.z-world.z);
+      const gain=Math.max(0,1-pos.length()/245)*(outside?1:.25);
+      smooth(rumble.amp,.31*gain,.24);
+      smooth(spray.amp,.105*gain,.24);
+      if(gain>0) place(falls);
+    }
 
-    const v = Math.abs(speed);
-    const load = Math.min(v/35,1);
+    const pass=world && insideFrost(world.x,world.z);
+    if(world){
+      pos.set(abbey.x-world.x,abbey.y+21-world.y,abbey.z-world.z);
+      const near=Math.max(0,1-pos.length()/185);
+      if(near){
+        place(belfry);
+        if(now-lastBell>34){
+          lastBell=now;
+          for(const [i,hz] of [196,392,478,588,821].entries()){
+            const gain=near*(outside?.043:.012)/(1+i);
+            pulse(belfry,'sine',hz,hz*.998,gain,now,.026,5.1);
+            pulse(belfry,'sine',hz*1.5,hz*1.495,gain*.62,now+1.65,.032,4.6);
+          }
+        }
+      }
+    }
+    const v = Math.abs(train.speed);
+    const load = Math.min(v/80,1);
+    const effort = Math.min(1,train.power+Math.abs(train.climb)/60);
     const moving = Math.min(v/2,1);
     hornGain = outside ? 1 : .6;
-    smooth(motor.pitch, 46 + 26*load);
-    smooth(motor.amp,.007 + .021*load);
-    smooth(gears.pitch, 105 + 113*load);
-    smooth(gears.amp,.009*moving + .002*load);
+    smooth(motor.pitch, 46 + 30*load + 11*effort);
+    smooth(motor.amp,.007 + .012*load + .017*effort);
+    smooth(gears.pitch, 105 + 140*load);
+    smooth(gears.amp,.005*moving + .008*effort);
     smooth(rolling.pitch, 164 + 160*load);
     smooth(rolling.amp,(.20*moving+.33*load)*(outside?1:.77));
-    smooth(hiss.pitch,520 + 840*load);
-    smooth(hiss.amp,(.02*moving+.075*load)*(outside?1:.42));
+    smooth(hiss.pitch,520 + 840*load + 620*train.brake);
+    smooth(hiss.amp,(.02*moving+.075*load+.23*train.brake)*(outside?1:.42));
     for (const [i,wind] of breeze.entries()) {
       const gust = .5+.29*Math.sin(.43*now+2*i)+.21*Math.sin(now*.78-i);
-      smooth(wind.pitch,(outside?420:235)+gust*330,.25);
+      smooth(wind.pitch,(outside?420:235)+gust*(pass?580:330),.25);
       smooth(wind.amp,(outside?.09:.023)*(.5+gust)+.051*load,.25);
     }
 
@@ -166,7 +203,7 @@ function engine() {
       pulse(mix,'lowpass',outside ? 1400 : 515,204,.17,now,.02,.22);
       pulse(mix,'sine',114,66,.011,now,.012,.21);
     }
-    if (now >= chirp) {
+    if (!pass && now >= chirp) {
       chirp = now + 3 + Math.random()*8;
       const side = Math.random()*Math.PI*2;
       song.set(14*Math.sin(side),5,14*Math.cos(side));

@@ -2,9 +2,18 @@ import './style.css';
 import { gsap } from 'gsap';
 import { icon } from './icons.js';
 import { createReader } from './reader.js';
-import { createFlightControl, distance } from './navigation.js';
+import { createFlightControl, distance, surface } from './navigation.js';
+import { landingRange } from './landing.js';
 import { createChart } from './chart.js';
+import {createBook} from './adventure/book.js';
+import {currentMarket} from './adventure/ledger.js';
+import { overlook as frostView } from './frost/plan.js';
+import { overlook } from './mere/plan.js';
+import { overlook as valleyView } from './valley/plan.js';
 import { createAmbience } from './ambience.js';
+import { createOnline } from './online.js';
+import { createMusic } from './music.js';
+import { createWorldDebugPanel } from './world-debug.js';
 
 const $ = id => document.getElementById(id);
 const root = $('train'), canvas = $('scene');
@@ -24,13 +33,50 @@ const settings = {
 };
 let hour = 8.6, cycle = +pref('cycle',1);
 let world, motion, title='无尽旅途', mode='seat', lastView='seat';
+const worldDebug = createWorldDebugPanel({
+  getWorld: () => world,
+  getPosition: () => motion?.location?.() || train,
+});
+const music = createMusic({
+  volume:+pref('musicVolume',.56), saveVolume:v=>save('musicVolume',v),
+  send:state=>{if(multiplayer.connected) multiplayer.sendMusic(state);},notice,releaseInput,
+});
+const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge')});
+const multiplayer=online.client;
 const touch = matchMedia('(pointer:coarse)');
 const fingers = new Map();
 let peeking=false, busy=false, feedback, menu='', pendingExit=false;
 let time=0, prev=performance.now(), lastDraw=0, costly=0, firstFrame=false;
+let leverDrag=null, surveyPointer=null, surveyTimer=0, hoverAt=0, surveyBackdrop=null, surveyBackdropKey='';
 const stopped = () => train.landed;
-const chart=createChart(drive,()=>motion?.location()||train, (region,warp)=>{
+const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking) return;
+  if(view==='landmark') {
+    const stop=region.stop,portrait=innerWidth<innerHeight;
+    const lift=({city:54,mount:34,lotus:46,skybridge:34,port:32,fort:29})[region.key]??23;
+    drive.overlook({...stop,y:region.y+region.height*.43+lift+(portrait?17:0)});
+    if(mode==='view') motion.go('view',true);
+    else go('view');
+    motion.frameLandmark(region);
+    return notice(region.name+' · 按 L 降落，下车后可在巡礼手记开启引路');
+  }
+  if(view==='valley') {
+    drive.overlook(valleyView);
+    if(mode==='view') motion.go('view',true);
+    else go('view');
+    motion.drag(.19,.39);
+    motion.zoom(18);
+    return notice('南岭驿站 · 按 L 降落，沿车门旁的小路向南前往贸易镇');
+  }
+  if(view==='mere' || view==='frost') {
+    const frost=view==='frost';
+    drive.overlook(frost?frostView:overlook);
+    if(mode==='view') motion.go('view',true);
+    else go('view');
+    motion.drag(frost ? 1.02 : .96,frost ? .127 : .095);
+    motion.zoom(frost?22:17);
+    return notice(frost?'霜冠峡谷 · 过雪桥，沿西坡古道登上观星台':'银镜湖 · 东岸村落沿山路通向驿站和观景亭');
+  }
   if(warp) {
     drive.approach(region);
     go('seat');
@@ -40,13 +86,115 @@ const chart=createChart(drive,()=>motion?.location()||train, (region,warp)=>{
     drive.navigate(region);
     if(mode==='door') go('cab');
   }
-},notice);
+},notice,()=>world?.stageTwo);
+const book=createBook({
+  world:()=>world,chart,hour:()=>hour,release:releaseInput,notice,
+  player:()=>motion.crossing?{...motion.location(),walking:false}:motion.location(),
+});
+const landingDialog=$('landing-chart');
+const terrainChart=$('terrain-chart');
+const terrainContext=terrainChart.getContext('2d');
+const surveyState={yaw:0,selected:null,points:[],origin:{x:0,z:0}};
+const yawDegrees=yaw=>((360-yaw*180/Math.PI)%360+360)%360;
+function surveyCoordinates(event) {
+  const rect=terrainChart.getBoundingClientRect();
+  const scale=landingRange/(Math.min(rect.width,rect.height)*.47);
+  return {x:(event.clientX-(rect.left+rect.width/2))*scale,z:(event.clientY-(rect.top+rect.height/2))*scale};
+}
+function surveyBackdropCanvas() {
+  if(!surveyBackdrop) {
+    surveyBackdrop=document.createElement('canvas');
+    surveyBackdrop.width=surveyBackdrop.height=terrainChart.width;
+  }
+  const key=surveyState.origin.x+','+surveyState.origin.z;
+  if(surveyBackdropKey===key) return surveyBackdrop;
+  surveyBackdropKey=key;
+  const ctx=surveyBackdrop.getContext('2d'), size=surveyBackdrop.width, half=size/2;
+  ctx.fillStyle='#0d242c';ctx.fillRect(0,0,size,size);
+  const cells=28, step=landingRange*2/cells;
+  for(let j=0;j<cells;j++) for(let i=0;i<cells;i++) {
+    const x=(i+.5)/cells*landingRange*2-landingRange;
+    const z=(j+.5)/cells*landingRange*2-landingRange;
+    if(Math.hypot(x,z)>landingRange) continue;
+    const h=surface(surveyState.origin.x+x,surveyState.origin.z+z);
+    const water=h<-1.4;
+    ctx.fillStyle=water?'#17414b':'hsl('+Math.max(28,112-h*2)+' 27% '+Math.max(18,39-h*.08)+'%)';
+    ctx.fillRect((x+landingRange)/step*size,(z+landingRange)/step*size,Math.ceil(size/cells)+1,Math.ceil(size/cells)+1);
+  }
+  ctx.strokeStyle='#d9bd7a55';ctx.lineWidth=2;ctx.beginPath();ctx.arc(half,half,half*.94,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle='#e9d39433';ctx.beginPath();ctx.moveTo(half,20);ctx.lineTo(half,size-20);ctx.moveTo(20,half);ctx.lineTo(size-20,half);ctx.stroke();
+  return surveyBackdrop;
+}
+function drawSurvey() {
+  const ctx=terrainContext, size=terrainChart.width, half=size/2;
+  ctx.drawImage(surveyBackdropCanvas(),0,0);
+  for(const point of surveyState.points) {
+    const px=half+point.x/landingRange*half*.94, pz=half+point.z/landingRange*half*.94;
+    ctx.fillStyle=point.issue?'#d76e6077':'#bce9bdcc';
+    ctx.beginPath();ctx.arc(px,pz,point.issue?3.2:4.3,0,Math.PI*2);ctx.fill();
+  }
+  if(surveyState.selected) {
+    const {x,z}=surveyState.selected,px=half+x/landingRange*half*.94,pz=half+z/landingRange*half*.94;
+    ctx.strokeStyle='#ffd98d';ctx.lineWidth=3;ctx.beginPath();ctx.arc(px,pz,10,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(px-15,pz);ctx.lineTo(px+15,pz);ctx.moveTo(px,pz-15);ctx.lineTo(px,pz+15);ctx.stroke();
+  }
+  ctx.fillStyle='#ffe5a8';ctx.font='bold 22px Georgia';ctx.textAlign='center';ctx.fillText('▲',half,half-9);
+}
+function updateSurveyReadout() {
+  $('azimuth').value=String(Math.round(yawDegrees(surveyState.yaw))).padStart(3,'0')+'°';
+  $('orientation').value=Math.round(yawDegrees(surveyState.yaw));
+  const selected=surveyState.selected;
+  $('touchdown').disabled=!selected || !!selected.issue;
+  $('site-readout').textContent=selected
+    ? (selected.issue ? '不可降落 · '+selected.issue : '落点 '+Math.round(selected.x)+' m / '+Math.round(selected.z)+' m · 海拔 '+Math.round(selected.y)+' m')
+    : '请选择一个绿色落点';
+  drawSurvey();
+}
+function recheckSelected() {
+  if(!surveyState.selected) return;
+  const {x,z}=surveyState.selected, center=surveyState.origin;
+  surveyState.selected={...drive.checkSite(center.x+x,center.z+z,surveyState.yaw),x,z};
+}
+function rebuildSurvey() {
+  clearTimeout(surveyTimer);
+  surveyTimer=0;
+  surveyState.points=[];
+  const center=surveyState.origin, step=16;
+  for(let x=-landingRange;x<=landingRange;x+=step) for(let z=-landingRange;z<=landingRange;z+=step) {
+    if(Math.hypot(x,z)>landingRange) continue;
+    surveyState.points.push({...drive.checkSite(center.x+x,center.z+z,surveyState.yaw),x,z});
+  }
+  recheckSelected();
+  updateSurveyReadout();
+}
+function chooseSurveyPoint(event) {
+  const {x,z}=surveyCoordinates(event);
+  if(Math.hypot(x,z)>landingRange) return;
+  surveyState.selected={...drive.checkSite(surveyState.origin.x+x,surveyState.origin.z+z,surveyState.yaw),x,z};
+  updateSurveyReadout();
+}
+function openLandingChart() {
+  if(mode!=='cab') return notice('请在驾驶舱打开近地测绘');
+  if(!drive.steady || train.landed) return notice('请先悬停，等列车稳定后再选择落点');
+  surveyState.origin={x:train.x,z:train.z};
+  surveyState.yaw=train.yaw;
+  surveyState.selected=null;
+  landingDialog.showModal();
+  rebuildSurvey();
+  terrainChart.focus();
+}
+function beginLanding() {
+  if(train.landed || train.landing) return drive.land();
+  drive.land();
+  notice('正在减速并寻找附近空地 · 可按「选点」自选降落位置');
+}
 const duration = seconds => settings.reduced || !world ? 0 : seconds;
 function notice(text) {
   clearTimeout(feedback);
   $('tip').textContent=text;
   feedback=setTimeout(()=>{$('tip').textContent='';},3000);
 }
+$('jump').onclick=()=>{ if (mode==='walk' || mode==='field') motion?.jump(); };
 function occupy(value) {
   root.classList.toggle('occupied',value);
   root.inert=value;
@@ -108,6 +256,7 @@ function resume() {
 }
 function go(next) {
   pendingExit=false;drive.clear();fingers.clear();
+  leverDrag=null;canvas.style.cursor='';
   if(next==='view') lastView=mode;
   mode=root.dataset.view=next;
   root.classList.remove('turned');
@@ -116,43 +265,80 @@ function go(next) {
   controls();
 }
 const actions = {
+  openRoom:['exit','开门'],shutRoom:['exit','关门'],restInn:['dawn','免费住到清晨'],
+  innBoard:['book','酒馆告示'],guildBoard:['book','商会委托'],
+  journal:['book','手记'],errand:['book','委托'],market:['book','市集'],relic:['book','探索'],
+  encounter:['book','奇遇'],
+  hours:['book','查看市牌'],
+  ferry:['compass','乘渡船'],
   seat:['seat','书桌'], look:['window','看窗外'], walk:['walk','漫步'],
   cab:['cab','驾驶'], bed:['bed','休息'], door:['exit','车门'],
-  exit:['exit','下车'], stop:['stop','悬停'], land:['dawn','降落'],lounge:['window','观景厅'],map:['compass','航图'],talk:['book','交谈'], view:['view','车外'],
+  exit:['exit','下车'], stop:['stop','悬停'], land:['dawn','降落'],lounge:['window','观景厅'],music:['music','音箱'],coop:['users','互动'],map:['compass','航图'],talk:['book','交谈'], view:['view','车外'],
   back:['prev','返回'], board:['seat','上车'], return:['cab','回车旁'],
   sleep:['dawn','睡到清晨'], resume:['book','继续阅读'], read:['book','阅读'],
 };
 function near() {
-  if (mode==='field') return motion.distance<3.55?'board':world.creatures.near(motion.location())?'talk':'return';
+  if(mode==='field' && motion.crossing) return null;
+  if(mode==='field' && motion.atPier) return 'ferry';
+  if (mode==='field') {
+    if(motion.distance<3.55) return 'board';
+    const p=motion.location();
+    const action=world.rooms.action(p);
+    if(action)return action;
+    if(world.rooms.inside(p))return world.creatures.near(p)?'talk':'journal';
+    if(world.creatures.sign(p))return 'hours';
+    const at=book.context(p);
+    if(at?.key==='ruin')return 'relic';
+    if(at && !currentMarket(p))return 'errand';
+    if(world.adventure.events.near(p,hour))return 'encounter';
+    return world.creatures.near(p)?'talk':'return';
+  }
   if (mode!=='walk') return null;
   const {x,z} = motion.body;
+  if (motion.nearCabDoor) return 'cabDoor';
+  if (z>=-6 && Math.hypot(x+1.126,z+5.724)<1.82) return 'music';
   if (z<-6) return 'cab';
+  if (z>8.45 || (Math.abs(x)>.85 && !(x>0 && Math.abs(z-3)<.8))) return 'curtains';
   if (z>5) return 'bed';
   if (Math.abs(z+4.2)<1.2) return 'lounge';
   if (Math.abs(z-3)<1.1 && x>-.52) return 'door';
+  if (world?.peerClose()) return 'coop';
   if (Math.abs(z)<1.45) return 'seat';
   return null;
 }
 function controls() {
   const nearby=near();
+  const outside=mode==='field'&&!motion.crossing;
+  const extra=outside && !['relic','errand','encounter'].includes(nearby)?
+    nearby!=='innBoard' && book.context(motion.location())?'errand':currentMarket(motion.location())?'market':'journal':null;
   const buttons = {
-    seat:['look','walk','cab','view'],
-    look:peeking?['resume']:['seat','walk','cab'],
-    walk:[nearby,'seat','cab','lounge','bed','door'],
-    lounge:['look','walk','seat','bed'],
-    cab:['seat','walk','view','door'],
-    bed:['sleep','walk','seat','door'],
+    seat:['look','curtains','walk','cab','view'],
+    look:peeking?['resume','curtains']:['seat','curtains','walk','cab'],
+    walk:[nearby,'seat','cab','lounge','bed','door','curtains'],
+    lounge:['music',online.paired?'coop':'look','walk','seat','bed','curtains'],
+    cab:['seat','walk','view','cabDoor','door'],
+    bed:['sleep','curtains','walk','seat','door'],
     view:['back','cab',stopped()?'door':'map'],
-    door:[stopped()?'exit':'land','walk','seat','cab'],
-    field:[nearby,'map',nearby==='talk'?'return':null],
+    door:[stopped()?'exit':'land','walk','seat','cab','curtains'],
+    field:[nearby,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
   }[mode];
-  const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-');
+  const closed=world?.curtainsClosed;
+  const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+closed+world?.cabDoorOpen;
   if (menu===key) return;
   menu=key;
   $('tour').replaceChildren(...names.map(name=>{
     const b=document.createElement('button');
     b.dataset.action=name;
-    b.innerHTML=icon(actions[name][0])+actions[name][1];
+    if (name==='cabDoor') {
+      const verb=world.cabDoorOpen?'关':'开';
+      b.title=b.ariaLabel=verb+'驾驶舱门';
+      b.innerHTML=icon('cabDoor')+verb+'舱门';
+    } else if (name==='curtains') {
+      const verb=closed?'拉开':'合上';
+      b.title=verb+'窗帘 (C)';
+      b.setAttribute('aria-label',verb+'窗帘');
+      b.innerHTML=icon(closed?'drawn':'curtains')+'<span><span class="verb">'+verb+'</span>窗帘</span>';
+    } else b.innerHTML=icon(actions[name][0])+actions[name][1];
     b.onclick=()=>act(name);
     return b;
   }));
@@ -166,13 +352,46 @@ function act(name) {
   if (!motion) return notice('三维模式需要支持 WebGL 2 的浏览器');
   if (name==='back') return go(lastView);
   if(name==='map') return $('destination').click();
+  if(['openRoom','shutRoom','restInn','innBoard','guildBoard'].includes(name)) {
+    const p=motion.location();
+    if(!p.walking || world.rooms.action(p)!==name)return;
+    if(name==='innBoard'||name==='guildBoard')return book.open(name==='innBoard'?'jobs':'guild');
+    if(name==='restInn') {
+      hour=6.45;
+      return notice('南岭酒馆　·　一夜好眠，窗外已是清晨');
+    }
+    const message=world.rooms.toggle(p);
+    controls();
+    return notice(message);
+  }
+  if(name==='encounter')return book.open('events');
+  if(['errand','journal','market','relic'].includes(name))return book.open(name==='market'?'market':undefined);
+  if(name==='ferry') {
+    if(motion.embark()) notice('渡船启航 · 抵岸后自动下船');
+    return;
+  }
+  if(name==='music') return music.open();
+  if(name==='coop') return online.open();
   if(name==='talk') return notice(world.creatures.near(motion.location())?.line || '旅人已走远');
+  if(name==='hours') return notice(world.creatures.sign(motion.location()) || '市集已经开门了。');
+  if(name==='cabDoor') {
+    const open=world.toggleCabDoor();
+    if (multiplayer.connected) multiplayer.sendCabDoor(open);
+    controls();
+    return notice(open ? '驾驶舱门已打开' : '驾驶舱门将在门口无人时关闭');
+  }
+  if(name==='curtains') {
+    const closed = world.toggleCurtains();
+    if (multiplayer.connected) multiplayer.sendCurtains(closed);
+    controls();
+    return notice(closed ? '窗帘已合上' : '窗帘已打开');
+  }
   if(name==='stop') return drive.stop();
-  if(name==='land') return drive.land();
+  if(name==='land') return beginLanding();
   if(name==='sleep') {
     hour=6.45;
     go('bed');
-    return notice('清晨的第一缕阳光照进了车厢');
+    return notice(world.curtainsClosed ? '天亮了，窗帘仍然合着' : '清晨的第一缕阳光照进了车厢');
   }
   if(name==='return') {
     motion.go('field',true);
@@ -193,15 +412,16 @@ function act(name) {
     notice(touch.matches?'左下摇杆行走，靠近车门上车':'WASD 行走，靠近车门按 E 上车');
     return;
   }
-  if(name==='door' && !stopped()) notice('舱门已锁定，降落后才可下车');
+  if(name==='door' && !stopped()) notice('车门已锁定，降落后才可下车');
   go(name);
-  if(name==='walk') notice(touch.matches?'左下摇杆行走，拖动环顾':'WASD 行走，拖动环顾，E 互动');
+  if(name==='walk') notice(touch.matches?'左下摇杆行走，拖动环顾':'WASD 行走，Shift 跑动，Space 跳跃，E 互动');
   if(name==='view') notice(touch.matches?'拖动环绕列车，双指缩放':'拖动环绕列车，滚轮缩放');
 }
 function interact() {
+  if(motion.crossing) return;
   if(mode==='seat') return openBook();
-  if(mode==='cab') return drive.land();
-  act(near() || ({bed:'sleep',door:stopped()?'exit':'land',view:'back',look:'seat'})[mode] || 'walk');
+  if(mode==='cab') return beginLanding();
+  act(near() || ({lounge:'music',bed:'sleep',door:stopped()?'exit':'land',view:'back',look:'seat'})[mode] || 'walk');
 }
 $('read').onclick=openBook;
 $('library').onclick=()=>{occupy(true);void reader.shelf();};
@@ -226,11 +446,80 @@ for(const button of document.querySelectorAll('#drive [data-key]')) {
     drive.keys.add(button.dataset.key);setTimeout(()=>drive.keys.delete(button.dataset.key),320);
   }};
 }
-$('slow').onclick=()=>drive.speed(train.target-10);
-$('fast').onclick=()=>drive.speed(train.target+10);
+function nudgeCruise(step) {
+  const base=train.governor ? train.target : train.speed;
+  const next=base+step;
+  drive.speed(next<0 && base>=0 ? 0 : next);
+}
+// Tap adjusts the cruise target; holding the same button applies traction
+// or the service brake, matching the W / S keys for touch screens.
+function holdCruise(id,key,step) {
+  const button=$(id);
+  let timer=0, held=false;
+  const release=()=>{
+    clearTimeout(timer);
+    if(button.classList.contains('held')) {
+      button.classList.remove('held');
+      drive.keys.delete(key);
+    }
+  };
+  button.onpointerdown=e=>{
+    if(e.pointerType==='mouse' && e.button!==0) return;
+    held=false;
+    button.setPointerCapture(e.pointerId);
+    timer=setTimeout(()=>{held=true;drive.keys.add(key);button.classList.add('held');},240);
+  };
+  button.onpointerup=release;
+  button.onpointercancel=release;
+  button.onlostpointercapture=release;
+  button.onclick=()=>{if(held){held=false;return;}nudgeCruise(step);};
+}
+holdCruise('slow','KeyS',-10);
+holdCruise('fast','KeyW',10);
 $('power').onclick=()=>drive.speed(train.target<30 ? 30 : train.target<60 ? 60 : train.target<80 ? 80 : 30);
 $('brake').onclick=$('pilot').onclick=()=>{drive.stop();notice('已解除巡航，正在悬停');};
-$('land').onclick=()=>drive.land();
+$('land').onclick=beginLanding;
+$('pick-site').onclick=openLandingChart;
+$('orientation').oninput=e=>{
+  surveyState.yaw=(360-Number(e.target.value))*Math.PI/180;
+  recheckSelected();
+  updateSurveyReadout();
+  clearTimeout(surveyTimer);
+  surveyTimer=setTimeout(()=>{surveyTimer=0;rebuildSurvey();},140);
+};
+$('orientation').onchange=rebuildSurvey;
+$('nearest').onclick=()=>{
+  rebuildSurvey();
+  let point=null;
+  for(const p of surveyState.points) {
+    const r=Math.hypot(p.x,p.z);
+    if(p.issue || r<=2 || point && Math.hypot(point.x,point.z)<=r) continue;
+    point=p;
+  }
+  if(point) {surveyState.selected={...point};updateSurveyReadout();}
+};
+$('touchdown').onclick=()=>{
+  const p=surveyState.selected;
+  if(!p || p.issue) return;
+  const site={x:surveyState.origin.x+p.x,z:surveyState.origin.z+p.z,yaw:surveyState.yaw};
+  if(drive.land(site)) {
+    landingDialog.close();
+    notice('已锁定落点 · 正在平稳进近');
+  } else notice('列车仍在移动，请先悬停');
+};
+$('terrain-chart').onpointerdown=e=>{surveyPointer={x:e.clientX,y:e.clientY};terrainChart.setPointerCapture(e.pointerId);chooseSurveyPoint(e);};
+$('terrain-chart').onpointermove=e=>{if(surveyPointer) chooseSurveyPoint(e);};
+$('terrain-chart').onpointerup=$('terrain-chart').onpointercancel=()=>{surveyPointer=null;};
+terrainChart.onkeydown=e=>{
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(!delta) return;
+  e.preventDefault();
+  const step=e.shiftKey?8:1, base=surveyState.selected || {x:0,z:0};
+  const x=base.x+delta[0]*step, z=base.z+delta[1]*step;
+  if(Math.hypot(x,z)>landingRange) return;
+  surveyState.selected={...drive.checkSite(surveyState.origin.x+x,surveyState.origin.z+z,surveyState.yaw),x,z};
+  updateSurveyReadout();
+};
 $('horn').onclick=async()=>{if($('sound').getAttribute('aria-pressed')==='true'||await toggleSound()) audio.horn();};
 $('destination').onclick=()=>{releaseInput();chart.open();};
 $('settings').onclick=()=>{releaseInput();$('options').showModal();};
@@ -259,17 +548,36 @@ $('weather').onchange=e=>{
 $('hour').oninput=()=>{hour=+$('hour').value;};
 
 function keyboard(e) {
+  // Refreshing a contract replaces the focused button. A dialog-local
+  // handler would lose the next B press when focus falls back to body.
+  if(e.code==='KeyB' && $('adventure').open && !e.repeat) {
+    e.preventDefault();
+    $('adventure').close();
+    return;
+  }
+  if(e.code==='F3' && !e.repeat) {
+    e.preventDefault();
+    worldDebug.toggle();
+    return;
+  }
   if(e.defaultPrevented || busy || root.inert || document.querySelector('dialog[open]')) return;
+  if(!motion || e.altKey || e.ctrlKey || e.metaKey) return;
+  if(e.code==='KeyC' && !e.repeat && !['cab','view','field'].includes(mode)) return act('curtains');
   if(peeking) {if(e.key==='Escape') resume();return;}
-  if(reader.active || !motion || e.altKey || e.ctrlKey || e.metaKey) return;
+  if(reader.active) return;
   const code=e.code;
   if(code==='KeyH' || (code==='Escape' && root.classList.contains('clean'))) {
     if(!e.repeat) root.classList.toggle('clean');
     return;
   }
+  if(code==='KeyJ' && !e.repeat) return music.open();
+  if(code==='KeyB' && !e.repeat) {e.preventDefault();return book.open();}
+  if(code==='KeyG' && !e.repeat) return online.respond();
   if(['KeyR','KeyM'].includes(code) && !e.repeat) return $('destination').click();
+  if(code==='KeyF' && !e.repeat && mode==='cab') return openLandingChart();
   if(code==='Space') {
     e.preventDefault();
+    if(!e.repeat && (mode==='walk' || mode==='field')) return motion.jump();
     if(!e.repeat && !stopped()) drive.stop();
     return;
   }
@@ -277,7 +585,7 @@ function keyboard(e) {
     if(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyX','KeyZ'].includes(code)) {
       drive.keys.add(code);return;
     }
-    if(code==='KeyL' && !e.repeat) return drive.land();
+    if(code==='KeyL' && !e.repeat) return beginLanding();
   }
   if (['KeyW','KeyA','KeyS','KeyD'].includes(code) && ['seat','look','bed','lounge'].includes(mode)) go('walk');
   motion.keys.add(code);
@@ -296,16 +604,44 @@ function releaseInput() {
   motion?.clear();
   drive.clear();
   fingers.clear();
+  leverDrag=null;
+  canvas.style.cursor='';
   $('joystick').firstElementChild.style.transform='';
 }
 window.addEventListener('blur',releaseInput);
 canvas.onpointerdown=e=>{
   if(e.button!==0 || !motion || busy || fingers.size>=(mode==='view'?2:1)) return;
+  if(mode==='cab') {
+    const target=world.hit(e.clientX,e.clientY);
+    if(target==='master' || target==='helm') {
+      leverDrag={pointerId:e.pointerId,target,x:e.clientX,y:e.clientY};
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+  }
   canvas.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,moved:false});
   if(fingers.size===2) for(const p of fingers.values()) p.moved=true;
 };
 canvas.onpointermove=e=>{
+  if(leverDrag?.pointerId===e.pointerId) {
+    const dx=e.clientX-leverDrag.x,dy=e.clientY-leverDrag.y;
+    if(leverDrag.target==='master') drive.stick.thrust=Math.max(-1,Math.min(1,-dy/92));
+    else {
+      // Pushing the right lever to the right turns the bow to starboard.
+      drive.stick.turn=Math.max(-1,Math.min(1,-dx/92));
+      drive.stick.lift=Math.max(-1,Math.min(1,-dy/110));
+    }
+    return;
+  }
+  if(mode==='cab' && !fingers.size && world) {
+    const now=performance.now();
+    if(now-hoverAt>80) {
+      hoverAt=now;
+      const target=world.hit(e.clientX,e.clientY);
+      canvas.style.cursor=target==='master'||target==='helm'?'grab':'';
+    }
+  }
   const drag=fingers.get(e.pointerId);
   if(!motion || !drag) return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
@@ -321,20 +657,34 @@ canvas.onpointermove=e=>{
   drag.x=e.clientX; drag.y=e.clientY;
 };
 canvas.onpointerup=e=>{
+  if(leverDrag?.pointerId===e.pointerId) {
+    drive.stick.thrust=drive.stick.turn=drive.stick.lift=0;
+    leverDrag=null;
+    return;
+  }
   const drag=fingers.get(e.pointerId);
   if(!drag) return;
   const tap=!drag.moved;
   fingers.delete(e.pointerId);
   if(!tap) return;
   if(peeking) return resume();
+  if(mode!=='view') {
+    const target=world.hit(e.clientX,e.clientY);
+    if(target && (target!=='read' || ['seat','walk'].includes(mode))) return act(target);
+  }
   if(mode==='seat' || mode==='walk') {
-    if(world.hit(e.clientX,e.clientY)) return openBook();
     if(mode==='seat' && e.clientY<innerHeight*.61) return act('look');
     if(mode==='walk' && near()) return interact();
   }
   if(mode==='look') return go('seat');
 };
-canvas.onpointercancel=canvas.onlostpointercapture=e=>fingers.delete(e.pointerId);
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+  if(leverDrag?.pointerId===e.pointerId) {
+    drive.stick.thrust=drive.stick.turn=drive.stick.lift=0;
+    leverDrag=null;
+  }
+  fingers.delete(e.pointerId);
+};
 canvas.onwheel=e=>{if(mode==='view') motion?.zoom(Math.sign(e.deltaY)*1.8);};
 const joy=$('joystick');
 function moveStick(e) {
@@ -353,17 +703,29 @@ joy.onlostpointercapture=()=>{
 };
 
 function hud() {
-  const speed=Math.round(train.speed*3.6), goal=Math.round(train.target*3.6);
+  const signed=Math.round(train.speed*3.6), speed=Math.abs(signed), goal=Math.round(Math.abs(train.target)*3.6);
   const update=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
   const region=chart.update();
-  update('place',region.name);
-  update('speed',mode==='field'? Math.ceil(motion.distance)+' m · 车门' : '世界航图  ·  '+(train.landed?'停泊':Math.abs(speed)+' km/h'));
-  update('throttle',goal?'巡航':'启航');
-  update('target',(goal||108)+' km/h');
+  book.update();
+  update('place',mode==='field'?world.rooms.inside(motion.location())?.name??region.name:region.name);
+  update('speed',mode==='field'? Math.ceil(motion.distance)+' m · 车门' : '世界航图  ·  '+(train.landed?'停泊':speed+' km/h'));
+  if(train.governor) {
+    const still=!speed;
+    update('throttle',train.target<-.01?'倒车':Math.abs(train.target)<.01?(still?'悬停':'制动'):'巡航');
+    update('target',goal+' km/h');
+  } else if(!speed) {
+    update('throttle','启航');
+    update('target',Math.round(30*3.6)+' km/h');
+  } else {
+    update('throttle','手动');
+    update('target',speed+' km/h');
+  }
   update('course','航向 '+String(train.heading).padStart(3,'0')+'°');
   update('alt','离地 '+Math.round(train.altitude)+' m');
-  update('airspeed',speed+' km/h');
-  update('land',train.landed?'起飞':'降落');
+  update('airspeed',signed+' km/h');
+  update('effort',train.brake>.08?'制动 '+Math.round(train.brake*100)+'%':train.power>.08?'牵引 '+Math.round(train.power*100)+'%':'惰行');
+  update('stopping',train.stoppingDistance>1?'制动距 '+Math.ceil(train.stoppingDistance)+' m':'已稳定');
+  update('land',train.landed?'起飞':train.landing?'取消':'降落');
   $('pilot').hidden=!train.destination && !train.landing;
   if(train.destination) update('pilot','巡航至 '+train.destination.capital+' · '+Math.ceil(distance(train,train.destination.port))+' m　×');
   else if(train.landing) update('pilot','正在降落　×');
@@ -374,6 +736,7 @@ function hud() {
   if(mode==='seat') root.classList.toggle('turned',Math.abs(motion.body.yaw-1.45)+Math.abs(motion.body.pitch+.177)>.13);
   if(pendingExit && !motion.transitioning && Math.abs(motion.eye.z-3)<.5) act('exit');
   controls();
+  worldDebug.update();
 
 }
 
@@ -408,14 +771,33 @@ function tick(now) {
   hour=(hour+dt*cycle/150)%24;
   time+=dt;
   try {
-    const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval);
+    const arrival=world.adventure.tick($('adventure').open?0:dt,
+      mode==='field' && !motion.crossing?motion.location():null);
+    if(arrival)notice(arrival);
+    const freightTime=world.adventure.advance(dt,hour);
+    const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);
     if(world.failed) throw new Error('Terrain worker failed');
     if(drawn) {
       lastDraw=now;
+      worldDebug.frame(now);
       if(!firstFrame) {
         firstFrame=true;
         root.classList.add('rendered');
       }
+    }
+    if (motion && multiplayer.connected) {
+      const local = motion.location();
+      multiplayer.sendState({
+        x: local.x, y: local.y, z: local.z,
+        yaw: train.yaw + motion.body.yaw,
+        pitch: motion.body.pitch,
+        trainX: train.x, trainY: train.y, trainZ: train.z, trainYaw: train.yaw,
+        speed: motion.body.speed || 0,
+        mode: motion.body.mode,
+        grounded: motion.body.grounded,
+        running: motion.body.running,
+        jumping: !motion.body.grounded,
+      });
     }
     hud();
   } catch(e) {fallback(e);}
@@ -423,7 +805,7 @@ function tick(now) {
 async function boot() {
   try {
     const {createScene}=await import('./scene.js');
-    world=createScene(canvas,train,audio,settings);
+    world=createScene(canvas,train,audio,settings,music);
     motion=world.motion;
     drive.blocked=world.blocked;
     world.setTitle(title);
@@ -434,7 +816,8 @@ async function boot() {
     root.classList.remove('limited');
     prev=performance.now();
     frame=requestAnimationFrame(tick);
-    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go};
+    if (multiplayer.room) multiplayer.connect();
+    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug};
   } catch(error) {fallback(error);}
 }
 canvas.addEventListener('webglcontextlost',e=>{
@@ -444,12 +827,15 @@ canvas.addEventListener('webglcontextlost',e=>{
 });
 canvas.addEventListener('webglcontextrestored',boot);
 window.addEventListener('resize',()=>world?.resize());
-document.addEventListener('visibilitychange',()=>{prev=performance.now();releaseInput();});
+document.addEventListener('visibilitychange',()=>{prev=performance.now();releaseInput();world?.adventure.flush();});
 window.addEventListener('pagehide',e=>{
   if(e.persisted) return;
   cancelAnimationFrame(frame);
+  music.dispose();
   audio.dispose();
   world?.dispose();
+  worldDebug.dispose();
+  multiplayer.destroy();
 });
 controls();
 void boot();

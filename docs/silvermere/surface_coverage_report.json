@@ -1,0 +1,370 @@
+{
+  "metricUV": "tangent per face, all front/back/side and caps",
+  "PBR": {
+    "Ashlar": "medieval_blocks_05",
+    "Limestone": "stone_wall_02",
+    "Clay": "clay_roof_tiles",
+    "Slate": "clay_roof_tiles"
+  },
+  "plain": [
+    "Plaster",
+    "Oak",
+    "Larch",
+    "Brass",
+    "Glass",
+    "Ivy",
+    "Iron"
+  ],
+  "models": {
+    "GEO-pavilion": {
+      "side_and_caps": 1126,
+      "back": 475,
+      "front": 475,
+      "materials": [
+        "Limestone",
+        "Ashlar",
+        "Oak",
+        "Slate",
+        "Brass",
+        "Glass",
+        "Iron"
+      ],
+      "triangles": 4392
+    },
+    "GEO-pavilion_fine": {
+      "side_and_caps": 2096,
+      "back": 482,
+      "front": 482,
+      "materials": [
+        "Brass",
+        "Limestone",
+        "Ashlar",
+        "Iron",
+        "Glass",
+        "Larch",
+        "Oak"
+      ],
+      "triangles": 6632
+    },
+    "GEO-span": {
+      "side_and_caps": 242,
+      "front": 61,
+      "back": 61,
+      "materials": [
+        "Ashlar",
+        "Limestone",
+        "Iron",
+        "Glass",
+        "Brass"
+      ],
+      "triangles": 776
+    },
+    "GEO-span_fine": {
+      "back": 110,
+      "front": 110,
+      "side_and_caps": 504,
+      "materials": [
+        "Limestone",
+        "Ashlar"
+      ],
+      "triangles": 1576
+    },
+    "GEO-manor": {
+      "side_and_caps": 2678,
+      "front": 600,
+      "back": 600,
+      "materials": [
+        "Ashlar",
+        "Plaster",
+        "Limestone",
+        "Oak",
+        "Glass",
+        "Slate",
+        "Larch",
+        "Clay",
+        "Brass"
+      ],
+      "triangles": 9660
+    },
+    "GEO-manor_fine": {
+      "side_and_caps": 10248,
+      "front": 2868,
+      "back": 2868,
+      "materials": [
+        "Limestone",
+        "Oak",
+        "Larch",
+        "Iron",
+        "Glass",
+        "Brass",
+        "Clay",
+        "Ivy"
+      ],
+      "triangles": 33512
+    },
+    "GEO-mill": {
+      "side_and_caps": 605,
+      "front": 118,
+      "back": 118,
+      "materials": [
+        "Ashlar",
+        "Plaster",
+        "Oak",
+        "Glass",
+        "Slate",
+        "Larch",
+        "Limestone",
+        "Iron"
+      ],
+      "triangles": 2124
+    },
+    "GEO-mill_fine": {
+      "side_and_caps": 3020,
+      "front": 788,
+      "back": 788,
+      "materials": [
+        "Limestone",
+        "Oak",
+        "Larch",
+        "Iron",
+        "Glass",
+        "Brass",
+        "Ivy",
+        "Clay"
+      ],
+      "triangles": 9792
+    },
+    "GEO-wheel": {
+      "front": 255,
+      "side_and_caps": 648,
+      "back": 255,
+      "materials": [
+        "Oak",
+        "Larch",
+        "Iron"
+      ],
+      "triangles": 2388
+    },
+    "GEO-inn": {
+      "side_and_caps": 861,
+      "front": 219,
+      "back": 219,
+      "materials": [
+        "Ashlar",
+        "Plaster",
+        "Oak",
+        "Glass",
+        "Clay",
+        "Larch",
+        "Limestone",
+        "Slate",
+        "Brass",
+        "Iron"
+      ],
+      "triangles": 3060
+    },
+    "GEO-inn_fine": {
+      "side_and_caps": 3946,
+      "front": 1051,
+      "back": 1051,
+      "materials": [
+        "Limestone",
+        "Oak",
+        "Larch",
+        "Iron",
+        "Glass",
+        "Brass",
+        "Ivy",
+        "Clay"
+      ],
+      "triangles": 12768
+    },
+    "GEO-stable": {
+      "side_and_caps": 201,
+      "front": 67,
+      "back": 67,
+      "materials": [
+        "Ashlar",
+        "Plaster",
+        "Oak",
+        "Clay",
+        "Larch"
+      ],
+      "triangles": 688
+    },
+    "GEO-stable_fine": {
+      "front": 36,
+      "back": 36,
+      "side_and_caps": 120,
+      "materials": [
+        "Oak",
+        "Larch"
+      ],
+      "triangles": 384
+    },
+    "GEO-croft": {
+      "side_and_caps": 343,
+      "front": 84,
+      "back": 84,
+      "materials": [
+        "Ashlar",
+        "Plaster",
+        "Oak",
+        "Glass",
+        "Clay",
+        "Larch",
+        "Limestone"
+      ],
+      "triangles": 1188
+    },
+    "GEO-croft_fine": {
+      "side_and_caps": 1284,
+      "front": 342,
+      "back": 342,
+      "materials": [
+        "Limestone",
+        "Oak",
+        "Larch",
+        "Iron",
+        "Glass",
+        "Brass",
+        "Ivy",
+        "Clay"
+      ],
+      "triangles": 4200
+    },
+    "GEO-guilder": {
+      "side_and_caps": 485,
+      "front": 99,
+      "back": 99,
+      "materials": [
+        "Ashlar",
+        "Plaster",
+        "Oak",
+        "Glass",
+        "Slate",
+        "Larch",
+        "Limestone"
+      ],
+      "triangles": 1672
+    },
+    "GEO-guilder_fine": {
+      "side_and_caps": 2738,
+      "front": 701,
+      "back": 701,
+      "materials": [
+        "Limestone",
+        "Oak",
+        "Larch",
+        "Iron",
+        "Glass",
+        "Brass",
+        "Ivy",
+        "Clay"
+      ],
+      "triangles": 8832
+    },
+    "GEO-baker": {
+      "side_and_caps": 504,
+      "front": 166,
+      "back": 166,
+      "materials": [
+        "Ashlar",
+        "Plaster",
+        "Limestone",
+        "Oak",
+        "Glass",
+        "Clay",
+        "Larch",
+        "Slate",
+        "Brass"
+      ],
+      "triangles": 1808
+    },
+    "GEO-baker_fine": {
+      "side_and_caps": 1630,
+      "front": 436,
+      "back": 436,
+      "materials": [
+        "Limestone",
+        "Oak",
+        "Larch",
+        "Iron",
+        "Glass",
+        "Brass",
+        "Clay",
+        "Ivy"
+      ],
+      "triangles": 5296
+    },
+    "GEO-eyrie": {
+      "side_and_caps": 634,
+      "back": 244,
+      "front": 244,
+      "materials": [
+        "Limestone",
+        "Ashlar",
+        "Oak",
+        "Slate",
+        "Brass"
+      ],
+      "triangles": 2344
+    },
+    "GEO-eyrie_fine": {
+      "side_and_caps": 1542,
+      "back": 343,
+      "front": 343,
+      "materials": [
+        "Brass",
+        "Limestone",
+        "Ashlar",
+        "Iron",
+        "Glass",
+        "Larch",
+        "Oak"
+      ],
+      "triangles": 4840
+    },
+    "GEO-post": {
+      "side_and_caps": 64,
+      "back": 15,
+      "front": 15,
+      "materials": [
+        "Ashlar",
+        "Iron",
+        "Glass",
+        "Brass"
+      ],
+      "triangles": 208
+    },
+    "GEO-rail": {
+      "side_and_caps": 28,
+      "back": 6,
+      "front": 6,
+      "materials": [
+        "Oak",
+        "Larch"
+      ],
+      "triangles": 88
+    },
+    "GEO-jetty": {
+      "side_and_caps": 224,
+      "front": 44,
+      "back": 44,
+      "materials": [
+        "Oak",
+        "Larch"
+      ],
+      "triangles": 688
+    },
+    "GEO-jetty_fine": {
+      "side_and_caps": 48,
+      "back": 16,
+      "front": 16,
+      "materials": [
+        "Iron"
+      ],
+      "triangles": 224
+    }
+  }
+}
