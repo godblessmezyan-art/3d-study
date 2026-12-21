@@ -4,7 +4,7 @@
 
 本地在仓库根目录运行 `pnpm --filter @digital-study/web dev:train`，构建用 `pnpm --filter @digital-study/web build:train`。不要提交 `apps/web/dist-train/`。仓库的常规检查仍需运行 `pnpm build`。
 
-联机页面需要一个常驻的中继进程。部署机可运行 `pnpm relay`，再启用 `openresty.conf` 中的 `/train-multiplayer` WebSocket 路由。中继只保留房间内两位玩家的实时位置，不保存房间内容。
+联机页面需要一个常驻的中继进程。部署机可运行 `pnpm relay`，再启用 `openresty.conf` 中的 `/train-multiplayer` WebSocket 路由。页面和中继需配套更新，转发 WebSocket 子协议头以支持重连。中继在内存中保存列车、时钟、家具、占用及两位旅人的实时状态。掉线后保留 30 秒，主动退出立即释放，重启进程会清空房间。详见[联机与生活系统说明](../../docs/cabin-life.md)。
 
 ## 自动发布
 

@@ -1,3 +1,30 @@
+#eyelids {
+  pointer-events:none;position:absolute;inset:0;z-index:3;
+  background:linear-gradient(to bottom,#030508 var(--lid),transparent calc(var(--lid) + 11%)),
+    linear-gradient(to top,#030508 var(--lid),transparent calc(var(--lid) + 11%));
+}
+#train #rest,#train.resting :is(.hud,#reveal),#train button:is(#ask-wake,#context-action)[hidden]{display:none}
+#train.resting #rest {
+  position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;
+  justify-content:flex-end;padding-bottom:max(7vh,env(safe-area-inset-bottom));gap:14px;
+  background:linear-gradient(transparent 55%,#020409bb);color:#c8bb9f;font:15px var(--serif);letter-spacing:.15em;
+}
+#sleep-message{color:#ffe4af}
+#train #wake,#train #context-action,#train #ask-wake{
+  min-height:46px;padding:0 20px;border:1px solid var(--edge);border-radius:28px;gap:10px;
+  display:flex;align-items:center;justify-content:center;color:var(--gold);white-space:nowrap;
+}
+#train #context-action{position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);background:#122c2ee8}
+#train #context-action kbd{font:600 13px system-ui;border:1px solid #dfbd80aa;padding:2px 6px;border-radius:5px}
+@media(pointer:coarse){#context-action kbd{display:none}}
+#train #wake{background:#171d24ba;min-width:128px;font-size:16px}
+#train.resting #scene{pointer-events:none}
+#train.passenger #drive{display:none}
+@media(max-width:720px){#train:not([data-view=walk],[data-view=field]) .tour{max-width:100%;flex-wrap:wrap;justify-content:center}}
+@media(max-width:455px){
+  #train:is([data-view=cab],[data-view=view]) #destination .station{display:none}
+  #train:is([data-view=cab],[data-view=view]) #destination .station-emblem{display:grid}
+}
 html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscroll-behavior:none }
 #train,.panel {
   --cream:#fff4db;
@@ -44,7 +71,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-radius:32px;
 }
 #library,#read {padding:0 17px;font-size:14px;letter-spacing:.085em}
-#multiplayer,#music {padding:0 14px;font-size:14px;letter-spacing:.085em}
+#pack-open,#multiplayer,#music {padding:0 14px;font-size:14px;letter-spacing:.085em}
 .mast .lit {background:linear-gradient(140deg,#305d57ee,#132f37ee);border-color:#eac88c}
 #invitation {padding:0 18px;color:var(--gold)}
 #invitation[hidden],body:has(#online[open]) #invitation {display:none}
@@ -206,7 +233,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   .brand span:before,.brand span:after {width:8px;margin:0 4px}
   .mast nav {gap:6px}
   .mast {top:max(2.5vh,env(safe-area-inset-top))}
-  .hud .circle,#library,#multiplayer,#music {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
+  .hud .circle,#pack-open,#library,#multiplayer,#music {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
   .hud .glass svg {width:18px;height:18px}
   .station-emblem {width:38px;height:38px}
   .station-emblem svg {width:26px;height:26px}

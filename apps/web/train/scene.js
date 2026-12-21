@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {trainPaint} from './adventure/fleet.js';
 import { createCoach } from './coach.js';
 import { createTerrain } from './terrain.js';
 import {blocked as mereBlocked} from './mere/plan.js';
@@ -26,6 +27,8 @@ import { createFlowers } from './flowers.js';
 import { createObjects } from './objects.js';
 import { createMovement } from './movement.js';
 import { travelerPose, withinReach } from './companions.js';
+import { snapshotBuffer } from './snapshots.js';
+import { inRange,innPillow } from './cabin.js';
 import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
 import { createWorldBaseline } from './world-baseline.js';
@@ -128,7 +131,9 @@ export function createScene(canvas, train, audio, options, music) {
   const remoteTraveler = createTraveler();
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
-  let remote=null, target=null;
+  const stream=snapshotBuffer(['x','y','z','yaw','pitch','speed']);
+  let target=null, lastArrival=0;
+  let originX=0,originZ=0;
   const avatar=remoteTraveler.root;
   const shade=curtainLighting(car,avatar);
   function peerClose() {
@@ -137,28 +142,38 @@ export function createScene(canvas, train, audio, options, music) {
     return withinReach(local,target);
   }
   function drawPeer(dt,body,p,ox,oz) {
-    const visible=target && body.mode!=='view' && target.outside===(body.mode==='field');
+    const remote=stream.sample();
+    const visible=remote && body.mode!=='view' && remote.outside===(body.mode==='field');
     const wasVisible=avatar.visible;
     avatar.visible=false;
     if(!visible) return;
-    const {x,y,z,yaw,outside}=target;
+    if(performance.now()-lastArrival>400)remote.speed=0;
+    const {x,y,z,yaw,outside}=remote;
+    if(outside && wasVisible) {
+      avatar.position.x+=originX-ox;
+      avatar.position.z+=originZ-oz;
+    }
+    originX=ox;originZ=oz;
     const distance=outside ? Math.hypot(x-p.x,z-p.z) : Math.hypot(x-motion.eye.x,z-motion.eye.z);
     if(distance<.38 || distance>(outside?150:26)) return;
     // Smooth in car space to avoid dragging the other rider behind a moving train.
     const parent=outside?scene:car;
-    const k=!wasVisible || avatar.parent!==parent ? 1 : 1-Math.exp(-dt*15);
+    const lodging=outside && remote.place==='innBed';
+    const reclining=lodging || remote.mode==='bed';
+    const rate=reclining || avatar.rotation.x>.03?5:remote.speed>.1?28:13;
+    const k=!wasVisible || avatar.parent!==parent ? 1 : 1-Math.exp(-dt*rate);
     if (avatar.parent!==parent) parent.add(avatar);
     avatar.visible=true;
-    const reclining=remote.mode==='bed';
-    const seated=['seat','cab','lounge'].includes(remote.mode);
-    const px=outside?x-ox:x, pz=outside?z-oz:reclining?z-1.625:z;
-    const py=reclining?2.18:remote.mode==='cab'?1.03:seated?.92:outside?y-1.65:y-1.61;
+    const seated=['seat','look','cab','lounge'].includes(remote.mode);
+    const px=lodging?innPillow.x-ox-1.625*Math.sin(innPillow.yaw):outside?x-ox:x;
+    const pz=lodging?innPillow.z-oz-1.625*Math.cos(innPillow.yaw):outside?z-oz:reclining?z-1.625:z;
+    const py=lodging?innPillow.y:reclining?2.18:remote.mode==='cab'?1.03:seated?.92:outside?y-1.65:y-1.61;
     const pos=avatar.position;
     pos.x+=(px-pos.x)*k;
     pos.y+=(py-pos.y)*k;
     pos.z+=(pz-pos.z)*k;
-    const facing=reclining || remote.mode==='cab'?0:remote.mode==='lounge'?Math.sign(x)*Math.PI/2:
-      remote.mode==='seat'?Math.PI/2:yaw;
+    const facing=lodging?innPillow.yaw:reclining || remote.mode==='cab'?0:remote.mode==='lounge'?Math.sign(x)*Math.PI/2:
+      seated?Math.PI/2:yaw;
     const turn=facing-avatar.rotation.y;
     avatar.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*k;
     avatar.rotation.x+=((reclining?Math.PI/2:0)-avatar.rotation.x)*k;
@@ -171,6 +186,9 @@ export function createScene(canvas, train, audio, options, music) {
   const bedside = new T.PointLight(0xffb969,.6,5);
   bedside.position.set(-.35,2.91,7.2);
   coach.group.add(cabin,bedside);
+  const lantern=new T.PointLight(0xffc278,0,7,1.7);
+  scene.add(lantern);
+  let magnification=1,lastPaint;
   let low, limited=false, elapsed=0, prepared=false;
   function resize() {
     const q = options.quality;
@@ -188,10 +206,25 @@ export function createScene(canvas, train, audio, options, music) {
   resize();
   function draw(dt, time, pose, hour, render, freightTime=time) {
     elapsed += dt;
-    const p = motion.update(dt,pose,options.reduced,target);
+    const {inventory}=adventure;
+    const p = motion.update(dt,pose,options.reduced,target,inventory.data);
+    const lens=inventory.zoom && !pose.close && !pose.quiet ? 2.8 : 1;
+    magnification=options.reduced?lens:T.MathUtils.damp(magnification,lens,12,dt);
+    if(Math.abs(magnification-lens)<.001)magnification=lens;
+    p.fov/=magnification;
+    if(lastPaint!==train.paint) {
+      lastPaint=train.paint;
+      coach.paint=trainPaint(lastPaint)?.color??0x0a3935;
+    }
     const {body} = motion;
+    if(body.mode==='field' && pose.rest>0) {
+      for(const key of ['x','y','z'])p[key]=T.MathUtils.lerp(p[key],innPillow[key],pose.rest);
+      const turn=innPillow.yaw-p.yaw;
+      p.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*pose.rest;
+    }
     // Keep GPU coordinates local even after many hours in flight.
     const ox = Math.round(p.x/256)*256, oz = Math.round(p.z/256)*256;
+    renderer.toneMappingExposure=1.04+(pose.adapt||0);
     camera.position.set(p.x-ox,p.y,p.z-oz);
     camera.rotation.set(p.pitch,p.yaw,0,'YXZ');
     const near=body.mode==='field'?.19:body.mode==='view'?.37:.065;
@@ -209,6 +242,9 @@ export function createScene(canvas, train, audio, options, music) {
       camera.position.sub(car.position).applyQuaternion(tilt).add(car.position);
       camera.quaternion.premultiply(tilt);
     }
+    lantern.position.copy(camera.position);
+    lantern.position.y-=.36;
+    lantern.intensity=T.MathUtils.damp(lantern.intensity,inventory.data.lantern && !pose.quiet && body.mode!=='view'?4:0,10,dt);
     const dist = Math.hypot(p.x-train.x,p.z-train.z);
     car.visible = dist < (low?790:1120);
     const {capital:region,weights}=territory(p.x,p.z);
@@ -241,8 +277,8 @@ export function createScene(canvas, train, audio, options, music) {
     coach.update(elapsed,train,body.door,night,dist,!train.landed,options.reduced);
     // The cab has its own uncovered windows. Fade back to daylight at the partition.
     shade.value = outside ? 0 : coach.curtainShade*T.MathUtils.smoothstep(motion.eye.z,-6.6,-5.5);
-    bedside.intensity = .7+1.68*night+1.05*coach.curtainShade*(1-night);
-    coach.radio.update(music?.update(motion.eye,outside,options.reduced) || 0);
+    bedside.intensity = coach.glow*(.7+1.68*night+1.05*coach.curtainShade*(1-night));
+    coach.radio.update(music?.update(motion.eye,outside,options.reduced,pose.quiet) || 0);
     desk.update(time,pose,night,dist<13,coach.curtainShade);
     if(!prepared){
       coach.prepare(renderer);
@@ -250,7 +286,7 @@ export function createScene(canvas, train, audio, options, music) {
       film.prepare(model,terrain,car);
       prepared=true;
     }
-    audio.update(camera,car,train,outside,night,body.walking,weather.precipitation,weather.thunder,p);
+    audio.update(camera,car,train,outside && !rooms.room,night,body,weather.precipitation,weather.thunder,p,pose.quiet,avatar.visible?stream.sample():null);
     if (render && scene.userData.terrain.ready) {
       film.render();
       return true;
@@ -270,12 +306,23 @@ export function createScene(canvas, train, audio, options, music) {
     }
     const inside=!['field','view'].includes(motion.body.mode);
     const first=inside && ray.intersectObjects(coach.curtains.parent.children,false)[0];
-    const leaf=inside && ray.intersectObject(coach.cabDoor.group,true)[0];
+    const leaf=inside && ray.intersectObjects([coach.cabDoor.group,coach.bedDoor.group],true)[0];
     const doorDistance=leaf && (!first || leaf.distance<first.distance) ? leaf.distance : Infinity;
     if (motion.eye.z>-6 && ray.intersectObject(coach.radio.group,true).some(i=>i.distance<Math.min(3.6,doorDistance))) return 'music';
     if (avatar.visible && ray.intersectObject(avatar,true).some(i=>i.distance<Math.min(4,doorDistance))) return 'coop';
     if (ray.intersectObject(desk.book,true).some(i=>i.distance<Math.min(2.4,doorDistance))) return 'read';
-    if (doorDistance<Infinity) return 'cabDoor';
+    if(doorDistance<Infinity) {
+      const id=leaf.object.parent.parent===coach.bedDoor.group?'bedDoor':'cabDoor';
+      if(inRange(motion.body,id))return id;
+    }
+    if(first && first.distance<3 && motion.body.mode==='walk') {
+      const {x,z}=car.worldToLocal(first.point.clone());
+      const id=first.object.name==='Coach / bedside'?'lamp':
+        z>5.87 && z<8.8 && x<.1?'bed':
+        z>5.8 && z<8.25 && x>.6?'sofa':
+        z> -5.48 && z< -3 && Math.abs(x)>.62?(x<0?'port':'starboard'):null;
+      if(id && inRange(motion.body,id))return id;
+    }
     if (first?.object===coach.curtains && first.distance<4.5) return 'curtains';
     return null;
   }
@@ -314,15 +361,27 @@ export function createScene(canvas, train, audio, options, music) {
     stageOne,stageTwo,
     syncMere:mere.sync,
     syncFrost:frost.sync,
+    setFixture(id,value) {
+      if(id==='curtains')coach.toggleCurtains(value);
+      else if(id==='lamp')coach.lamp=value;
+      else coach[id].open=value;
+    },
+    get bedDoorOpen(){return coach.bedDoor.open;},
+    get lampOn(){return coach.lamp;},
     toggleCabDoor(value=!coach.cabDoor.open) { return coach.cabDoor.open=!!value; },
     get cabDoorOpen() { return coach.cabDoor.open; },
     toggleCurtains(value) { return coach.toggleCurtains(value); },
     get curtainsClosed() { return coach.curtainsClosed; },
     peerClose,
     setRemote(value) {
-      remote=value?.state||null;
+      const remote=value?.state;
       target=travelerPose(remote);
-      if (!target) {
+      if(target) {
+        target.passing=remote.passing;
+        lastArrival=performance.now();
+        stream.push({...remote,...target},value.at,lastArrival);
+      } else {
+        stream.reset();
         avatar.visible=false;
         remoteTraveler.trigger(null);
       }
@@ -331,6 +390,6 @@ export function createScene(canvas, train, audio, options, music) {
     get failed(){return scene.userData.terrain.failed;},
     limit(value=true){limited=value;resize();},
     stats:()=>({...scene.userData.terrain,...renderer.info.render,...renderer.info.memory}),
-    ...(import.meta.env.DEV ? {coverage:terrain.coverage} : {}),
+    ...(import.meta.env.DEV ? {coverage:terrain.coverage,gear:()=>({zoom:magnification,light:lantern.intensity}),peer:()=>({target,visible:avatar.visible,position:avatar.position.toArray(),tilt:avatar.rotation.x,pose:stream.sample()}),coach} : {}),
   };
 }

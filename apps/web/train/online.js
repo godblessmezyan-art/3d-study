@@ -2,7 +2,7 @@ import { gestures, hands, inviteSeconds } from './companions.js';
 import { createMultiplayer } from './multiplayer.js';
 
 const $=id=>document.getElementById(id);
-export function createOnline({scene,music,notice,releaseInput,meet}) {
+export function createOnline({scene,music,notice,releaseInput,meet,onLife}) {
   const panel=$('online'),status=$('online-status'),hint=$('coop-hint'),game=$('game-hint');
   const invite=$('invitation'),name=$('online-name'),room=$('online-room');
   const highfive=panel.querySelector('[data-coop-action="highfive"]');
@@ -19,7 +19,8 @@ export function createOnline({scene,music,notice,releaseInput,meet}) {
       connecting:'正在连接房间 '+client.room+'…',
       connected:paired?peer+(atLounge?' 在观景厅。':' 已加入房间。'):'房间已创建，把邀请链接发给一位旅伴。',
       full:'房间已满，请换一个房间或稍后重试。',
-      incompatible:'地图生成版本与联机服务不一致。请刷新页面并确认服务已更新。',
+      incompatible:'地图或联机协议版本不一致。请刷新页面并确认中继已更新。',
+      replaced:'此旅人已在另一个标签页恢复。可以重新加入房间。',
     }[client.status];
     $('online-leave').hidden=!client.room;
     $('online-copy').hidden=!ready;
@@ -98,22 +99,21 @@ export function createOnline({scene,music,notice,releaseInput,meet}) {
         break;
       }
       case 'music': return music.receive(event.music,event.self,event.sync);
-      case 'curtains': return world?.toggleCurtains(event.closed);
-      case 'cabDoor': return world?.toggleCabDoor(event.open);
+      case 'denied':
+      case 'flight':
+      case 'wake-request':
+      case 'life': return onLife(event);
       case 'game': return onRound(event);
       case 'action': return onAction(event);
       case 'welcome':
         world?.syncMere(event.epoch);
         world?.syncFrost(event.epoch);
         world?.motion.setSlot(event.slot);
+        onLife(event);
         if (event.count===1 && !event.music) {
-          client.sendCurtains(!!world?.curtainsClosed);
-          client.sendCabDoor(!!world?.cabDoorOpen);
           const current=music.snapshot();
           if (current.playing) client.sendMusic(current);
         } else {
-          world?.toggleCurtains(event.closed);
-          world?.toggleCabDoor(!!event.cabDoorOpen);
           music.receive(event.music||{...music.snapshot(),playing:false,position:0});
         }
         room.value=client.room;
@@ -128,11 +128,12 @@ export function createOnline({scene,music,notice,releaseInput,meet}) {
         resetPair(false);
         notice('旅伴已离开房间');
         break;
-      case 'room': room.value=client.room; break;
+      case 'room': room.value=client.room; onLife(event); break;
       case 'status':
         if (event.value!=='connected') {
           resetPair(false);
-          world?.motion.setSlot(0);
+          if(event.value==='replaced')notice('旅人已转到另一标签页');
+          onLife(event);
         }
         break;
     }

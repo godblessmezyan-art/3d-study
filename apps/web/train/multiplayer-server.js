@@ -3,10 +3,13 @@ import { WebSocketServer } from 'ws';
 import { WORLD_ID } from './atlas.js';
 import { gestures, hands, inviteSeconds, travelerPose, withinReach } from './companions.js';
 
+import {newCabin,newRider,advanceClock,interactCabin,places,unanimous} from './cabin.js';
+import {flightSnapshot} from './snapshots.js';
+
 const DEFAULT_ENDPOINT = '/train-multiplayer';
 
 function send(peer, message) {
-  if (peer.socket.readyState === 1) peer.socket.send(JSON.stringify(message));
+  if (peer.socket?.readyState === 1) peer.socket.send(JSON.stringify(message));
 }
 
 function broadcast(room,message) {
@@ -58,18 +61,46 @@ function gesture(room,peer,other,action) {
   send(other,{type:'action',action,name:peer.name,phase:'received'});
 }
 
+function sync(room,event={}) {
+  if(!unanimous(room.cabin))room.cabin.remaining=0;
+  broadcast(room,{type:'life',cabin:room.cabin,...event});
+  room.synced=performance.now();
+}
+function advance(room,now=performance.now()) {
+  const changed=advanceClock(room.cabin,(now-room.at)/1000);
+  room.at=now;
+  if(changed || now-room.synced>(room.cabin.remaining?250:2000))sync(room);
+}
+function remote(peer) {
+  return {type:'state',id:peer.id,name:peer.name,state:peer.state,at:performance.now()};
+}
+
 function receive(room,peer,message) {
-  const other=[...room.players].find(p=>p!==peer);
+  const other=[...room.players].find(p=>p!==peer && !p.rider.away);
+  const {cabin}=room, me=peer.rider;
+  advance(room);
   switch (message?.type) {
     case 'hello':
       peer.name=String(message.name||'旅人').trim().slice(0,18)||'旅人';
       if (other) send(other,{type:'peer-name',id:peer.id,name:peer.name});
       break;
     case 'state': {
-      const state=sanitizeState(message.state);
+      const state=sanitizeState(message.state,me);
       if (!state) return;
+      if(me.place==='innBed' && peer.state)Object.assign(state,peer.state,{place:me.place,rest:me.rest});
+      if(cabin.pilot===me.id && message.flight && !cabin.people.some(p=>p.field)) {
+        const flight=flightSnapshot(message.flight);
+        if(flight) {
+          room.flight=flight;
+          if(other)send(other,{type:'flight',flight,at:performance.now()});
+        }
+      }
+      const field=state.mode==='field';
+      if(field && !room.flight?.landed)return;
+      if(me.field!==field){me.field=field;sync(room);}
+      peer.state=state;
       peer.pose=travelerPose(state);
-      if (other) send(other,{type:'state',id:peer.id,name:peer.name,state});
+      if(other)send(other,remote(peer));
       // A returning tab resumes sending poses. Correct drift without an idle room timer.
       if (other && room.music?.playing && performance.now()-peer.lastSync>=5000) {
         peer.lastSync=performance.now();
@@ -77,16 +108,21 @@ function receive(room,peer,message) {
       }
       break;
     }
-    case 'cabDoor':
-      if (typeof message.open!=='boolean') return;
-      room.cabDoorOpen=message.open;
-      broadcast(room,{type:'cabDoor',open:room.cabDoorOpen});
+    case 'interact': {
+      const now=performance.now();
+      let error;
+      if(message.action==='request' && now-peer.lastWake<4000)error='已发送唤醒请求';
+      else error=interactCabin(cabin,me,peer.state,message,[other?.state]);
+      if(error)return send(peer,{type:'denied',reason:error});
+      if(message.action==='request') {
+        peer.lastWake=now;
+        if(other)send(other,{type:'wake-request',name:peer.name});
+        return;
+      }
+      // A new pilot starts with the previous pilot's last accepted frame.
+      sync(room,{actor:me.id,action:message.action,flight:message.id==='helm'?room.flight:null});
       break;
-    case 'curtains':
-      if (typeof message.closed!=='boolean') return;
-      room.closed=message.closed;
-      broadcast(room,{type:'curtains',closed:room.closed});
-      break;
+    }
     case 'music': {
       const {track,playing,position}=message.music||{};
       if (!['snow','stars','cloud','moon'].includes(track) || typeof playing!=='boolean' ||
@@ -104,52 +140,103 @@ function receive(room,peer,message) {
   }
 }
 
-export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT) {
-  const rooms = new Map();
-  const wss = new WebSocketServer({noServer:true,maxPayload:32*1024});
+export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=30000) {
+  const rooms=new Map();
+  const wss=new WebSocketServer({noServer:true,maxPayload:32*1024});
+  const timer=setInterval(()=>{
+    const now=performance.now();
+    for(const [id,room] of rooms) {
+      advance(room,now);
+      for(const p of room.players) {
+        if(p.rider.away) {
+          if(now>=p.until){room.players.delete(p);room.cabin.people.splice(room.cabin.people.indexOf(p.rider),1);sync(room);}
+        } else if(now-p.pong>25000)p.socket.terminate();
+        else if(now-p.ping>8000){p.ping=now;p.socket.ping();}
+      }
+      if(!room.players.size)rooms.delete(id);
+    }
+  },100);
+  timer.unref();
   wss.on('connection',(socket,request,roomId)=>{
     const version=new URL(request.url,'http://localhost').searchParams.get('world');
-    if(version!==WORLD_ID){
+    if(version!==WORLD_ID || socket.protocol!=='skybound-v2'){
       send({socket},{type:'incompatible',world:WORLD_ID});
       socket.close(1008,'world-version');
       return;
     }
-    const room=rooms.get(roomId)||{players:new Set(),round:1,closed:false,cabDoorOpen:false,music:null};
-    const players=room.players;
-    if (players.size>=2) {
+    const now=performance.now();
+    const room=rooms.get(roomId)||{players:new Set(),round:1,music:null,cabin:newCabin(),at:now,synced:now};
+    const {players,cabin}=room;
+    advance(room);
+    // The private return ticket never appears in an invite URL or in a peer snapshot.
+    const ticket=request.headers['sec-websocket-protocol']?.split(',').map(s=>s.trim()).find(s=>s.startsWith('resume.'));
+    let peer=ticket && [...players].find(p=>'resume.'+p.token===ticket);
+    const resumed=!!peer;
+    if(!peer && players.size>=2) {
       send({socket},{type:'full',max:2});
       socket.close(1000,'room-full');
       return;
     }
-    const [other]=players;
-    const peer={id:randomUUID(),socket,name:'旅人',slot:other?1-other.slot:0,
-      wins:0,hand:null,invite:0,lastAction:-Infinity,lastSync:performance.now()};
-    players.add(peer);
+    const other=[...players].find(p=>p!==peer);
+    if(!peer) {
+      const id=randomUUID();
+      const rider=newRider(id,cabin.people.some(p=>p.place==='desk')?null:'desk');
+      peer={id,token:randomUUID(),rider,name:'旅人',slot:other?1-other.slot:0,
+        wins:0,hand:null,invite:0,lastAction:-Infinity,lastSync:now,lastWake:-Infinity};
+      cabin.people.push(rider);
+      players.add(peer);
+    }
+    const stale=peer.socket;
+    peer.socket=socket;
+    stale?.close(1000,'resumed');
+    peer.pong=peer.ping=now;
+    peer.rider.away=false;
+    if(!cabin.people.some(p=>!p.away && p.id===cabin.pilot) || peer.rider.place==='helm')cabin.pilot=peer.id;
+    if(!unanimous(cabin))cabin.remaining=0;
     rooms.set(roomId,room);
-    send(peer,{type:'welcome',world:WORLD_ID,epoch:performance.now(),id:peer.id,room:roomId,count:players.size,slot:peer.slot,
-      closed:room.closed,cabDoorOpen:room.cabDoorOpen,music:musicSnapshot(room.music),round:room.round});
-    if (other) {
+    send(peer,{type:'welcome',world:WORLD_ID,epoch:now,id:peer.id,room:roomId,count:players.size,slot:peer.slot,
+      token:peer.token,cabin,resumed,state:peer.state,flight:room.flight,music:musicSnapshot(room.music),round:room.round});
+    if(other && !other.rider.away) {
       send(other,{type:'peer-joined',id:peer.id,name:peer.name});
       send(peer,{type:'peer-present',id:other.id,name:other.name});
+      if(other.state)send(peer,remote(other));
+      if(peer.state)send(other,remote(peer));
     }
+    sync(room,{flight:room.flight});
+    socket.on('pong',()=>{if(peer.socket===socket)peer.pong=performance.now();});
     socket.on('message',raw=>{
+      if(peer.socket!==socket)return;
       let message;
       try {message=JSON.parse(raw.toString());} catch {return;}
-      if (players.has(peer)) receive(room,peer,message);
+      if(message?.type==='leave'){remove(true);socket.close();return;}
+      if(message?.type==='ping')return send(peer,{type:'pong'});
+      receive(room,peer,message);
     });
-    const remove=()=>{
-      if (!players.delete(peer)) return;
-      if (!players.size) return rooms.delete(roomId);
-      room.round=1;
-      for (const survivor of players) {
-        survivor.hand=null;
-        survivor.wins=survivor.invite=0;
-        survivor.lastAction=-Infinity;
-        send(survivor,{type:'peer-left'});
+    function remove(leaving=false) {
+      if(peer.socket!==socket)return;
+      advance(room);
+      peer.socket=null;
+      peer.rider.away=true;
+      peer.until=performance.now()+graceMs;
+      if(leaving){
+        players.delete(peer);
+        cabin.people.splice(cabin.people.indexOf(peer.rider),1);
       }
-    };
-    socket.on('close',remove);
-    socket.on('error',remove);
+      if(!players.size){rooms.delete(roomId);return;}
+      room.round=1;
+      for(const p of players) {
+        p.hand=null;
+        p.wins=p.invite=0;
+        p.lastAction=-Infinity;
+        if(!p.rider.away) {
+          cabin.pilot=p.id;
+          send(p,{type:'peer-left'});
+        }
+      }
+      sync(room,{flight:room.flight});
+    }
+    socket.on('close',()=>remove());
+    socket.on('error',()=>remove());
   });
   httpServer.on('upgrade',(request,socket,head)=>{
     const url=new URL(request.url||'/','http://localhost');
@@ -158,7 +245,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT) {
     if (!/^[A-Z0-9_-]{1,32}$/.test(roomId)) return socket.destroy();
     wss.handleUpgrade(request,socket,head,ws=>wss.emit('connection',ws,request,roomId));
   });
-  httpServer.once('close',()=>wss.close());
+  httpServer.once('close',()=>{clearInterval(timer);wss.close();});
 }
 
 export function multiplayerPlugin({path=DEFAULT_ENDPOINT}={}) {
@@ -166,14 +253,19 @@ export function multiplayerPlugin({path=DEFAULT_ENDPOINT}={}) {
   return {name:'skybound-multiplayer',configureServer:setup,configurePreviewServer:setup};
 }
 
-function sanitizeState(value) {
-  if (!value || !['seat','look','walk','cab','lounge','door','bed','field','view'].includes(value.mode)) return null;
-  const result={mode:value.mode};
-  for (const key of ['x','y','z','yaw','pitch','trainX','trainY','trainZ','trainYaw','speed']) {
-    if (Number.isFinite(value[key])) result[key]=Math.max(-100000,Math.min(100000,value[key]));
-  }
-  for (const key of ['grounded','running','jumping']) {
-    if (typeof value[key]==='boolean') result[key]=value[key];
-  }
-  return [result.x,result.y,result.z].every(Number.isFinite)?result:null;
+function sanitizeState(value,me) {
+  if(!value || !['seat','look','walk','cab','lounge','door','bed','field','view'].includes(value.mode))return null;
+  let {mode,x,y,z,yaw=0,pitch=0}=value;
+  if(![x,y,z,yaw,pitch].every(Number.isFinite) || Math.max(Math.abs(x),Math.abs(z))>1e7 || Math.abs(y)>5000)return null;
+  const place=places[me.place];
+  if(place && !(mode==='walk' && value.passing===true && !me.rest)) {
+    mode=mode==='look' && me.place==='desk'?'look':place.mode;
+    [x,y,z]=place.eye;
+  } else if(!['walk','field','door','view'].includes(mode))return null;
+  if(mode!=='field' && (Math.abs(x)>3.9 || y<0 || y>4 || z< -9 || z>10))return null;
+  const moving=mode==='walk'||mode==='field';
+  const speed=moving && Number.isFinite(value.speed)?Math.max(0,Math.min(9.2,value.speed)):0;
+  return {mode,x,y,z,yaw,pitch:Math.max(-1.5,Math.min(1.5,pitch)),speed,place:me.place,rest:me.rest,
+    passing:mode==='walk' && value.passing===true,
+    grounded:!moving||value.grounded!==false,running:speed>0 && value.running===true};
 }

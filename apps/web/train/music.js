@@ -216,12 +216,12 @@ export function createMusic({send,notice,releaseInput,volume,saveVolume}) {
   return {
     open,receive,snapshot,
     setShared(value){shared=value;render();},
-    update(eye,outside,reduced) {
+    update(eye,outside,reduced,quiet=0) {
       if (!source) return playing?.35:0;
       const dx=-1.126-eye.x, dz=-5.724-eye.z;
       const distance=Math.hypot(dx,dz);
       const attenuation=outside?.18:Math.max(.48,1-distance*.052);
-      output.gain.setTargetAtTime(volume*.68*attenuation,ctx.currentTime,.075);
+      output.gain.setTargetAtTime(volume*.68*attenuation*(1-.95*quiet),ctx.currentTime,.075);
       pan.pan.setTargetAtTime(.42*(dx*Math.cos(eye.yaw)-dz*Math.sin(eye.yaw))/Math.max(.5,distance),ctx.currentTime,.08);
       if (reduced) return .5;
       analyser.getByteFrequencyData(levels);

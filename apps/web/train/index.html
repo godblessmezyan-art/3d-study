@@ -14,8 +14,14 @@
 <body>
   <main id="train" data-view="seat">
     <div id="loading" role="status"><span>无 尽 旅 途</span><div id="message">正在绘制艾瑟兰的星图…</div></div>
-    <canvas id="scene" aria-label="私人列车，拖动环顾，点击驾驶舱门或窗帘开合，点击书本阅读或操作观景厅音箱"></canvas>
+    <canvas id="scene" aria-label="私人列车，拖动环顾，点击驾驶舱门、卧室门、床头灯或窗帘开合，点击书本阅读或操作观景厅音箱"></canvas>
     <div class="shade"></div>
+    <div id="eyelids" hidden></div>
+    <section id="rest" aria-label="休息">
+      <div id="sleep-message" role="status"></div>
+      <div id="sleep-status"></div>
+      <button id="wake" data-icon="dawn">起床</button>
+    </section>
     <div class="hud">
       <button id="trail-guide" class="glass" hidden title="取消地标引路"></button>
       <header class="mast">
@@ -32,6 +38,7 @@
           <div><h1>无尽旅途</h1><span>苍 穹 旅 人</span></div>
         </div>
         <nav aria-label="列车工具">
+          <button id="pack-open" class="glass" data-icon="pack" aria-label="背包与载具" title="背包 (I) · 载具收藏 (K)" aria-haspopup="dialog">背包</button>
           <button id="library" class="glass" data-icon="library" aria-label="随行书架">随行书架</button>
           <button id="multiplayer" class="glass" data-icon="users" aria-label="双人联机">联机</button>
           <button id="music" class="glass" data-icon="music" aria-label="车厢音箱">音箱</button>
@@ -44,6 +51,7 @@
       <div id="joystick" aria-label="拖动行走"><i></i></div>
       <button id="jump" class="glass" aria-label="跳跃">跳跃</button>
       <div class="telemetry">
+        <button id="gear-status" class="glass" hidden></button>
         <button id="errand-guide" class="glass" hidden title="打开冒险手记 (B)"></button>
         <div id="bearing" class="glass">
           <span id="course"></span><span id="alt"></span><span id="airspeed"></span>
@@ -51,6 +59,7 @@
         </div>
         <button id="pilot" class="glass" title="取消巡航或降落" hidden></button>
         <div id="tip" role="status"></div>
+        <button id="ask-wake" class="glass" hidden data-icon="dawn">请求唤醒旅伴</button>
         <button class="glass" id="invitation" hidden></button>
       </div>
       <div id="drive" class="glass" role="group" aria-label="飞行控制">
@@ -75,6 +84,7 @@
           <span data-icon="next"></span>
         </button>
         <div class="tour glass" id="tour"></div>
+        <button id="context-action" class="glass" hidden></button>
       </footer>
     </div>
     <button id="reveal" class="glass circle" aria-label="显示界面" data-icon="eye"></button>
@@ -132,6 +142,18 @@
       <button id="saints-go">俯瞰此地</button>
     </footer>
   </dialog>
+  <dialog class="panel" id="pack" aria-label="背包与载具">
+    <header>
+      <nav aria-label="行装栏目">
+        <button id="items-tab" data-icon="pack" aria-keyshortcuts="I">背包</button>
+        <button id="fleet-tab" data-icon="cab" aria-keyshortcuts="K">载具收藏 <small id="fleet-count"></small></button>
+      </nav>
+      <span id="pack-coins"></span>
+      <button class="dismiss" aria-label="关闭" data-icon="close"></button>
+    </header>
+    <div id="pack-body"></div>
+    <div id="pack-feedback" role="status"></div>
+  </dialog>
   <dialog class="panel" id="adventure" aria-labelledby="adventure-title">
     <header>
       <div><small>圣辉王国　/　行旅志</small><h2 id="adventure-title">冒险手记</h2></div>
@@ -177,8 +199,11 @@
     <label>当地时间 <output id="clock"></output><input id="hour" type="range" min="0" max="23.95" step=".05"></label>
     <label>昼夜变化<select id="cycle"><option value="0">固定时刻</option><option value="1">一小时一天</option><option value="3">二十分钟一天</option></select></label>
     <label>镜头过渡<select id="motion"><option value="1">自然</option><option value="0">减少动态</option></select></label>
-    <p>点击驾驶舱门可开关，漫步至门边也可按 E。窗帘按钮同时控制侧窗和车尾窗。</p>
-    <p class="touch-help">拖动环顾，左下摇杆行走。车外可双指缩放。长按弯箭头转向，左右箭头横移，上下箭头升降。长按 ＋ 牵引，松手惰行。长按 − 制动，停稳后再长按可倒车。</p>
+    <p>点背包或按 I 查看物品，按 K 打开载具收藏。累计飞行 1 公里、5 公里可解锁列车涂装。按 Esc 收起远望镜。</p>
+    <p>面向舱门、卧室门、床头灯或座椅，按 E 或点提示操作。窗帘按钮同时控制侧窗和车尾窗。</p>
+    <p>躺下后可快速休息 6 秒。联机时全员入睡才会加速到清晨，按 E 或点「起床」可随时醒来。坐到驾驶座即可接手列车。</p>
+    <p>房间内共用时钟。掉线后保留座位 30 秒，主动离开会立即让座。</p>
+    <p class="touch-help">拖动环顾，左下摇杆行走，拖出摇杆外圈奔跑。车外可双指缩放。长按弯箭头转向，左右箭头横移，上下箭头升降。长按 ＋ 牵引，松手惰行。长按 − 制动，停稳后再长按可倒车。</p>
     <p class="keyboard-help">拖动环顾，车外用滚轮缩放。WASD 行走，Shift 跑动，Space 跳跃，E 互动。C 开合窗帘，J 音箱，G 旅伴互动或回应击掌。</p>
     <p class="keyboard-help">1 书桌　2 漫步　3 驾驶　4 休息　V 车外　H 隐藏界面<br>W 牵引，松开惰行。S 制动，停稳再按可倒车。空格刹停悬浮。A / D 转向，Q / E 升降，Z / X 横移。也可上下拖左杆控制动力，拖右杆转向、升降。</p>
     <p>点按 ＋ / − 调整定速。「降落」L 自动寻找附近空地，「选点」F 自选落点。按 M 从航图自动入港。停稳后经车门下车。</p>

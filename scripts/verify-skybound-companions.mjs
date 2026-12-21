@@ -25,20 +25,20 @@ server.listen(0,'127.0.0.1');
 await once(server,'listening');
 const connections=[];
 function join(world=WORLD_ID) {
-  const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/train-multiplayer?room=VERIFY&world='+world);
+  const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/train-multiplayer?room=VERIFY&world='+world,'skybound-v2');
   connections.push(ws);
   const queue=[];
   ws.on('message',data=>queue.push(JSON.parse(data.toString())));
   return {
     send:(type,params)=>ws.send(JSON.stringify({type,...params})),
-    close:()=>ws.close(),
-    async read(type) {
+    close:()=>ws.send(JSON.stringify({type:'leave'})),
+    async read(type,predicate=()=>true) {
       const end=Date.now()+3000;
-      while(!queue.some(m=>m.type===type)) {
+      while(!queue.some(m=>m.type===type && predicate(m))) {
         assert.ok(Date.now()<end,'No '+type+' received');
         await new Promise(resolve=>setTimeout(resolve,8));
       }
-      return queue.splice(queue.findIndex(m=>m.type===type),1)[0];
+      return queue.splice(queue.findIndex(m=>m.type===type && predicate(m)),1)[0];
     },
   };
 }
@@ -51,26 +51,35 @@ try {
   a.send('music',{music:{track:'snow',playing:true,position:12,volume:1}});
   const echo=await a.read('music');
   assert.equal(echo.music.volume,undefined);
-  a.send('curtains',{closed:true});
-  await a.read('curtains');
-  a.send('cabDoor',{open:true});
-  assert.equal((await a.read('cabDoor')).open,true);
+  const walk=(client,z)=>client.send('state',{state:{mode:'walk',x:0,y:2.73,z}});
+  const toggle=(client,id,value)=>client.send('interact',{action:'switch',id,value});
+  a.send('interact',{action:'stand'});
+  walk(a,0);
+  toggle(a,'bedDoor',true);
+  await a.read('denied');
+  toggle(a,'curtains',true);
+  await a.read('life',m=>m.cabin.fixtures.curtains);
+  walk(a,-5.3);
+  toggle(a,'cabDoor',true);
+  await a.read('life',m=>m.cabin.fixtures.cabDoor);
   const b=join();
   const late=await b.read('welcome');
   assert.equal(first.world,late.world);
   assert.ok(late.epoch>first.epoch);
-  assert.equal(late.closed,true);
-  assert.equal(late.cabDoorOpen,true);
+  assert.equal(late.cabin.fixtures.curtains,true);
+  assert.equal(late.cabin.fixtures.cabDoor,true);
   assert.equal(late.slot,1);
   assert.equal(late.music.track,'snow');
   assert.ok(late.music.position>echo.music.position);
   assert.equal((await join().read('full')).max,2);
   b.send('music',{music:{track:'stars',playing:false,position:6.5}});
   assert.deepEqual((await a.read('music')).music,{track:'stars',playing:false,position:6.5});
-  b.send('curtains',{closed:false});
-  assert.equal((await a.read('curtains')).closed,false);
-  b.send('cabDoor',{open:false});
-  assert.equal((await a.read('cabDoor')).open,false);
+  b.send('interact',{action:'stand'});
+  walk(b,-5.3);
+  toggle(b,'curtains',false);
+  await a.read('life',m=>m.actor===late.id && m.action==='switch' && !m.cabin.fixtures.curtains);
+  toggle(b,'cabDoor',false);
+  await a.read('life',m=>m.actor===late.id && m.action==='switch' && !m.cabin.fixtures.cabDoor);
 
   const trainA={x:120,y:420,z:1,yaw:.5}, trainB={x:0,y:80,z:-900,yaw:2.4};
   const move=t=>createMovement(t,{obstacles:[]},{blocked:()=>false});
@@ -87,9 +96,12 @@ try {
     assert.notEqual(p.body.x,q.body.x);
     assert.ok(withinReach(travelerPose(state(p,trainA)),travelerPose(state(q,trainB))));
   }
-  a.send('state',{state:state(p,trainA)});
-  b.send('state',{state:state(q,trainB)});
-  await Promise.all([a.read('state'),b.read('state')]);
+  for(const [client,m] of [[a,p],[b,q]]) {
+    walk(client,-4.2);
+    client.send('interact',{action:'take',id:m.body.place});
+    client.send('state',{state:m.body});
+  }
+  await Promise.all([a,b].map(client=>client.read('state',m=>m.state.mode==='lounge')));
   a.send('action',{action:'highfive'});
   assert.equal((await b.read('action')).phase,'received');
   assert.equal((await a.read('action')).phase,'sent');
@@ -122,9 +134,13 @@ try {
   assert.equal(result.wins,0);
   assert.equal(result.losses,1);
   p.go('cab',true);
-  c.send('state',{state:state(q,trainB)});
-  a.send('state',{state:state(p,trainA)});
-  await Promise.all([a.read('state'),c.read('state')]);
+  c.send('interact',{action:'stand'});
+  walk(c,-4.2);
+  a.send('interact',{action:'stand'});
+  walk(a,-7.6);
+  a.send('interact',{action:'take',id:'helm'});
+  a.send('state',{state:p.body});
+  await Promise.all([a.read('state',m=>m.id===welcome.id),c.read('state',m=>m.state.mode==='cab')]);
   c.send('action',{action:'highfive'});
   assert.equal((await c.read('action')).phase,'far');
   a.send('action',{action:'cheer'});

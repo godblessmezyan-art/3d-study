@@ -41,13 +41,14 @@ export function createTraveler() {
     shape(parent,new T.TubeGeometry(path,12,r,6),color,0,0,0);
   }
   const head=joint(model,0,1.625,-.015);
+  const eyes=joint(head,0,-.009,0);
   oval(head,skin,0,0,0,.196,.202,.188);
   oval(head,hair,0,.038,.063,.209,.211,.168);
   for(const s of [-1,1]) {
     oval(head,skin,s*.19,-.018,.005,.035,.051,.034);
     oval(head,hair,s*.173,.058,-.056,.032,.088,.057,-s*.17);
-    oval(head,ink,s*.075,-.009,-.174,.014,.024,.009);
-    oval(head,cream,s*.075-.004,-.002,-.181,.004,.005,.003);
+    oval(eyes,ink,s*.075,0,-.174,.014,.024,.009);
+    oval(eyes,cream,s*.075-.004,.007,-.181,.004,.005,.003);
     oval(head,hair,s*.078,.047,-.167,.031,.007,.009,s*.1);
     oval(head,0xf19170,s*.116,-.051,-.143,.027,.012,.01,-s*.4);
   }
@@ -118,12 +119,14 @@ export function createTraveler() {
     cup.visible=false;
   }
   function update(dt,state={},headYaw=0) {
-    const seated=['seat','cab','lounge'].includes(state.mode);
+    const seated=['seat','look','cab','lounge'].includes(state.mode),lying=state.mode==='bed'||state.place==='innBed';
     const speed=state.speed||0, moving=speed>.08, jumping=state.grounded===false;
     phase+=dt*(moving?(state.running?10.5:7.4):2);
     const stride=moving?Math.sin(phase)*Math.min(.62,speed/(state.running?9:5.5)):0;
     const bounce=moving&&!jumping?Math.abs(Math.sin(phase))*(state.running?.035:.018):0;
-    const ease=1-Math.exp(-dt*16);
+    const ease=1-Math.exp(-dt*(seated||lying?8:16));
+    eyes.scale.y+=((state.rest?.14:1)-eyes.scale.y)*ease;
+    model.scale.z=1+(lying?.018*Math.sin(phase*.76):0);
     model.position.y+=(bounce-model.position.y)*ease;
     model.rotation.x+=((moving?(state.running?-.09:-.04):0)-model.rotation.x)*ease;
     head.rotation.x+=(T.MathUtils.clamp(state.pitch||0,-.4,.35)*.55-head.rotation.x)*ease;
@@ -133,13 +136,14 @@ export function createTraveler() {
     cup.visible=emote?.action==='cheer';
     for(const {hip,knee,arm,elbow,side} of limbs) {
       const step=stride*side;
-      const thigh=seated?1.54:jumping?.62:step;
-      const shin=seated?-1.6:jumping?-.85:Math.min(0,step*.65);
+      const thigh=seated?1.54:lying?.12:jumping?.62:step;
+      const shin=seated?-1.6:lying?-.17:jumping?-.85:Math.min(0,step*.65);
       hip.rotation.x+=(thigh-hip.rotation.x)*ease;
       knee.rotation.x+=(shin-knee.rotation.x)*ease;
       let lift=seated?.2:jumping?.5:-step*.75, spread=side*.073;
       let bend=seated?1.22:state.running?.87:.21;
-      if (side>0 && emote) {
+      if(lying){lift=.08;spread=.14*side;bend=.5;}
+      if (!lying && side>0 && emote) {
         if (emote.action==='wave') {
           spread=1.85+.32*Math.sin(t*11);
           lift=.23;
