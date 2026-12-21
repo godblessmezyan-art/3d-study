@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {runWalk} from './skybound-walk-fixture.mjs';
+import {farmTarget} from '../apps/web/train/valley/workday.js';
+import {penPoint} from '../apps/web/train/valley/plan.js';
+import {inn,at} from '../apps/web/train/rooms/plan.js';
+
+await runWalk('.shots/workday',async ({page,shot,key,walk,land,board,action,interior,face,enter,fromTrain})=>{
+  const farm={lot:{angle:0},key:'pasture'};
+  const clock=async hour=>{
+    await page.evaluate(hour=>{
+      const h=document.querySelector('#hour');h.value=hour;
+      h.dispatchEvent(new Event('input'));
+    },hour);
+    await page.waitForFunction(h=>journey.world.creatures.commerce().hour===h,hour);
+  };
+  const sample=()=>page.evaluate(()=>{const {people,sheep}=journey.world.creatures.local;
+    return {sheep,farmers:people.filter(p=>p.role==='farmer'),guests:people.filter(p=>p.seat),loads:people.filter(p=>p.load)};});
+  const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  const coords=({x,z})=>[x,z];
+  async function watch(p,pitch=-.18) {
+    const q=await page.evaluate(()=>journey.motion.location());
+    await face(farm,Math.atan2(q.x-p.x,q.z-p.z),pitch);
+  }
+  await land(farm);
+  const approach=fromTrain('stationPath',farmTarget.anchor);
+  await walk(approach);
+  const porter=(await sample()).loads.find(p=>p.load==='flour' && p.z>266);
+  if(porter) {
+    await walk([[616,268],[porter.x-4.3,267.8]]);
+    await watch(porter,-.135);
+    await shot('porter');
+    await walk([[616,268],[616,244]]);
+  }
+  await walk([[616,235],coords(farmTarget)]);
+  await page.waitForFunction(()=>journey.world.adventure.state.tracking===null);
+  await key('h');
+  await watch(penPoint(0,0));
+  await shot('pasture');
+  const morning=await sample();
+  assert.equal(morning.sheep.length,9);
+  assert.equal(morning.farmers.length,4);
+  const lamb=morning.sheep[5];
+  await walk([coords(penPoint(7.88,0)),[lamb.x+2.06,lamb.z+.64]]);
+  await watch(lamb,-.463);
+  await shot('sheep');
+  assert.ok((await sample()).sheep.some((s,i)=>gap(s,morning.sheep[i])>.001));
+  await walk([coords(farmTarget),[616,235],[621,235]]);
+  const worker=(await sample()).farmers[0];
+  await watch(worker,-.135);
+  await shot('wheat');
+  await walk([[worker.x-2.75,worker.z+1.2]]);
+  await watch(worker,-.19);
+  await shot('farmer');
+  await clock(12.5);
+  assert.equal((await sample()).farmers.length,1);
+  await clock(15.5);
+  assert.equal((await sample()).farmers.length,4);
+  await clock(19.5);
+  await watch({x:614,z:258},-.025);
+  await shot('dusk');
+  await clock(23.9);
+  await shot('midnight');
+  const night=await sample();
+  assert.equal(night.farmers.length,0);
+  assert.ok(night.sheep.every(s=>s.rest===1));
+  await walk([[616,235],coords(farmTarget)]);
+  await watch(penPoint(0,0));
+  await shot('rest');
+  await key('h');
+  await board();
+  await clock(8.6);
+  await key('b');
+  await enter(inn);
+  await interior(inn,[0,.15],[-1.63,.15]);
+  await action('talk');
+  assert.equal((await sample()).guests.length,2);
+  await watch(at(inn,-4.26,.35),-.21);
+  await key('e');
+  assert.ok(await page.evaluate(()=>journey.world.creatures.near(journey.motion.location())?.seat>0));
+  await shot('breakfast');
+  await clock(19);
+  await interior(inn,[0,-2.48],[-1.65,-2.48]);
+  await watch(at(inn,-5.28,1.1),-.13);
+  await key('h');
+  await shot('supper');
+  assert.equal((await sample()).guests.length,4);
+  await clock(1);
+  assert.equal((await sample()).guests.length,0);
+  await shot('closed');
+  console.log('Walked to pasture, checked grazing, split shifts, lights, seated guests and conversation.');
+});

@@ -1,11 +1,15 @@
-import { ground, hash, mix, noise, SIZE, smooth, region, reliefChange, WATER } from './land.js';
+import { ground, hash, mix, noise, SIZE, smooth, region, reliefChange, WATER, woodland } from './land.js';
 import { blended, influence } from './atlas.js';
 import { farmVerge } from './geology/verges.js';
 import { inside, survey, reserved as reservedMere, fade, garden, orchard, ecology, stream } from './mere/plan.js';
 import { reserved as reservedFrost, insideFrost, survey as frostSurvey, standDensity } from './frost/plan.js';
 import { plainEdge } from './heritage/bounds.js';
+import * as valley from './valley/plan.js';
+import {reserved as sacred,pathEdge} from './saints/plan.js';
+import * as marches from './marches/plan.js';
 
-const reserved=(x,z,margin=0)=>reservedMere(x,z,margin)||reservedFrost(x,z,margin);
+const reserved=(x,z,margin=0)=>reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
+  valley.reserved(x,z,margin)||sacred(x,z,margin)||marches.reserved(x,z,margin);
 
 // Linear albedos for uplands, lowlands and cliffs.
 const palette=[
@@ -99,14 +103,21 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       // Match the larger masses of foliage even beyond individual tree
       // shadow distance. Small dry glades break up the broad lawn colour.
       const summer=province.dawn ? province.core*smooth(113,147,province.d) : 0;
+      const timber=summer || (province.dawn && province.d>550) ? woodland(x,z):0;
       const cover=summer ? summer*smooth(210,265,province.d)*smooth(132,54,h)
-        *smooth(.59,.92,ny)*smooth(-.21,.34,woodland(x,z)) : 0;
+        *smooth(.59,.92,ny)*smooth(-.21,.34,timber) : 0;
       const light=(.93+variation*1.29)*(.72+.28*ny)*(1-.34*smooth(.08,1.35,concavity))*(1-.38*cover);
       const hay=summer ? summer*smooth(80,23,h)*smooth(.58,.97,ny)*smooth(-.6,.56,noise(x,z,26,152)+variation) : 0;
       deposits[2*v]=255*gravel;
       deposits[2*v+1]=255*ice;
       const local=inside(x,z), lot=local?survey(x,z):null;
-      const lane=local?lot.verge:insideFrost(x,z)?frostSurvey(x,z).verge:100;
+      const oldLane=local?lot.verge:insideFrost(x,z)?frostSurvey(x,z).verge:100;
+      const lane=Math.min(oldLane,pathEdge(x,z),marches.verge(x,z),valley.inside(x,z)?valley.survey(x,z).verge:100);
+      // Keep the dark green masses of distant woods visible as individual
+      // crowns disappear. The same world-space field drives tree placement.
+      const grove=province.dawn && province.d>550 && h>WATER && h<144 && lane>0 ?
+        smooth(550,740,province.d)*smooth(0,9,lane)*smooth(.59,.91,ny)*smooth(1,6,h)*
+        smooth(144,80,h)*smooth(-.26,.36,timber):0;
       tracks[v]=255*Math.max(0,Math.min(1,.5-lane*.19));
       const humid=local?fade(78,110,x)*fade(310,210,x)*fade(-270,-170,z)*fade(38,-28,z):0;
       const blossoms=local && h>0 && lot.edge>.12 && lane>.22 ? garden(x,z)*fade(.66,.94,ny):0;
@@ -121,6 +132,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
         const beach=mix(sand,rock,influence(province,5));
         color=mix(color,[.066,.158,.049][c],humid*.76*(1-stone));
         color=mix(color,[.35,.118,.295][c],.58*blossoms);
+        color=mix(color,[.042,.108,.038][c],.52*grove);
         colors[p+c]=255*Math.min(1,light*mix(color,beach,shore));
       }
       if (i<n && j<n) quad(v,v+n+1,v+1,v+n+2);
@@ -353,10 +365,6 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
     shingle:new Float32Array(shingle),willow:new Float32Array(willow),blossom:new Float32Array(blossom),tracks,
     positions, normals, colors, deposits, indices, trees:new Float32Array(trees), shrubs:new Float32Array(shrubs), reeds:new Float32Array(reeds),
     broad:new Float32Array(broad), rocks:new Float32Array(rocks), grass:new Float32Array(grass), wet};
-}
-
-function woodland(x,z) {
-  return noise(x,z,59,82)*.48+noise(x,z,129,6)*.55;
 }
 
 if (typeof self!=="undefined") self.onmessage = ({data})=>{

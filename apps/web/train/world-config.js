@@ -6,7 +6,7 @@ export const WORLD_CONFIG = Object.freeze({
   schemaVersion: 1,
   world: '艾瑟兰',
   seed: 0x73a4b15e,
-  generatorVersion: 4,
+  generatorVersion: 7,
   coordinateSystem: 'y-up, north=-z, metres',
   chunk: Object.freeze({
     size: 128,

@@ -21,6 +21,42 @@ const [fx,fz]=process.env.FRAME_OLD_ATLAS==='1'?[-2189,-2261]:[frostX,frostZ];
 const frost=(x,y,z,a,b,c,fov=52,hour=9.6)=>mere(x+fx,y,z+fz,a+fx,b,c+fz,fov,hour);
 const east=offset=>[offset,221,0,offset+250,12,0,57,9.6];
 const cameras={
+  honey:mere(336.4,6.82,359.12,333.08,6.17,364,48,9.6),
+  barrel:mere(336.2,6.88,369.5,333.03,6.22,364,45,9.6),
+  noticeboard:mere(235.94,18.55,306.08,233,18.28,301.4,48,9.6),
+  inscription:mere(710.4,24.53,-205.6,713.11,23.97,-211,51,10),
+  watch:mere(1772,12.22,-6,1766,11.67,-9,46,20.6),
+  wagon:mere(1779.5,12.29,-3.6,1775.5,11.68,-8,49,9.6),
+  relay:mere(490,7.25,246.9,497.5,6.53,248,49,9.6),
+  crossing:mere(1139,53.54,173,1144,51.63,181,46,15.6),
+  trade:mere(345,7.73,363,331,6.18,364,58,9.6),
+  stall:mere(333.3,6.91,362.3,331,6.55,357.8,56,9.6),
+  closed:mere(333.3,6.91,362.3,331,6.55,357.8,56,19.05),
+  merchants:mere(1822,12.45,-5,1813,12,-15,58,9.6),
+  nightwatch:mere(1822,12.45,-5,1813,12,-15,58,20.5),
+  wayfarers:mere(1784,12.52,-5,1775,11.92,-8,46,9.6),
+  city:mere(1931,103,139,1826,17,-14,50,9.6),
+  mount:mere(2806,138,-2,2756,104,-90,45,9.6),
+  goddess:mere(2164,97,9,2152,96,-80,49,9.6),
+  garden:mere(1502,62,22,1474,57,-52,42,10),
+  skybridge:mere(1247,92,253,1144,50,186,46,10),
+  fort:mere(3596,96,238,3544,71,142,43,10),
+  lotus:mere(28,15,-75,6,14,-104,44,10),
+  port:mere(1856,45,-40,1826,38,-126,42,10),
+  souk:mere(1825,14,17,1824,18,-10,65,15.3),
+  lodgeway:mere(2759,101.8,-82,2737,105,-94,56,10),
+  pilgrim:mere(1191,90,112,1162,88,34,48,10),
+  equinox:mere(597,94,881,568,89,830,43,15.5),
+  gilt:mere(224,64,781,253,68,708,49,10),
+  requiem:mere(1074,41,489,1056,35,429,42,9.6),
+  relics:mere(716,31,-182,710,33,-223,49,10),
+  sails:mere(846,66,442,804,37,357,48,15.6),
+  ravine:mere(1244,78,238,1144,42,185,50,10),
+  jade:mere(429,154,552,453,13,285,55,9.5),
+  bazaar:mere(365,11,364,302,7,364,58,9.7),
+  golden:mere(546,68,340,627,23,257,54,15),
+  ferry:mere(436,12,393,403,2,359,51,10),
+  viaduct:mere(484,18,306,475,4,248,55,15),
   ...Object.fromEntries([1850,3100,3900,4600,5300,6100,7400].map(m=>['east'+m,east(m)])),
   road:frost(-72,135.82,-14,-66,147,-40,71,10.5),
   frostgate:frost(64,120,54,54,121,29,59,9.75),
@@ -172,7 +208,7 @@ try {
       route==='mere'?[mere(-85,97,32,285,20,-134,55,15.3),[288,-46,-127]]:
       [[705,126,40,0,47,0,57,9.4],[-560,-71,-52]];
     await page.evaluate(args=>frameAt(args,false),start);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading');
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
     report.approach=await page.evaluate(async ({start,offset})=>{
       const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
       const frames=480, deltas=[];
@@ -201,7 +237,7 @@ try {
   for(const name of selected.length?selected:Object.keys(cameras)){
     const data=cameras[name];assert.ok(data,name);
     await page.evaluate(args=>frameAt(args,false),data);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading');
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
     await page.evaluate(args=>frameAt(args,true),data);
     await page.waitForTimeout(450);
     // Let outstanding depth queries resolve before measuring submission.
@@ -215,7 +251,7 @@ try {
     if(device.hdr && report.quality==='high' && ['street','grove','lake'].includes(name)){
       assert.equal(stats.mirrored,name==='lake',name+' reflection visibility');
     }
-    await page.screenshot({path:dir+'/'+name+'.jpg',quality:96});
+    await page.screenshot({path:dir+'/'+name+'.jpg',quality:process.env.FRAME_THUMBNAIL?83:96});
     const timing=samples?await page.evaluate(async ({data,samples})=>{
       const deltas=[];
       let previous;

@@ -35,6 +35,39 @@ export function joinery() {
   };
   return m;
 }
+
+// Household lamps share the same solar clock as the streets. The instance
+// matrix contains the surveyed lot centre, unaffected by floating origins.
+// Keep public lamps, ships, bridges and landmark glazing on the normal clock.
+export function homeWindows(light,gain) {
+  const m=joinery(),clock={value:0},compile=m.onBeforeCompile;
+  light.bind(m,gain);
+  m.customProgramCacheKey=()=>'home-windows';
+  m.onBeforeCompile=shader=>{
+    compile(shader);
+    shader.uniforms.localHour=clock;
+    shader.vertexShader='varying float household;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      household=fract(dot(instanceMatrix[3].xz,vec2(.2360679,.4142136)));
+    `);
+    shader.fragmentShader='uniform float localHour; varying float household;\n'+shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        if(finish.z>.8) {
+          float shift=fract(household+step(3.4,grain.y)*.382);
+          float supper=17.1+shift*1.6;
+          float sleepAt=20.35+3.3*fract(shift*3.1);
+          float breakfast=4.48+2.08*shift;
+          float litHome=smoothstep(supper,supper+.24,localHour)*(1.-smoothstep(sleepAt,sleepAt+.22,localHour))
+            +smoothstep(breakfast,breakfast+.23,localHour)*(1.-smoothstep(6.8,7.5,localHour));
+          float brightness=max(litHome,shift<.093?.51:.035);
+          outgoingLight-=totalEmissiveRadiance*(1.-brightness);
+        }
+        #include <opaque_fragment>
+      `);
+  };
+  m.userData.hour=clock;
+  return m;
+}
 export function primitives(node,trim,geometry) {
   const faces=[],plain=[];
   node.traverse(o=>{

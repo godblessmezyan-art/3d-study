@@ -38,7 +38,7 @@ for name, color in dict(Ashlar='edd2a1', Limestone='ffefce', Plaster='e6c995',
 
 sys.path.insert(0, str(ROOT/'scripts'))
 from skybound_masonry import (sweep, panel, block, beam, polar, turn, rim, lantern, canopy,
-                              span, light, lodge, gallery, barrel, export_kit)
+                              span, light, lodge, gallery, barrel, tower, roadside_inn, export_kit)
 
 def pavilion(peak=False):
     r,n,h=(4.7,6,5.1) if peak else (6.45,8,6.8)
@@ -122,18 +122,6 @@ def ivy(x,y,h,spread):
             panel('Ivy',[(u-r,z+.04),(u-.57*r,z+r),(u+.37*r,z+.6*r),(u+r,z+r*.22),
                          (u+r*.13,z-r*1.42)],v,v-.046,True)
 
-def tower(x,y,r,h):
-    turn('Ashlar',x,y,[(r+.44,-4),(r+.44,.86),(r,1.41),(r,h-1),(r+.26,h-.53),(r+.42,h)],12)
-    for z in (4.2,h-.9):
-        rim('Limestone',x,y,r-.12,z,.48,.28,12,False)
-    for i in range(12):
-        a=tau*(i+.5)/12
-        u,v,_=polar(x,y,r*.965,a,0)
-        for k in (5,h-4.4):
-            beam('Glass',(u,v,k),(u,v,k+2.46),.72,.18)
-            beam('Brass',polar(x,y,r*.97+.085,a,k),polar(x,y,r*.97+.085,a,k+2.46),.075,fine=True)
-    canopy(x,y,h+.14,r+1,r*2.25,12)
-
 def wheel():
     # Blender Y axle, pivot at the journal.
     for y in (-.91,.91):
@@ -182,22 +170,7 @@ def build(key):
             for s in (-1,1):
                 beam('Larch',(x+s*1.54,-4.06,.22),(x-s*1.54,-4.06,3.02),.16)
     if key=='inn':
-        lodge(0,0,19.6,10.4,7.56,5.58)
-        gallery(-1,-6.08,3.42,16,8)
-        tower(8.3,-3.68,2.25,11.6)
-        # Enamel sign, suspended crest, cider barrels and trestle bench.
-        beam('Iron',(-6,-6.62,4.8),(-6,-8.72,4.8),.13)
-        beam('Iron',(-6,-6.62,4.24),(-6,-7.44,4.78),.09)
-        for x in (-6.59,-5.41):
-            beam('Iron',(x,-8.36,4.34),(-6,-8.36,4.87),.076)
-        for m,d,y in [('Brass',1,-8.49),('Slate',.81,-8.56)]:
-            panel(m,[(-6+d*x,3.53+z*d) for x,z in [(-.85,.88),(.85,.88),(.85,-.33),(0,-1.03),(-.85,-.33)]],y,y+.16)
-        panel('Brass',[(-6+(.51 if i%2==0 else .2)*cos(i*pi/8),3.6+(.66 if i%2==0 else .22)*sin(i*pi/8)) for i in range(16)],-8.62,-8.54,True)
-        for i in range(3):
-            barrel(2.03+i*1.1,-5.81,-.11,.93+i*.094)
-        block('Larch',-3,-6.1,.55,3.26,.56,.15,True)
-        for x in (-4.21,-1.82):
-            block('Oak',x,-6.1,-.2,.28,.49,.78,True)
+        roadside_inn()
         ivy(-8.81,-5.27,7.22,2.05)
     if key=='mill':
         lodge(0,0,15.6,10,7.3,5.22,'Slate')

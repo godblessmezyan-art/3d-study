@@ -273,7 +273,47 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #port h2 {color:var(--cream);font-size:21px}
 #wonder {font-size:12px;color:#d8c495}
 #route #lore {margin:8px 0 18px}
-#route footer {justify-content:flex-end}
+#saints-open {
+  display:block;width:100%;text-align:left;margin:-6px 0 14px;padding:10px 15px;border-radius:8px;
+  border:1px solid #e8c7864d;color:#ffe0a7;background:linear-gradient(108deg,#92734b42,#79634c13);font-size:14px;
+}
+#saints-open[hidden],#route.local #saints-open,#trail-guide[hidden] {display:none}
+#trail-guide {position:absolute;top:max(94px,14vh);left:50%;transform:translateX(-50%);pointer-events:auto;
+  white-space:nowrap;color:#ffe7ad;padding:9px 16px;font-size:13px}
+#saints {width:min(760px,95vw);max-height:94dvh;background:linear-gradient(145deg,#1b3640,#0c1c28 70%)}
+#saints header small {color:#dcbc82;letter-spacing:.15em;font-size:11px}
+#saints h2 {margin-top:5px}
+#saints-count {margin-left:auto;margin-right:20px;color:#e2cb98;font-size:13px}
+#saints-sections {display:flex;gap:25px;border-bottom:1px solid var(--edge);margin:-4px 0 17px}
+#saints-sections button {font-size:14px;color:#b5c6ce;border-radius:0;border-bottom:2px solid transparent;padding:6px 0 10px}
+#saints-sections [aria-pressed=true] {color:#ffe2ac;border-color:#e6bc77}
+#saints-cards {display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+#saints-cards.towns {grid-template-columns:repeat(2,1fr)}
+#saints-cards button {overflow:hidden;position:relative;isolation:isolate;border-radius:10px;
+  border:1px solid #f5d38744;aspect-ratio:1.54;box-shadow:0 3px 8px #0003}
+#saints-cards img {position:absolute;width:100%;height:100%;inset:0;object-fit:cover;z-index:-2}
+#saints-cards button::before {content:"";position:absolute;inset:0;background:linear-gradient(transparent 43%,#07131cef);z-index:-1}
+#saints-cards button[aria-pressed=true],#saints-cards button:hover {outline:2px solid #f5d38d;outline-offset:2px}
+#saints-cards .discovered::after {content:"✦";position:absolute;top:6px;right:6px;border-radius:50%;color:#ffdf93;
+  width:23px;line-height:23px;background:#112530d6}
+#saints-cards span {position:absolute;inset:auto 0 11px;font:normal 17px var(--serif);letter-spacing:.1em;color:#fff3d9}
+#saints-place {margin-top:20px;color:#ffdda0;font-size:14px}
+#saints-lore {margin:6px 0 16px;min-height:2em}
+#saints footer {display:flex;align-items:center;justify-content:space-between}
+#saints footer button {padding:11px 19px;font-size:14px;border-radius:24px;border:1px solid var(--edge)}
+#saints #saints-go {background:linear-gradient(120deg,#ffebba,#d7ae6d);color:#24201b}
+@media (max-width:560px) {
+  #saints {padding:16px}
+  #saints-sections {gap:18px}
+  #saints-sections button {font-size:13px}
+  #saints-cards.towns {grid-template-columns:1fr}
+  #saints-cards.towns button {aspect-ratio:2.12}
+  #saints-cards {grid-template-columns:repeat(2,1fr);gap:10px}
+  #saints-cards span {font-size:14px;bottom:8px}
+  #saints-count {margin-right:8px}
+  #saints-place {font-size:13px}
+}
+#route footer {justify-content:flex-end;flex-wrap:wrap}
 #route footer button {border-radius:24px;padding:10px 17px;background:#ffffff0a;border:1px solid var(--edge);font-size:14px}
 #route #depart {color:#232419;background:linear-gradient(130deg,#ffe6aa,#dab073)}
 #route footer button:hover {filter:brightness(1.13)}
@@ -369,6 +409,8 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
    frame captures and browser regression runs can enable it explicitly with
    F3 or ?debug=1. */
 #world-debug {
+  max-height:calc(100dvh - 56px);
+  overflow:auto;
   position:absolute;
   z-index:20;
   top:clamp(12px,3vw,28px);
@@ -393,6 +435,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #world-debug .world-debug-modes {display:flex;gap:6px;margin:8px 0 10px}
 #world-debug .world-debug-modes button {flex:1;padding:6px 4px;border:1px solid #ffffff25;border-radius:6px;background:#ffffff08;color:#dce5e6;cursor:pointer;font:inherit}
 #world-debug .world-debug-modes button.active {border-color:#f3cf88;background:#d8af5d22;color:#ffe7a8}
+#world-debug .world-debug-modes button:first-child {flex:1.55}
 #world-debug .world-debug-readout {margin-top:10px;color:#d6e0e2;overflow-wrap:anywhere}
 #world-debug .world-debug-readout b {color:#ffe5a8;font:normal 16px Georgia,serif}
 #world-debug code {color:#f1d18a}

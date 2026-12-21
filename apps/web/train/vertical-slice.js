@@ -1,22 +1,20 @@
 // Stage 1 vertical slice manifest.
-// Silvermere already contains the production-quality lake, hamlet, mill,
-// bridge and pavilion assets. This module gives those assets a single,
-// deterministic content contract so the next procedural settlement pass can
-// replace or extend them without losing the validated scene.
-
-import {parts, routes, stream, inside} from './mere/plan.js';
+// Count owned lots and follow the actual corridors shared with Stage 2.
+import {parts} from './mere/plan.js';
+import {roads,settlements as valley} from './valley/plan.js';
 import {ground, region, WATER} from './land.js';
 import {WORLD_CONFIG, stableEntityId} from './world-config.js';
 
-const BUILDINGS = new Set(['croft', 'guilder', 'baker', 'manor', 'mill', 'inn', 'stable']);
-const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
+const town=valley.find(s=>s.type==='town');
+const hamlet=parts.filter(p=>p.id.startsWith('0,0/silvermere/hamlet/'));
+const pavilion=parts.find(p=>p.model==='pavilion');
 
 const slice = {
   id: 'sunlit-river-valley',
   regionId: '0,0',
   regionName: '圣辉王国',
   biome: '河谷与圣辉平原交界',
-  center: {x: 140, z: -104},
+  center: {x: (town.x+pavilion.x)/2, z: (town.z+pavilion.z)/2},
   settlements: [
     {
       id: 'agriculture-village',
@@ -30,23 +28,20 @@ const slice = {
     {
       id: 'river-town',
       type: 'river-town',
-      name: '翡翠溪贸易镇',
-      center: {x: 136, z: -64},
+      name: town.name,
+      center: {x: town.x, z: town.z},
       radius: 92,
-      expectedBuildings: [8, 35],
-      source: 'mere.plan/mill-and-river-routes',
+      expectedBuildings: [15, 35],
+      source: 'valley.plan/town',
     },
   ],
-  // Route 0 leaves the lake pavilion. The two interpolated bank points join
-  // the east-bank approach, whose first five control points meet route 6 at
-  // the market turn and continue uphill to the river town.
-  primaryRoadRoutes: [0, 1, 6],
+  primaryRoadRoutes: ['island','causeway','lakeGate','millLane','lake','millBridge','meadow','west','market'],
   landmarks: [
     {
       id: 'silver-mirror-pavilion',
       type: 'regional-landmark',
       name: '圣镜湖心亭',
-      position: {x: 6, z: -104},
+      position: {x: pavilion.x, z: pavilion.z},
       source: 'mere.plan/pavilion',
       unique: true,
     },
@@ -67,15 +62,25 @@ function distance(a, b) {
   return Math.hypot(aa.x - bb.x, aa.z - bb.z);
 }
 
-function buildingRows(center, radius) {
-  return parts.filter(part => BUILDINGS.has(part.model) && distance(center, part) <= radius);
+function roadPoints() {
+  const result=[];
+  for(const key of slice.primaryRoadRoutes) {
+    const {points}=roads.find(r=>r.key===key);
+    if(result.length && distance(result.at(-1),points[0])>0) throw Error('Disconnected road '+key);
+    result.push(...points.slice(result.length?1:0));
+  }
+  return result;
 }
 
-function roadPoints() {
-  const pavilion = routes[0] || [];
-  const approach = (routes[1] || []).slice(0, 5);
-  const riverTown = routes[6] || [];
-  return [...pavilion, [50, -104, 4], [74, -104, 5], ...approach, ...riverTown];
+function bankDistance({x,z}) {
+  // Survey the facing bank at the terrain grid resolution.
+  let closest=Infinity;
+  for(let dz=-40;dz<=40;dz+=2) for(let dx=0;dx<=90;dx+=2) {
+    const d=Math.hypot(dx,dz);
+    if(d>=closest) break;
+    if(ground(x+dx,z+dz)<=WATER) closest=d;
+  }
+  return closest;
 }
 
 function bounds(points) {
@@ -93,16 +98,13 @@ function metrics() {
   const errors = [];
   const warnings = [];
   const settlements = slice.settlements.map(settlement => {
-    const buildings = buildingRows(settlement.center, settlement.radius);
+    const buildings = settlement.id==='river-town' ? town.lots : hamlet;
     const terrainHeight = ground(settlement.center.x, settlement.center.z);
     const r = region(settlement.center.x, settlement.center.z);
     const min = settlement.expectedBuildings[0];
     const max = settlement.expectedBuildings[1];
     if (buildings.length < min || buildings.length > max) {
       errors.push(`${settlement.id} building count ${buildings.length} outside ${min}-${max}`);
-    }
-    if (!inside(settlement.center.x, settlement.center.z)) {
-      errors.push(`${settlement.id} is outside the surveyed vertical slice`);
     }
     if (r.kind !== 0) errors.push(`${settlement.id} is outside the Saintlight region profile`);
     if (terrainHeight <= WATER) errors.push(`${settlement.id} is in water`);
@@ -112,9 +114,10 @@ function metrics() {
       type: settlement.type,
       buildingCount: buildings.length,
       buildingModels: buildings.map(building => building.model),
+      buildingIds: buildings.map(building => building.id),
       height: terrainHeight,
       regionId: r.kind,
-      stableId: stableEntityId({
+      stableId: settlement.id==='river-town' ? town.id : stableEntityId({
         regionId: slice.regionId,
         chunkId: Math.floor(settlement.center.x / WORLD_CONFIG.chunk.size) + ',' + Math.floor(settlement.center.z / WORLD_CONFIG.chunk.size),
         entityType: 'settlement',
@@ -134,14 +137,14 @@ function metrics() {
   }
   if (maxGap > 42) errors.push(`primary road max gap ${maxGap.toFixed(2)}m exceeds 42m`);
 
-  const roadTouches = slice.settlements.map(settlement => Math.min(...points.map(point => distance(settlement.center, point))));
+  const connected=[...points,...roads.find(r=>r.key==='hamlet').points];
+  const roadTouches = slice.settlements.map(settlement => Math.min(...connected.map(point => distance(settlement.center, point))));
   roadTouches.forEach((touch, index) => {
     if (touch > 56) warnings.push(`${slice.settlements[index].id} is ${touch.toFixed(1)}m from the primary road`);
   });
 
   const river = slice.settlements.find(settlement => settlement.id === 'river-town');
-  const riverSample = stream(river.center.x);
-  const riverDistance = Math.abs(river.center.z - riverSample.z);
+  const riverDistance = bankDistance(river.center);
   if (riverDistance > 56) errors.push(`river-town is ${riverDistance.toFixed(1)}m from the river corridor`);
 
   const landmark = slice.landmarks[0];
@@ -169,7 +172,7 @@ function metrics() {
   };
 }
 
-function fingerprint(value) {
+export function fingerprint(value) {
   const text = JSON.stringify(value);
   let hash = 2166136261;
   for (let i = 0; i < text.length; i++) {
@@ -189,7 +192,7 @@ export function createVerticalSlice() {
       type: 'primary',
       points,
       length: report.roadLength,
-    }],
+    },roads.find(r=>r.key==='hamlet')],
     report,
   };
   return Object.freeze({

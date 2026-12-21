@@ -4,6 +4,9 @@ import {WATER} from './land.js';
 import {plainEdge} from './heritage/bounds.js';
 import {deck as lakeDeck} from './mere/plan.js';
 import {deck as snowDeck} from './frost/plan.js';
+import {deck as valleyDeck,rooftop as valleyRoof} from './valley/plan.js';
+import {roof} from './saints/plan.js';
+import {rooftop as eastRoof} from './marches/plan.js';
 
 export const landingRange=200;
 // A fine search close to the train, then a wider sweep towards the shore.
@@ -47,8 +50,9 @@ export function surveySite(x,z,yaw,blocked) {
     if(y<WATER+.08) return {issue:'岸边太窄'};
     const stair=f===3;
     if(Math.abs(y-(h-rise*f+bank*l))>(stair?.55:1.05)) return {issue:stair?'车门外不平':'地面起伏'};
-    if(lakeDeck(px,pz)!==null || snowDeck(px,pz)!==null ||
-      blocked?.(px,pz,Math.abs(l)>3 || f>=6?1.45:1.18,y)) return {issue:stair?'车门外有障碍':'地面有障碍'};
+    if(lakeDeck(px,pz)!==null || snowDeck(px,pz)!==null || valleyDeck(px,pz)!==null || Number.isFinite(valleyRoof(px,pz)) ||
+      Number.isFinite(roof(px,pz)) || Number.isFinite(eastRoof(px,pz)) || blocked?.(px,pz,Math.abs(l)>3 || f>=6?1.45:1.18,y))
+      return {issue:stair?'车门外有障碍':'地面有障碍'};
   }
   return {x,z,y:h,yaw,pitch:Math.atan(rise),roll:Math.atan(bank)};
 }

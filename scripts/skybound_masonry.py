@@ -117,8 +117,17 @@ def light(x,y,z,s,door=False):
         block('Larch',x,y+.135*s,z,.065,.09,h+w,True)
         block('Larch',x,y+.135*s,z+h*.78,2*w,.09,.074,True)
 
-def lodge(x,y,w,d,h,pitch,roof='Clay',timber=True,doors=True):
-    block('Ashlar',x,y,-4,w,d,4+h*.41,cut=.12)
+def lodge(x,y,w,d,h,pitch,roof='Clay',timber=True,doors=True,interior=False):
+    if interior:
+        # Real 28 cm reveals and a clear two-metre doorway on the street.
+        block('Ashlar',x,y,-4,w,d,4.07,cut=.12)
+        block('Ashlar',x,y+d/2-.14,.07,w,.28,h*.41-.07)
+        for s in (-1,1):
+            block('Ashlar',x+s*(w/2-.14),y,.07,.28,d-.56,h*.41-.07)
+            block('Ashlar',x+s*(w/4+.5),y-d/2+.14,.07,w/2-1,.28,h*.41-.07)
+        block('Ashlar',x,y-d/2+.14,2.77,2,.28,h*.41-2.77)
+    else:
+        block('Ashlar',x,y,-4,w,d,4+h*.41,cut=.12)
     block('Plaster',x,y,h*.41,w,d,h*.59,cut=.09)
     # Keep the undercroft below BOTH planes of the bellcast tiled slope.
     sweep('Plaster',[[(u,y-d/2,h),(u,y+d/2,h),(u,y+d*.34,h+.24*pitch-.08),
@@ -135,7 +144,7 @@ def lodge(x,y,w,d,h,pitch,roof='Clay',timber=True,doors=True):
                 step=(w-1)/count
                 for j in range(count):
                     door=row==0 and j==count//2
-                    if door and s>0 and w<10:
+                    if door and ((s>0 and w<10) or interior):
                         continue
                     px=x+step*(j-(count-1)*.5)
                     light(px,edge,row*3.44+(.12 if door else .84),s,door)
@@ -219,7 +228,37 @@ def barrel(x,y,z,s):
         rim('Iron',x,y,r*s-.026,z+h*s,.054,.068,12,True)
 
 
-def export_kit(assets, build, materials, stage, web):
+def tower(x,y,r,h):
+    turn('Ashlar',x,y,[(r+.44,-4),(r+.44,.86),(r,1.41),(r,h-1),(r+.26,h-.53),(r+.42,h)],12)
+    for z in (4.2,h-.9):
+        rim('Limestone',x,y,r-.12,z,.48,.28,12,False)
+    for i in range(12):
+        a=tau*(i+.5)/12
+        u,v,_=polar(x,y,r*.965,a,0)
+        for k in (5,h-4.4):
+            beam('Glass',(u,v,k),(u,v,k+2.46),.72,.18)
+            beam('Brass',polar(x,y,r*.97+.085,a,k),polar(x,y,r*.97+.085,a,k+2.46),.075,fine=True)
+    canopy(x,y,h+.14,r+1,r*2.25,12)
+
+def roadside_inn(interior=False):
+    lodge(0,0,19.6,10.4,7.56,5.58,interior=interior)
+    gallery(0 if interior else -1,-6.08,3.42,16,7 if interior else 8)
+    tower(8.3,-3.68,2.25,11.6)
+    # Enamel sign, suspended crest, cider barrels and trestle bench.
+    beam('Iron',(-6,-6.62,4.8),(-6,-8.72,4.8),.13)
+    beam('Iron',(-6,-6.62,4.24),(-6,-7.44,4.78),.09)
+    for x in (-6.59,-5.41):
+        beam('Iron',(x,-8.36,4.34),(-6,-8.36,4.87),.076)
+    for m,d,y in [('Brass',1,-8.49),('Slate',.81,-8.56)]:
+        panel(m,[(-6+d*x,3.53+z*d) for x,z in [(-.85,.88),(.85,.88),(.85,-.33),(0,-1.03),(-.85,-.33)]],y,y+.16)
+    panel('Brass',[(-6+(.51 if i%2==0 else .2)*cos(i*pi/8),3.6+(.66 if i%2==0 else .22)*sin(i*pi/8)) for i in range(16)],-8.62,-8.54,True)
+    for i in range(3):
+        barrel(2.03+i*1.1,-5.81,-.11,.93+i*.094)
+    block('Larch',-3,-6.1,.55,3.26,.56,.15,True)
+    for x in (-4.21,-1.82):
+        block('Oak',x,-6.1,-.2,.28,.49,.78,True)
+
+def export_kit(assets, build, materials, stage, web, packs=None):
     scene = bpy.context.scene
     audit={}
     collections=[]
@@ -273,9 +312,13 @@ def export_kit(assets, build, materials, stage, web):
 
     # Export before arranging the modelling gallery. Keep each pivot at the
     # survey origin, including the waterwheel's journal.
-    bpy.ops.export_scene.gltf(filepath=str(stage/'raw.glb'),export_format='GLB',
-        use_selection=True,export_yup=True,export_texcoords=True,export_normals=True,
-        export_animations=False,export_cameras=False,export_lights=False)
+    for file,keys in (packs or {'raw':assets}).items():
+        for col in collections:
+            for obj in col.objects:
+                obj.select_set(obj.name[4:].split('_')[0] in keys)
+        bpy.ops.export_scene.gltf(filepath=str(stage/(file+'.glb')),export_format='GLB',
+            use_selection=True,use_active_scene=True,export_yup=True,export_texcoords=True,export_normals=True,
+            export_animations=False,export_cameras=False,export_lights=False)
     maps={'Ashlar':'medieval_blocks_05','Limestone':'stone_wall_02','Clay':'clay_roof_tiles','Slate':'clay_roof_tiles'}
     for name,texture in maps.items():
         m=materials[name]

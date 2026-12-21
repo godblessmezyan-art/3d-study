@@ -2,11 +2,13 @@ import { closest, provinceAt, site, capitals, SCALE, randomAt, WORLD } from './a
 import { distance } from './navigation.js';
 import { streetMap } from './heritage/street-map.js';
 import { plainRadius } from './heritage/bounds.js';
+import {createJournal} from './saints/journal.js';
 
-export function createChart(drive, player, onDepart, notify) {
+export function createChart(drive, player, onDepart, notify, network) {
   const t=drive.train;
   const $=id=>document.getElementById(id);
   const chart=$('route'), plane=$('plane'), found=new Set();
+  const journal=createJournal(chart,player,onDepart,notify,network);
   try {
     for(const id of JSON.parse(localStorage.getItem('skybound.visited') || '[]')) found.add(id);
   } catch { /* Private session. */ }
@@ -55,6 +57,9 @@ export function createChart(drive, player, onDepart, notify) {
     for(const b of plane.querySelectorAll('button')) b.setAttribute('aria-current',String(s.id===b.dataset.id));
     $('city').textContent=s.capital;
     $('mere-view').hidden=player().walking || s.id!==capitals[0].id;
+    $('valley-view').hidden=$('mere-view').hidden;
+    $('saints-open').hidden=s.id!==capitals[0].id;
+    $('adventure-open').hidden=s.id!==capitals[0].id;
     $('frost-view').hidden=player().walking || s.id!==capitals[3].id;
     $('lore').textContent=s.lore;
     $('wonder').textContent=(found.has(s.id)?'已发现 · ':'待发现 · ')+s.landmark;
@@ -75,6 +80,7 @@ export function createChart(drive, player, onDepart, notify) {
   $('depart').onclick=()=>{chart.close();onDepart(selected,false);};
   $('warp').onclick=()=>{chart.close();onDepart(selected,true);};
   $('mere-view').onclick=()=>{chart.close();onDepart(capitals[0],true,'mere');};
+  $('valley-view').onclick=()=>{chart.close();onDepart(capitals[0],true,'valley');};
   $('frost-view').onclick=()=>{chart.close();onDepart(capitals[3],true,'frost');};
   $('abort').onclick=()=>{chart.close();drive.stop();notify('已取消航线，正在悬停');};
   $('home').onclick=()=>{center=capitals[0];selected=center;paint();};
@@ -85,6 +91,7 @@ export function createChart(drive, player, onDepart, notify) {
   };
   function update() {
     const p=player(), area=provinceAt(p.x,p.z), s=area.capital;
+    journal.update(p);
     if(distance(p,s)<260 && Math.abs(p.y-s.y)<136 && s.id!==lastDiscovery && !found.has(s.id)) {
       found.add(s.id);lastDiscovery=s.id;
       try {localStorage.setItem('skybound.visited',JSON.stringify([...found].slice(-1600)));} catch {}
@@ -109,5 +116,13 @@ export function createChart(drive, player, onDepart, notify) {
     $('visited').textContent='已发现 '+found.size+' 处地标';
     return s;
   }
-  return {open, update};
+  function visitQuest(area) {
+    journal.cancel();
+    if(area==='valley')onDepart(capitals[0],true,'valley');
+    else {
+      const site=[...network().landmarks,...network().settlements].find(p=>p.key===area);
+      if(site)onDepart(site,true,'landmark');
+    }
+  }
+  return {open,update,visitQuest,cancelGuide:journal.cancel};
 }

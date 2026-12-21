@@ -18,7 +18,8 @@ export function createWeather(scene) {
   const a=scene.userData.atmosphere;
   const v={t:a.t,lattice:a.lattice,night:a.night,solar:a.solar,
     origin:{value:new T.Vector3()},snow:{value:0},amount:{value:0},car:{value:new T.Vector3()},
-    dir:{value:0}, layer:{value:0}, haze:{value:scene.fog.color}};
+    dir:{value:0}, layer:{value:0}, haze:{value:scene.fog.color},
+    shelter:{value:new T.Vector4()},walls:{value:new T.Vector2()}};
   const seeds=new Float32Array(4000*3);
   for(let i=0;i<seeds.length;i++) seeds[i]=randomAt(i,734);
   const g=new T.BufferGeometry();
@@ -28,6 +29,8 @@ export function createWeather(scene) {
     vertexShader:`
       uniform float t,snow,dir;
       uniform vec3 origin,car;
+      uniform vec4 shelter;
+      uniform vec2 walls;
       varying float fade,flake;
       void main(){
         flake=step(fract(position.x*731.6),snow);
@@ -37,6 +40,9 @@ export function createWeather(scene) {
         vec2 xz=mat2(cos(dir),sin(dir),-sin(dir),cos(dir))*q.xz;
         fade=1.-smoothstep(13.,21.,length(local));
         if(abs(xz.x)<2. && abs(xz.y)<11.8 && q.y>-1. && q.y<5.) fade=0.;
+        vec3 r=local+cameraPosition-shelter.xyz;
+        vec2 room=mat2(cos(shelter.w),sin(shelter.w),-sin(shelter.w),cos(shelter.w))*r.xz;
+        if(r.y<5. && all(lessThan(abs(room),walls)))fade=0.;
         vec4 view=viewMatrix*vec4(local+cameraPosition,1.);
         gl_PointSize=clamp(mix(88.,31.,flake)/max(-view.z,.1),1.,21.);
         gl_Position=projectionMatrix*view;
@@ -96,8 +102,13 @@ export function createWeather(scene) {
   const sun=scene.getObjectByName('sun');
   let prev=0, fog=0;
   return {
-    update(camera,t,night,low,s,choice,ox,oz,train) {
+    update(camera,t,night,low,s,choice,ox,oz,train,room) {
       const p=camera.position;
+      if(room) {
+        const {lot}=room;
+        v.shelter.value.set(lot.x-ox,lot.y,lot.z-oz,lot.angle);
+        v.walls.value.set(room.width*lot.scale,room.depth*lot.scale);
+      } else v.walls.value.set(0,0);
       const auto=choice==='auto';
       const climate=climateAt(s,p.x+ox,p.z+oz,t);
       const {rain,snow,storm,cloud}=auto?climate:{

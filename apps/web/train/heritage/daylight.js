@@ -43,8 +43,9 @@ export function dawnLight() {
       const {solar,night,storm}=atmosphere;
       const power=weight*(1-.85*night.value)*(1-.56*storm.value);
       const azimuth=Math.atan2(solar.value.z,solar.value.x);
-      // Remove the shader variant only on a quality/region change.
-      const env=active && weight>0 ? (map??=valleyMap()) : null;
+      // Keep the same HDR program across regional boundaries, including
+      // on the coach. Zero intensity removes the local bounce outside.
+      const env=active ? (map??=valleyMap()) : null;
       for(const {material,gain} of finishes) {
         if(material.envMap!==env) {
           material.envMap=env;

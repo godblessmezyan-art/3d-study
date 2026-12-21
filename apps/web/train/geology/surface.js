@@ -19,6 +19,7 @@ const surface = `
   uniform sampler2D soilColor, soilNormal, soilRoughness, mossColor, geologicalNoise;
   uniform vec2 terrainOrigin;
   uniform float geologyReady, valley;
+  uniform vec3 patrol[2];
   struct Sample {
     vec3 tint;
     vec3 perturb;
@@ -123,6 +124,8 @@ export function createSurface(offset,noise,valley) {
     textures.push(map);
   }
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.88});
+  uniforms.patrol={value:Array.from({length:2},()=>new T.Vector3(0,-1000,0))};
+  material.userData.patrol=uniforms.patrol.value;
   material.userData.crag=uniforms.cragColor.value;
   material.name='Windward · meadow and slate';
   material.onBeforeCompile = shader=>{
@@ -150,7 +153,22 @@ export function createSurface(offset,noise,valley) {
     ).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor,land.rough,geologyReady);`
     ).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-      normal = normalize(normal+mat3(viewMatrix)*land.perturb*geologyReady);`);
+      normal = normalize(normal+mat3(viewMatrix)*land.perturb*geologyReady);`
+    ).replace('#include <opaque_fragment>',`
+      if(patrol[0].y>-900.) for(int i=0;i<2;i++) {
+        vec3 delta=patrol[i]-vLandPosition;
+        float d2=dot(delta,delta);
+        float falloff=(1.-smoothstep(1.,6.,d2))/(.34+d2);
+        outgoingLight+=diffuseColor.rgb*vec3(2.9,1.14,.32)*falloff*max(.0,dot(baseNormal,delta));
+      }
+      #include <opaque_fragment>`
+    ).replace('#include <fog_fragment>',`#include <fog_fragment>
+      #ifdef USE_FOG
+        // Resolve the far skyline against the same horizon as the sky
+        // before MSAA. At crest pixels the resolved depth may be sky.
+        float horizon = smoothstep(885.,1340.,length(vViewPosition));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,horizon);
+      #endif`);
   };
   material.addEventListener('dispose',()=>textures.forEach(texture=>texture.dispose()));
   return material;

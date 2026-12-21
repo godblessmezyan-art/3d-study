@@ -3,10 +3,20 @@ import { createCoach } from './coach.js';
 import { createTerrain } from './terrain.js';
 import {blocked as mereBlocked} from './mere/plan.js';
 import {createMere} from './mere/district.js';
+import {createValley} from './valley/scenery.js';
+import {createSaints} from './saints/district.js';
+import {createMarches} from './marches/district.js';
+import {createRooms} from './rooms/district.js';
+import {blocked as eastBlocked} from './marches/plan.js';
+import {obstructed} from './saints/plan.js';
+import {createNetwork} from './valley/network.js';
 import {blocked as frostBlocked} from './frost/plan.js';
 import {createFrost} from './frost/district.js';
 import { createCivilization } from './civilization.js';
-import { createLife } from './life.js';
+import { createLife,artist } from './life.js';
+import {createAdventure,occupied} from './adventure/ledger.js';
+import {createRelics} from './adventure/relics.js';
+import {createEncounterScenery} from './adventure/scenery.js';
 import { createWeather } from './weather.js';
 import { territory,blended,cultures } from './atlas.js';
 import { createFilm } from './film.js';
@@ -20,6 +30,7 @@ import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
 import { createWorldBaseline } from './world-baseline.js';
 import { createVerticalSlice } from './vertical-slice.js';
+import {blocked as valleyBlocked,deck as valleyDeck} from './valley/plan.js';
 
 const levels=cultures.map(c=>c[3]);
 
@@ -92,13 +103,26 @@ export function createScene(canvas, train, audio, options, music) {
   camera.layers.enable(1);
   const daylight=dawnLight();
   const sky = createSky(scene), terrain = createTerrain(scene), cities = createCivilization(scene,daylight);
-  const mere=createMere(scene,cities.masonry,daylight);
-  const frost=createFrost(scene,cities.masonry,daylight);
   const film = createFilm(renderer,scene,camera);
-  const creatures = createLife(scene), weather = createWeather(scene);
+  const mere=createMere(scene,cities.masonry,daylight,film.prepareDistrict);
+  const valley=createValley(scene,cities.shapes,cities.masonry);
+  const saints=createSaints(scene,cities,daylight,film.prepareDistrict);
+  const marches=createMarches(scene,cities.masonry,daylight,film.prepareDistrict);
+  const frost=createFrost(scene,cities.masonry,daylight);
+  const stageTwo=createNetwork();
+  let storage;
+  try {storage=window.localStorage;} catch { /* Session only. */ }
+  const adventure=createAdventure(stageTwo,storage);
+  const relics=createRelics(scene,artist,adventure);
+  const encounters=createEncounterScenery(scene,artist,adventure.events);
+  const rooms=createRooms(scene,cities.masonry,daylight);
+  const creatures = createLife(scene,stageTwo,adventure,rooms), weather = createWeather(scene);
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
-  const blocked=(x,z,margin,y)=>mereBlocked(x,z)||frostBlocked(x,z)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin);
-  const motion = createMovement(train,coach,{blocked});
+  const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
+    (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
+    eastBlocked(x,z,margin)||obstructed(x,z,margin)||valleyBlocked(x,z,margin)||(valleyDeck(x,z)===null && mereBlocked(x,z))||
+    frostBlocked(x,z)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
+  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor});
   const car=coach.group;
   const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
   const remoteTraveler = createTraveler();
@@ -162,7 +186,7 @@ export function createScene(canvas, train, audio, options, music) {
     camera.updateProjectionMatrix();
   }
   resize();
-  function draw(dt, time, pose, hour, render) {
+  function draw(dt, time, pose, hour, render, freightTime=time) {
     elapsed += dt;
     const p = motion.update(dt,pose,options.reduced,target);
     const {body} = motion;
@@ -199,13 +223,20 @@ export function createScene(canvas, train, audio, options, music) {
     scene.userData.onStreet=body.mode==='field' && basin>0;
     scene.userData.groundLevel=blended(climate,levels);
     const night = sky.update(camera,time,hour,low,ox,oz);
-    weather.update(camera,time,night,low,climate,options.weather,ox,oz,train);
-    daylight.update(Math.max(basin,frost.lightAt(p)),scene.userData.atmosphere,scene.userData.filmActive);
+    rooms.update(p,ox,oz,dt,time,night,options.reduced);
+    weather.update(camera,time,night,low,climate,options.weather,ox,oz,train,rooms.room);
+    const sacredLight=saints.update(p,ox,oz,options.reduced?0:time,night,low);
+    const eastLight=marches.update(p,ox,oz,night,low,options.reduced?0:time,hour);
+    daylight.update(Math.max(basin,frost.lightAt(p),sacredLight,eastLight),scene.userData.atmosphere,scene.userData.filmActive);
     terrain.update(p.x,p.z,ox,oz,time,low,p.y);
     cities.update(p.x,p.z,ox,oz,time,night,low,p.y,hour);
-    mere.update(p,ox,oz,time,night,low);
+    mere.update(p,ox,oz,time,night,low,hour);
+    valley.update(p,ox,oz,low,motion.boatX,options.reduced?0:time);
     frost.update(p,ox,oz,time,night,low);
-    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera);
+    const visitors=encounters.update(p,ox,oz,hour,options.reduced?0:time,low);
+    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera,hour,freightTime,visitors);
+    creatures.lightRoad(terrain.patrol,ox,oz);
+    relics.update(p,ox,oz,dt,time,options.reduced);
     cabin.intensity = .5+1.28*night;
     coach.update(elapsed,train,body.door,night,dist,!train.landed,options.reduced);
     // The cab has its own uncovered windows. Fade back to daylight at the partition.
@@ -228,6 +259,10 @@ export function createScene(canvas, train, audio, options, music) {
   }
   function hit(x,y) {
     ray.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
+    if(motion.body.mode==='field') {
+      const door=rooms.hitDoor(ray,motion.location());
+      if(door)return door;
+    }
     if(motion.body.mode==='cab') {
       for(const [i,lever] of coach.levers.entries()) {
         if(ray.intersectObject(lever,true).length) return i?'helm':'master';
@@ -251,7 +286,8 @@ export function createScene(canvas, train, audio, options, music) {
   function dispose() {
     if(disposed) return;
     disposed=true;
-    mere.dispose(); frost.dispose();
+    adventure.flush();relics.dispose();encounters.dispose();
+    rooms.dispose(); marches.dispose(); saints.dispose(); valley.dispose(); mere.dispose(); frost.dispose();
     daylight.dispose();
     terrain.dispose(); cities.dispose(); creatures.dispose(); weather.dispose(); sky.dispose();
     const used = new Set();
@@ -273,9 +309,9 @@ export function createScene(canvas, train, audio, options, music) {
     film.dispose();
     renderer.dispose();
   }
-  return {draw,hit,blocked,creatures,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
+  return {draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
     debug: baseline,
-    stageOne,
+    stageOne,stageTwo,
     syncMere:mere.sync,
     syncFrost:frost.sync,
     toggleCabDoor(value=!coach.cabDoor.open) { return coach.cabDoor.open=!!value; },
@@ -295,5 +331,6 @@ export function createScene(canvas, train, audio, options, music) {
     get failed(){return scene.userData.terrain.failed;},
     limit(value=true){limited=value;resize();},
     stats:()=>({...scene.userData.terrain,...renderer.info.render,...renderer.info.memory}),
+    ...(import.meta.env.DEV ? {coverage:terrain.coverage} : {}),
   };
 }

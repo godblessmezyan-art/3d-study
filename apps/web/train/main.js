@@ -5,8 +5,11 @@ import { createReader } from './reader.js';
 import { createFlightControl, distance, surface } from './navigation.js';
 import { landingRange } from './landing.js';
 import { createChart } from './chart.js';
+import {createBook} from './adventure/book.js';
+import {currentMarket} from './adventure/ledger.js';
 import { overlook as frostView } from './frost/plan.js';
 import { overlook } from './mere/plan.js';
+import { overlook as valleyView } from './valley/plan.js';
 import { createAmbience } from './ambience.js';
 import { createOnline } from './online.js';
 import { createMusic } from './music.js';
@@ -48,6 +51,23 @@ let leverDrag=null, surveyPointer=null, surveyTimer=0, hoverAt=0, surveyBackdrop
 const stopped = () => train.landed;
 const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking) return;
+  if(view==='landmark') {
+    const stop=region.stop,portrait=innerWidth<innerHeight;
+    const lift=({city:54,mount:34,lotus:46,skybridge:34,port:32,fort:29})[region.key]??23;
+    drive.overlook({...stop,y:region.y+region.height*.43+lift+(portrait?17:0)});
+    if(mode==='view') motion.go('view',true);
+    else go('view');
+    motion.frameLandmark(region);
+    return notice(region.name+' · 按 L 降落，下车后可在巡礼手记开启引路');
+  }
+  if(view==='valley') {
+    drive.overlook(valleyView);
+    if(mode==='view') motion.go('view',true);
+    else go('view');
+    motion.drag(.19,.39);
+    motion.zoom(18);
+    return notice('南岭驿站 · 按 L 降落，沿车门旁的小路向南前往贸易镇');
+  }
   if(view==='mere' || view==='frost') {
     const frost=view==='frost';
     drive.overlook(frost?frostView:overlook);
@@ -66,7 +86,11 @@ const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=
     drive.navigate(region);
     if(mode==='door') go('cab');
   }
-},notice);
+},notice,()=>world?.stageTwo);
+const book=createBook({
+  world:()=>world,chart,hour:()=>hour,release:releaseInput,notice,
+  player:()=>motion.crossing?{...motion.location(),walking:false}:motion.location(),
+});
 const landingDialog=$('landing-chart');
 const terrainChart=$('terrain-chart');
 const terrainContext=terrainChart.getContext('2d');
@@ -241,6 +265,12 @@ function go(next) {
   controls();
 }
 const actions = {
+  openRoom:['exit','开门'],shutRoom:['exit','关门'],restInn:['dawn','免费住到清晨'],
+  innBoard:['book','酒馆告示'],guildBoard:['book','商会委托'],
+  journal:['book','手记'],errand:['book','委托'],market:['book','市集'],relic:['book','探索'],
+  encounter:['book','奇遇'],
+  hours:['book','查看市牌'],
+  ferry:['compass','乘渡船'],
   seat:['seat','书桌'], look:['window','看窗外'], walk:['walk','漫步'],
   cab:['cab','驾驶'], bed:['bed','休息'], door:['exit','车门'],
   exit:['exit','下车'], stop:['stop','悬停'], land:['dawn','降落'],lounge:['window','观景厅'],music:['music','音箱'],coop:['users','互动'],map:['compass','航图'],talk:['book','交谈'], view:['view','车外'],
@@ -248,7 +278,21 @@ const actions = {
   sleep:['dawn','睡到清晨'], resume:['book','继续阅读'], read:['book','阅读'],
 };
 function near() {
-  if (mode==='field') return motion.distance<3.55?'board':world.creatures.near(motion.location())?'talk':'return';
+  if(mode==='field' && motion.crossing) return null;
+  if(mode==='field' && motion.atPier) return 'ferry';
+  if (mode==='field') {
+    if(motion.distance<3.55) return 'board';
+    const p=motion.location();
+    const action=world.rooms.action(p);
+    if(action)return action;
+    if(world.rooms.inside(p))return world.creatures.near(p)?'talk':'journal';
+    if(world.creatures.sign(p))return 'hours';
+    const at=book.context(p);
+    if(at?.key==='ruin')return 'relic';
+    if(at && !currentMarket(p))return 'errand';
+    if(world.adventure.events.near(p,hour))return 'encounter';
+    return world.creatures.near(p)?'talk':'return';
+  }
   if (mode!=='walk') return null;
   const {x,z} = motion.body;
   if (motion.nearCabDoor) return 'cabDoor';
@@ -264,6 +308,9 @@ function near() {
 }
 function controls() {
   const nearby=near();
+  const outside=mode==='field'&&!motion.crossing;
+  const extra=outside && !['relic','errand','encounter'].includes(nearby)?
+    nearby!=='innBoard' && book.context(motion.location())?'errand':currentMarket(motion.location())?'market':'journal':null;
   const buttons = {
     seat:['look','curtains','walk','cab','view'],
     look:peeking?['resume','curtains']:['seat','curtains','walk','cab'],
@@ -273,7 +320,7 @@ function controls() {
     bed:['sleep','curtains','walk','seat','door'],
     view:['back','cab',stopped()?'door':'map'],
     door:[stopped()?'exit':'land','walk','seat','cab','curtains'],
-    field:[nearby,world?.peerClose()?'coop':null,'map',nearby==='talk'?'return':null],
+    field:[nearby,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
   }[mode];
   const closed=world?.curtainsClosed;
   const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+closed+world?.cabDoorOpen;
@@ -305,9 +352,28 @@ function act(name) {
   if (!motion) return notice('三维模式需要支持 WebGL 2 的浏览器');
   if (name==='back') return go(lastView);
   if(name==='map') return $('destination').click();
+  if(['openRoom','shutRoom','restInn','innBoard','guildBoard'].includes(name)) {
+    const p=motion.location();
+    if(!p.walking || world.rooms.action(p)!==name)return;
+    if(name==='innBoard'||name==='guildBoard')return book.open(name==='innBoard'?'jobs':'guild');
+    if(name==='restInn') {
+      hour=6.45;
+      return notice('南岭酒馆　·　一夜好眠，窗外已是清晨');
+    }
+    const message=world.rooms.toggle(p);
+    controls();
+    return notice(message);
+  }
+  if(name==='encounter')return book.open('events');
+  if(['errand','journal','market','relic'].includes(name))return book.open(name==='market'?'market':undefined);
+  if(name==='ferry') {
+    if(motion.embark()) notice('渡船启航 · 抵岸后自动下船');
+    return;
+  }
   if(name==='music') return music.open();
   if(name==='coop') return online.open();
   if(name==='talk') return notice(world.creatures.near(motion.location())?.line || '旅人已走远');
+  if(name==='hours') return notice(world.creatures.sign(motion.location()) || '市集已经开门了。');
   if(name==='cabDoor') {
     const open=world.toggleCabDoor();
     if (multiplayer.connected) multiplayer.sendCabDoor(open);
@@ -352,6 +418,7 @@ function act(name) {
   if(name==='view') notice(touch.matches?'拖动环绕列车，双指缩放':'拖动环绕列车，滚轮缩放');
 }
 function interact() {
+  if(motion.crossing) return;
   if(mode==='seat') return openBook();
   if(mode==='cab') return beginLanding();
   act(near() || ({lounge:'music',bed:'sleep',door:stopped()?'exit':'land',view:'back',look:'seat'})[mode] || 'walk');
@@ -481,6 +548,13 @@ $('weather').onchange=e=>{
 $('hour').oninput=()=>{hour=+$('hour').value;};
 
 function keyboard(e) {
+  // Refreshing a contract replaces the focused button. A dialog-local
+  // handler would lose the next B press when focus falls back to body.
+  if(e.code==='KeyB' && $('adventure').open && !e.repeat) {
+    e.preventDefault();
+    $('adventure').close();
+    return;
+  }
   if(e.code==='F3' && !e.repeat) {
     e.preventDefault();
     worldDebug.toggle();
@@ -497,6 +571,7 @@ function keyboard(e) {
     return;
   }
   if(code==='KeyJ' && !e.repeat) return music.open();
+  if(code==='KeyB' && !e.repeat) {e.preventDefault();return book.open();}
   if(code==='KeyG' && !e.repeat) return online.respond();
   if(['KeyR','KeyM'].includes(code) && !e.repeat) return $('destination').click();
   if(code==='KeyF' && !e.repeat && mode==='cab') return openLandingChart();
@@ -631,7 +706,8 @@ function hud() {
   const signed=Math.round(train.speed*3.6), speed=Math.abs(signed), goal=Math.round(Math.abs(train.target)*3.6);
   const update=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
   const region=chart.update();
-  update('place',region.name);
+  book.update();
+  update('place',mode==='field'?world.rooms.inside(motion.location())?.name??region.name:region.name);
   update('speed',mode==='field'? Math.ceil(motion.distance)+' m · 车门' : '世界航图  ·  '+(train.landed?'停泊':speed+' km/h'));
   if(train.governor) {
     const still=!speed;
@@ -695,10 +771,15 @@ function tick(now) {
   hour=(hour+dt*cycle/150)%24;
   time+=dt;
   try {
-    const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval);
+    const arrival=world.adventure.tick($('adventure').open?0:dt,
+      mode==='field' && !motion.crossing?motion.location():null);
+    if(arrival)notice(arrival);
+    const freightTime=world.adventure.advance(dt,hour);
+    const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);
     if(world.failed) throw new Error('Terrain worker failed');
     if(drawn) {
       lastDraw=now;
+      worldDebug.frame(now);
       if(!firstFrame) {
         firstFrame=true;
         root.classList.add('rendered');
@@ -746,7 +827,7 @@ canvas.addEventListener('webglcontextlost',e=>{
 });
 canvas.addEventListener('webglcontextrestored',boot);
 window.addEventListener('resize',()=>world?.resize());
-document.addEventListener('visibilitychange',()=>{prev=performance.now();releaseInput();});
+document.addEventListener('visibilitychange',()=>{prev=performance.now();releaseInput();world?.adventure.flush();});
 window.addEventListener('pagehide',e=>{
   if(e.persisted) return;
   cancelAnimationFrame(frame);

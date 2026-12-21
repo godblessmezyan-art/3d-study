@@ -114,6 +114,10 @@ const finish=`
     float grazing=1.-smoothstep(.15,.83,abs(ray.y/d));
     float valley=.0001*base+(.00032+.00059*grazing)*smoothstep(390.,1000.,d);
     depth=mix(depth,max(0.,d-23.)*(valley+.00072*storm),basin);
+    // Separate successive forested ridges beyond the capital. Keep
+    // roofs, plazas and vertical views through the clear upper air crisp.
+    depth+=(1.-basin)*grazing*smoothstep(255.,890.,d)
+      *(.21+.28*base)*(1.-.7*night)*(1.-.65*storm);
     vec3 extinction=1.-exp(-vec3(.83,.97,1.08)*depth);
     vec3 light=haze*mix(vec3(.53,.74,.96),vec3(1.,.74,.56),amber*.7);
     light+=vec3(1.,.71,.4)*shaft*(.24+.32*amber);
@@ -140,7 +144,7 @@ const finish=`
       vec3 glowColor=mix(vec3(1.,.86,.61),vec3(1.,.49,.16),amber);
       aerial+=glowColor*direct*basin*forward*min(190.*path,d);
     }
-    return mix(aerial,haze,smoothstep(950.,1430.,d));
+    return mix(aerial,haze,smoothstep(1000.,1370.,d));
   }
   void main(){
     float rand=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
@@ -185,8 +189,10 @@ export function createFilm(renderer,scene,camera) {
   const pass=fragmentShader=>new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false});
   const down=pass(highlights), output=pass(finish), screen=new FullScreenQuad(output);
   let active=false;
+  const districts=new Set();
   renderer.info.autoReset=false;
   return {
+    prepareDistrict(root) { districts.add(root); },
     prepare(group,terrain,car) {
       // Match the colour space, tone mapping and light count of the
       // main pass. Compilation can overlap the initial terrain jobs.
@@ -232,6 +238,15 @@ export function createFilm(renderer,scene,camera) {
       uniforms.pixel.value.set(1/width,1/height);
     },
     render() {
+      // New kits arrive between frames. Submit shader links after daylight
+      // binds the environment and before any of their batches enter view.
+      if(districts.size) {
+        const target=renderer.getRenderTarget();
+        try {
+          if(active) renderer.setRenderTarget(buffer);
+          for(const root of districts) renderer.compile(root,camera,scene);
+        } finally { districts.clear();renderer.setRenderTarget(target); }
+      }
       renderer.info.reset();
       if(!active){ renderer.render(scene,camera);return; }
       uniforms.clip.value.set(camera.near,camera.far);

@@ -3,7 +3,7 @@ import {WORLD_CONFIG, chunkOf, stableEntityId, worldId} from '../apps/web/train/
 import {createWorldBaseline} from '../apps/web/train/world-baseline.js';
 
 const baseline = createWorldBaseline();
-assert.equal(worldId(), '73a4b15e-4');
+assert.equal(worldId(), '73a4b15e-7');
 assert.equal(WORLD_CONFIG.chunk.size, 128);
 assert.equal(chunkOf(0, 0).id, '0,0');
 assert.equal(chunkOf(-.01, -.01).id, '-1,-1');
@@ -20,7 +20,7 @@ const positions = [[0, 0], [240, -180], [-720, 380], [1850, 1850]];
 const fingerprints = [];
 for (const [x, z] of positions) {
   const point = baseline.inspect(x, z);
-  assert.equal(point.worldId, '73a4b15e-4');
+  assert.equal(point.worldId, '73a4b15e-7');
   assert.equal(point.chunk.size, 128);
   assert.ok(Number.isFinite(point.sample.height));
   assert.ok(point.sample.slope >= 0 && point.sample.slope < 90);

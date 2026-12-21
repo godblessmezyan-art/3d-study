@@ -17,6 +17,7 @@
     <canvas id="scene" aria-label="私人列车，拖动环顾，点击驾驶舱门或窗帘开合，点击书本阅读或操作观景厅音箱"></canvas>
     <div class="shade"></div>
     <div class="hud">
+      <button id="trail-guide" class="glass" hidden title="取消地标引路"></button>
       <header class="mast">
         <div class="brand">
           <svg viewBox="0 0 80 80" width="64" height="64" aria-hidden="true">
@@ -43,6 +44,7 @@
       <div id="joystick" aria-label="拖动行走"><i></i></div>
       <button id="jump" class="glass" aria-label="跳跃">跳跃</button>
       <div class="telemetry">
+        <button id="errand-guide" class="glass" hidden title="打开冒险手记 (B)"></button>
         <div id="bearing" class="glass">
           <span id="course"></span><span id="alt"></span><span id="airspeed"></span>
           <span id="effort"></span><span id="stopping"></span>
@@ -86,8 +88,9 @@
         <button type="button" data-debug-mode="slope">坡度</button>
         <button type="button" data-debug-mode="water">水源</button>
         <button type="button" data-debug-mode="slice">阶段一</button>
+        <button type="button" data-debug-mode="network">路网</button>
       </div>
-      <canvas width="256" height="256" aria-label="世界生成诊断图"></canvas>
+      <canvas width="512" height="512" aria-label="世界生成诊断图"></canvas>
       <div class="world-debug-readout" data-debug-readout>场景尚未准备完成</div>
       <footer data-debug-hint>F3 开关 · 图层显示的是当前视点周围 512 米</footer>
     </aside>
@@ -107,7 +110,50 @@
       <span id="distance"></span>
     </section>
     <p id="lore"></p>
-    <footer><button id="abort">取消巡航</button><button id="mere-view" hidden>俯瞰银镜湖</button><button id="frost-view" hidden>俯瞰霜冠峡谷</button><button id="warp">跃迁至上空</button><button id="depart">自动巡航入港</button></footer>
+    <div class="journals">
+      <button id="saints-open" hidden aria-haspopup="dialog">圣辉巡礼</button>
+      <button id="adventure-open" aria-haspopup="dialog" title="冒险手记 (B)">✧　冒险手记　›</button>
+    </div>
+    <footer><button id="abort">取消巡航</button><button id="valley-view" hidden>俯瞰翡翠河谷</button><button id="mere-view" hidden>俯瞰银镜湖</button><button id="frost-view" hidden>俯瞰霜冠峡谷</button><button id="warp">跃迁至上空</button><button id="depart">自动巡航入港</button></footer>
+  </dialog>
+  <dialog class="panel" id="saints" aria-labelledby="saints-title">
+    <header>
+      <div><small>圣辉王国　/　地标手记</small><h2 id="saints-title">圣辉巡礼</h2></div>
+      <span id="saints-count"></span><button class="dismiss" aria-label="关闭" data-icon="close"></button>
+    </header>
+    <div id="saints-sections" role="group" aria-label="巡礼篇章">
+      <button>河谷与群山</button><button>王国奇观</button><button>东境城镇</button>
+    </div>
+    <div id="saints-cards" role="group" aria-label="选择目的地"></div>
+    <div id="saints-place"></div>
+    <p id="saints-lore" aria-live="polite"></p>
+    <footer>
+      <button id="saints-back">返回航图</button>
+      <button id="saints-go">俯瞰此地</button>
+    </footer>
+  </dialog>
+  <dialog class="panel" id="adventure" aria-labelledby="adventure-title">
+    <header>
+      <div><small>圣辉王国　/　行旅志</small><h2 id="adventure-title">冒险手记</h2></div>
+      <span id="balance"></span>
+      <button class="dismiss" aria-label="关闭" data-icon="close"></button>
+    </header>
+    <nav aria-label="冒险手记栏目">
+      <button id="jobs-tab">委托与遗迹</button>
+      <button id="bag-tab">行囊与市集</button>
+      <button id="guild-tab">商会</button>
+      <button id="events-tab">奇遇</button>
+      <span id="seals"></span>
+    </nav>
+    <section id="job-page">
+      <div id="job-list" role="group" aria-label="选择委托"></div>
+      <article id="job-detail"></article>
+      <div id="room-routes" role="group" aria-label="聚落引路"></div>
+    </section>
+    <section id="bag-page" hidden></section>
+    <section id="guild-page" hidden></section>
+    <section id="events-page" hidden></section>
+    <div id="ledger-message" role="status"></div>
   </dialog>
   <dialog class="panel" id="landing-chart" aria-labelledby="landing-title">
     <header><div><small>近地测绘　/　半径 200 米</small><h2 id="landing-title">选择落点</h2></div><button class="dismiss" aria-label="关闭" data-icon="close"></button></header>

@@ -3,8 +3,9 @@
 // checks. This makes the debug maps useful for validating future placement
 // rules instead of visualising a second, unrelated approximation.
 
-import {cultures, territory} from './atlas.js';
-import {ground, noise, region, WATER} from './land.js';
+import {territory} from './atlas.js';
+import {zoneAt, zones, suitability} from './valley/regions.js';
+import {ground as liveGround, noise, region, WATER} from './land.js';
 import {WORLD_CONFIG, chunkOf, stableEntityId, worldId} from './world-config.js';
 
 const TAU = Math.PI * 2;
@@ -24,7 +25,7 @@ function fbm(x, z, scale, seed) {
   return total / normal;
 }
 
-function waterDistance(x, z, height) {
+function waterDistance(x, z, height, ground) {
   if (height <= WATER) return 0;
   let nearest = Infinity;
   const rings = [24, 56, 112, 192];
@@ -40,7 +41,7 @@ function waterDistance(x, z, height) {
   return nearest;
 }
 
-function sampleTerrain(x, z) {
+export function sampleTerrain(x, z, ground=liveGround) {
   const height = ground(x, z);
   const delta = 2;
   const dx = (ground(x + delta, z) - ground(x - delta, z)) / (delta * 2);
@@ -48,7 +49,7 @@ function sampleTerrain(x, z) {
   const slope = Math.atan(Math.hypot(dx, dz)) * 180 / Math.PI;
   const r = region(x, z);
   const water = height <= WATER;
-  const distanceToWater = waterDistance(x, z, height);
+  const distanceToWater = waterDistance(x, z, height, ground);
   const waterAccess = water ? 1 : distanceToWater === Infinity ? 0 : clamp(1 - distanceToWater / 192);
   const terrainSuitability = clamp(1 - slope / 32) * (water ? .15 : 1);
   const accessibility = clamp(.32 + .45 * r.core + .23 * (1 - clamp(r.d / 1900)));
@@ -75,7 +76,7 @@ function sampleTerrain(x, z) {
     .30 * hazardPenalty,
   );
   const {capital, weights} = territory(x, z);
-  return {
+  const sample = {
     x,
     z,
     height,
@@ -93,9 +94,16 @@ function sampleTerrain(x, z) {
     regionCore: r.core,
     regionDistance: r.d,
     regionId: capital.id,
-    regionName: cultures[r.kind]?.[0] || '未知区域',
+    regionName: capital.name,
     blended: !!weights,
   };
+  sample.zone=zoneAt(x,z,r,height,sample.waterDistance);
+  if(sample.zone) {
+    sample.siteScore=suitability(sample);
+    sample.density=sample.siteScore ? clamp(zones[sample.zone].density *
+      (.45*sample.siteScore+.32*density+.23*noiseDensity)) : 0;
+  }
+  return sample;
 }
 
 function range(values, field) {

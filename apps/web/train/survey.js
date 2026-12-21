@@ -50,7 +50,7 @@ export function createSurvey(pads,routes,ecology) {
       const t=j/6;
       const [u,v,h]=b.map((k,l)=>k+.5*t*(c[l]-a[l]+t*(2*a[l]-5*k+4*c[l]-d[l]+t*(3*(k-c[l])+d[l]-a[l]))));
       const roads=ecology(x,z,y).roads;
-      const width=path.length<=3?1.6:roads==='switchbacks'||roads==='passes'?1.85:roads==='causeway'?2.25:2.1;
+      const width=path.halfWidth??(path.length<=3?1.6:roads==='switchbacks'||roads==='passes'?1.85:roads==='causeway'?2.25:2.1);
       index({x,z,y,dx:u-x,dz:v-z,dy:h-y,len:(u-x)**2+(v-z)**2,width},
         Math.min(x,u)-9,Math.min(z,v)-9,Math.max(x,u)+9,Math.max(z,v)+9);
       x=u;z=v;y=h;

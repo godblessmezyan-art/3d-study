@@ -571,7 +571,7 @@ export function createCivilization(scene,daylight){
     active.delete(record.s.id);
   }
   return {
-    masonry:heritage.materials,
+    shapes,masonry:heritage.materials,
     capitalModel(){
       const current=active.get('0,0');
       if(!current) return;

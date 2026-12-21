@@ -6,6 +6,9 @@ import { createErosion } from './geology/erosion.js';
 import { hill } from './heritage/hill.js';
 import { plainEdge } from './heritage/bounds.js';
 import { WORLD_CONFIG } from './world-config.js';
+import {shape as valleyShape} from './valley/plan.js';
+import {gradeLand} from './saints/plan.js';
+import {shape as eastRoad} from './marches/plan.js';
 
 export const WATER = -1.55;
 export const SIZE = WORLD_CONFIG.chunk.size;
@@ -182,7 +185,7 @@ export function reliefChange(x,z,r=region(x,z)) {
   const amount=r.kind===1?1:smooth(0,56,edge);
   return Math.tanh(erosion(x,z)/16)*13*amount;
 }
-function height(x,z) {
+function naturalHeight(x,z) {
   const r=region(x,z);
   const h=bedrock(x,z,r)+reliefChange(x,z,r);
   const rough=noise(x,z,9,316)+.48*noise(x,z,4,92);
@@ -192,11 +195,19 @@ function height(x,z) {
 
 // Pedestrians follow the same two triangles as the high-resolution grid.
 // Worker vertices are all even lattice coordinates and take the fast path.
-export function ground(x,z) {
+function interpolate(x,z,height) {
   const i=Math.floor(x/2)*2, j=Math.floor(z/2)*2;
   if (i===x && j===z) return height(x,z);
   const a=(x-i)/2, b=(z-j)/2;
   return (a+b<=1)
     ? height(i,j)*(1-a-b)+height(i+2,j)*a+height(i,j+2)*b
     : height(i+2,j+2)*(a+b-1)+height(i+2,j)*(1-b)+height(i,j+2)*(1-a);
+}
+
+// The offline road survey always measures the land before its own earthworks.
+export const naturalGround=(x,z)=>interpolate(x,z,naturalHeight);
+const settledHeight=(x,z)=>eastRoad(x,z,gradeLand(x,z,valleyShape(x,z,naturalHeight(x,z))));
+export const ground=(x,z)=>interpolate(x,z,settledHeight);
+export function woodland(x,z) {
+  return noise(x,z,59,82)*.48+noise(x,z,129,6)*.55;
 }

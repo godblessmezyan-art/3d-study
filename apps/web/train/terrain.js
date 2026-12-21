@@ -5,6 +5,8 @@ import { createFlora } from './flora.js';
 import { createWater } from './water.js';
 import { seamMask } from './geology/seams.js';
 import { createSurface } from './geology/surface.js';
+import {detailedTile} from './saints/plan.js';
+import {detailedTile as marchTile} from './marches/plan.js';
 
 function detailNoise() {
   const n=256, bytes=new Uint8Array(n*n*4);
@@ -46,12 +48,17 @@ export function createTerrain(scene) {
   const material=createSurface(offsetXZ,detail,valley);
   const water=createWater(scene,detail), flora=createFlora(material.userData.crag,valley);
   const active=new Map(), wanted=new Map(), inflight=new Set();
-  const stats=scene.userData.terrain={tiles:0,pending:0,ready:false,failed:false};
+  const preview=new Map();
+  const stats=scene.userData.terrain={tiles:0,pending:0,ready:false,failed:false,preloaded:0};
   const root=new T.Group();
   root.name='landscape';
   scene.add(root);
   let queue=[], lastX, lastZ, lastLow, disposed=false;
   let originX=0, originZ=0;
+  const eye=new T.Vector3(Infinity,0,0);
+  function focus(record) {
+    if(record.coverLod<=2) flora.focus(record.group,eye.x-record.cx*SIZE,eye.y,eye.z-record.cz*SIZE);
+  }
 
   function release(record) {
     water.remove?.(record.group);
@@ -87,6 +94,7 @@ export function createTerrain(scene) {
     }
     const record={cx,cz,lod,coverLod:tile.coverLod,low,seams:tile.seams,group,ground,obstacles};
     offset(record);
+    focus(record);
     root.add(group);
     active.set(key,record);
     stats.tiles=active.size;
@@ -121,8 +129,13 @@ export function createTerrain(scene) {
       worker.busy=false;
       inflight.delete(data.key);
       const target=wanted.get(data.key);
-      if (target && !matches(target,data)) queue.unshift(target);
-      else install(data);
+      if (target && !matches(target,active.get(data.key))) {
+        if(matches(target,data)) install(data);
+        else queue.unshift(target);
+      } else if(data.preview && matches(preview.get(data.key),data)) {
+        // Retain raw buffers only. No speculative water, meshes or obstacles.
+        preview.set(data.key,data);
+      }
       pump(worker);
     };
     return worker;
@@ -130,16 +143,15 @@ export function createTerrain(scene) {
   try {
     workers.push(startWorker());
     if (navigator.hardwareConcurrency>=4) workers.push(startWorker());
+    if (navigator.hardwareConcurrency>=8 && (navigator.deviceMemory??8)>4) workers.push(startWorker());
   } catch (error) {
     fail(error);
   }
 
   let lastBand=-1;
-  function plan(x,z,low,band) {
-    const radius=(low?1230:1510)+band*97, cells=Math.ceil(radius/SIZE);
+  function survey(out,x,z,low,radius) {
+    const cells=Math.ceil(radius/SIZE);
     const ix=Math.floor(x/SIZE), iz=Math.floor(z/SIZE);
-    wanted.clear();
-    queue=[];
     for (let cx=ix-cells;cx<=ix+cells;cx++) for (let cz=iz-cells;cz<=iz+cells;cz++) {
       const distance=Math.hypot((cx+.5)*SIZE-x,(cz+.5)*SIZE-z);
       if (distance>radius) continue;
@@ -149,6 +161,11 @@ export function createTerrain(scene) {
       const limit=(l,r)=>r+(old<=l?delta:0);
       const coverLod=distance<limit(0,low?135:164)?0:distance<limit(1,low?250:315)?1:distance<limit(2,low?540:690)?2:3;
       let lod=coverLod;
+      if(distance<680 && (detailedTile(cx,cz)||marchTile(cx,cz))) lod=Math.min(lod,distance<280?0:1);
+      // Keep the two junctions, abutments and terraces on the surveyed mesh.
+      if(cx>=0 && cx<=5 && cz>=-1 && cz<=3 && distance<820 &&
+        (cz>=1 || cx===0)) lod=Math.min(lod,distance<340?0:1);
+      if(cx>=-4 && cx<=-1 && cz===2 && distance<650) lod=Math.min(lod,1);
       // Keep the island abutments, race and stepped road on their survey grid.
       if(cx>=-1 && cx<=2 && cz>=-2 && cz<=-1 && (cx>=0 || cz===-1) && distance<1020)
         lod=distance<446 || (cz===-1 && cx>=0 && cx<2)?0:1;
@@ -165,29 +182,71 @@ export function createTerrain(scene) {
         if (kind===0 && u<200 && d>310 && d<730) lod=u<120 && d>405 && d<635 ? 1:2;
       }
       const t={key,cx,cz,lod,coverLod,distance,low};
-      wanted.set(key,t);
+      out.set(key,t);
     }
     // Resolve the whole neighbourhood before queuing work. Only a finer
     // tile needs rebuilding when one of its coarse neighbours changes.
-    for (const t of wanted.values()) {
-      t.seams=seamMask(t,wanted);
-      if (!matches(active.get(t.key),t)) queue.push(t);
+    for(const t of out.values()) t.seams=seamMask(t,out);
+  }
+  function plan(x,z,low,band,moved) {
+    wanted.clear();
+    queue=[];
+    survey(wanted,x,z,low,(low?1230:1510)+band*97);
+    for(const t of wanted.values()) {
+      if(matches(active.get(t.key),t)) continue;
+      const cached=preview.get(t.key);
+      if(cached?.positions && matches(t,cached)) {install(cached);stats.preloaded++;}
+      else queue.push(t);
+    }
+    preview.clear();
+    // Predict one planning step along the actual camera track. Include
+    // an extra ring so the seam masks are as strict as the real plan.
+    if(moved>26 && moved<64 && lastLow===low && stats.ready) {
+      const ahead=new Map();
+      survey(ahead,x+27*(x-lastX)/moved,z+27*(z-lastZ)/moved,low,320+SIZE);
+      const upgrades=[];
+      for(const t of ahead.values()) {
+        const current=wanted.get(t.key);
+        if(t.distance<=320 && current && t.lod<current.lod && matches(active.get(t.key),current))
+          upgrades.push(t);
+      }
+      upgrades.sort((a,b)=>a.distance-b.distance);
+      for(const t of upgrades.slice(0,4)) {
+        t.preview=true;
+        preview.set(t.key,t);
+        queue.push(t);
+      }
     }
     for (const [key,record] of active) if (!wanted.has(key)) {
       release(record);
       active.delete(key);
     }
-    queue.sort((a,b)=>a.distance-b.distance);
+    // Finish all work inside 480 m before speculative upgrades.
+    const priority=t=>t.preview?480+t.distance:t.distance;
+    queue.sort((a,b)=>priority(a)-priority(b));
     workers.forEach(pump);
+    stats.pending=inflight.size+queue.length;
     stats.tiles=active.size;
   }
   return {
+    patrol:material.userData.patrol,
+    // Check coverage on demand, outside the frame loop. Readiness alone is
+    // latched after startup and cannot reveal gaps during a moving survey.
+    coverage() {
+      let missing=0,coarse=0;
+      for(const t of wanted.values()) if(t.distance<=320) {
+        const record=active.get(t.key);
+        if(!record) missing++;
+        else if(record.lod>t.lod) coarse++;
+      }
+      return {missing,coarse};
+    },
     // Compile with the same HDR target and lights as the city. Only the
     // instancing flags are needed here, no extra terrain tile or draw call.
     prepare(renderer,camera){
       const samples=new T.Group(),g=new T.BufferGeometry();
       samples.add(new T.Mesh(g,water.material));
-      for(const mat of [flora.palms,flora.shore]){
+      for(const mat of [flora.palms,flora.shore,flora.rock]){
         const plant=new T.InstancedMesh(g,mat,1);
         plant.setColorAt(0,new T.Color());
         samples.add(plant);
@@ -219,11 +278,15 @@ export function createTerrain(scene) {
         active.forEach(offset);
       }
       const moved=Math.hypot(x-lastX,z-lastZ);
+      if(Math.hypot(x-eye.x,altitude-eye.y,z-eye.z)>6) {
+        eye.set(x,altitude,z);
+        active.forEach(focus);
+      }
       const band=Math.max(0,Math.min(3,Math.floor(altitude/140)));
       if (!stats.failed && (lastX===undefined || lastLow!==low || lastBand!==band || moved>26)) {
         if(moved>640) stats.ready=false;
+        plan(x,z,low,band,moved);
         lastX=x; lastZ=z; lastLow=low; lastBand=band;
-        plan(x,z,low,band);
       }
       water.update(ox,oz,time,low);
       flora.update(time,ox,oz);
@@ -233,6 +296,7 @@ export function createTerrain(scene) {
       workers.forEach(w=>w.terminate());
       active.forEach(release);
       active.clear();
+      preview.clear();
       scene.remove(root);
       material.dispose();
       flora.dispose();

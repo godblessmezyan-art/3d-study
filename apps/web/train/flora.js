@@ -17,7 +17,7 @@ function groveTint(color,name,hue) {
 // Flatten and fracture each clast along a different bedding plane. Keep
 // the lower volume intact so even steep slopes cut a natural silhouette.
 function boulder(lod,variant) {
-  const g=new T.IcosahedronGeometry(.53,lod?1:2);
+  const g=new T.IcosahedronGeometry(.53,2-lod);
   const v=g.attributes.position;
   for(let i=0;i<v.count;i++){
     const x=v.getX(i), y=v.getY(i), z=v.getZ(i);
@@ -167,12 +167,8 @@ export function createFlora(crag,valley={value:0}) {
     `);
   };
   const geometry = new Map(), transform = new T.Object3D(), color = new T.Color();
-  function plant(group,tile,name,low,data=tile[name]) {
-    if (!data.length) return;
-    const lod=Math.min(2,(tile.coverLod??tile.lod)+(low?1:0));
-    const column=name==='cypress', parasol=name==='stonepine';
-    const cutout=column || parasol || ['willow','broad','trees','grass','shrubs'].includes(name);
-    const variant=tile.variant??(hash(tile.cx,tile.cz,65)>.48?1:0);
+  const detail=new WeakMap();
+  function shapeFor(name,lod,variant,cutout) {
     const key=name+lod+variant;
     if (!geometry.has(key)) {
       const shape=cutout?canopy(name,lod,variant):
@@ -181,11 +177,27 @@ export function createFlora(crag,valley={value:0}) {
         name==='rocks'?boulder(lod,variant):name==='reeds'?rushes(lod,variant):palmShape(lod);
       geometry.set(key,shape);
     }
+    return geometry.get(key);
+  }
+  function plant(group,tile,name,low,data=tile[name]) {
+    if (!data.length) return;
+    const lod=Math.min(2,(tile.coverLod??tile.lod)+(low?1:0));
+    const column=name==='cypress', parasol=name==='stonepine';
+    const cutout=column || parasol || ['willow','broad','trees','grass','shrubs'].includes(name);
+    const variant=tile.variant??(hash(tile.cx,tile.cz,65)>.48?1:0);
     const stone=name==='rocks'||name==='shingle';
     const bloom=name==='flowers'||name==='blossom';
     const finish=cutout?foliage.material:stone?rock:name==='reeds'||bloom?shore:material;
-    const mesh=new T.InstancedMesh(geometry.get(key),finish,data.length/6);
+    const mesh=new T.InstancedMesh(shapeFor(name,lod,variant,cutout),finish,data.length/6);
     mesh.name=name;
+    const distant=tile.coverLod===2 && !bloom;
+    // A prefix of this stable permutation retains a cross-section of
+    // species tints and sizes instead of clearing a row along a tile edge.
+    const order=distant?Array.from({length:mesh.count},(_,i)=>i):null;
+    if(distant) for(let j=order.length-1;j>0;j--) {
+      const k=Math.floor(hash(tile.cx,tile.cz,1701+j)*(j+1));
+      [order[j],order[k]]=[order[k],order[j]];
+    }
     for (let i=0; i<data.length; i+=6) {
       const x=data[i], y=data[i+1], z=data[i+2], size=data[i+3], yaw=data[i+4], hue=data[i+5];
       transform.position.set(x,y,z);
@@ -204,7 +216,8 @@ export function createFlora(crag,valley={value:0}) {
       }
       transform.scale.set(size*breadth,size*(.77+hue*.39),size*depth);
       transform.updateMatrix();
-      mesh.setMatrixAt(i/6,transform.matrix);
+      const index=distant?order[i/6]:i/6;
+      mesh.setMatrixAt(index,transform.matrix);
       if(name==='blossom') color.setHex(hue<.29?0xffbd58:hue<.47?0xb88bf2:hue<.58?0xfff6ea:hue<.73?0xe4718b:0x886bdd);
       else if(name==='willow') color.setHex(hue<.4?0x82a93e:0x7ead64);
       else if(bloom) color.setHex(hue<.34?0xffca56:hue<.63?0xbcabff:0xfffae8);
@@ -218,9 +231,13 @@ export function createFlora(crag,valley={value:0}) {
       else if (name==='broad') treeTint(color,.07+.81*hue);
       else if (name==='trees') color.setRGB(.62+hue*.74,.88+hue*.36,1.34-hue*.88);
       else color.setRGB(.61+hue*.5,.72+hue*.37,.67+hue*.32);
-      mesh.setColorAt(i/6,color);
+      mesh.setColorAt(index,color);
     }
     const near=(tile.coverLod??tile.lod)===0;
+    if(distant) {
+      mesh.computeBoundingSphere();
+      detail.get(group).push({mesh,full:mesh.count,low});
+    }
     mesh.castShadow=!low && near && name!=='grass' && name!=='shrubs';
     mesh.receiveShadow=near;
     if(name==='blossom' && near){
@@ -239,6 +256,20 @@ export function createFlora(crag,valley={value:0}) {
       mesh.castShadow=false;
       mesh.layers.set(1);
     }
+    // The worker's horizontal range sets the maximum detail and owns all
+    // placement. Select cheaper geometry above the valley without swapping
+    // the instance buffers or changing the collision and landing surfaces.
+    if(tile.cx!==undefined && lod<2 && !bloom && !['grass','shrubs','shingle'].includes(name)) {
+      const levels=[];
+      for(let i=lod;i<=2;i++) levels[i]=shapeFor(name,i,variant,cutout);
+      mesh.computeBoundingSphere();
+      const {center,radius}=mesh.boundingSphere;
+      const small=stone||name==='reeds';
+      const stagger=hash(tile.cx,tile.cz,423+name.length)*14;
+      const range=Math.min(38,radius*.47)+stagger;
+      detail.get(group).push({mesh,levels,lod,level:lod,center,small,near,low,
+        close:range+(small?44:91),middle:range+(small?104:197)});
+    }
     if (name==='grass' || name==='flowers') {
       // Use short patches so frustum culling removes vegetation behind the
       // player. The remaining patches thin out gradually beyond the meadow.
@@ -253,7 +284,29 @@ export function createFlora(crag,valley={value:0}) {
     group.add(mesh);
   }
   return {
-    palms:material,shore,
+    palms:material,shore,rock,
+    focus(group,x,y,z) {
+      const cover=detail.get(group);
+      if(!cover?.length) return;
+      if(cover[0].full) {
+        const d=Math.hypot(x-SIZE*.5,z-SIZE*.5),low=cover[0].low;
+        const density=1-T.MathUtils.smoothstep(d,low?395:498,low?554:702);
+        for(const {mesh,full} of cover) {
+          mesh.count=Math.round(full*density);
+          mesh.visible=mesh.count>0;
+        }
+        return;
+      }
+      for(const item of cover) {
+        const {mesh,center,small,lod,level,levels,near,low}=item;
+        const d=Math.hypot(x-center.x,y-center.y,z-center.z);
+        // Separate enter/exit distances keep banking and hovering stable.
+        const wanted=d<item.close+(level===0?12:0)?0:d<item.middle+(level<=1?17:0)?1:2;
+        item.level=Math.max(lod,wanted);
+        mesh.geometry=levels[item.level];
+        mesh.castShadow=!low && near && (!small || item.level<2);
+      }
+    },
     update(time,ox,oz){clock.value=time;foliage.update(time,ox,oz);},
     avenue(group,rows,low,dawn=false) {
       const bushes=[];
@@ -290,6 +343,7 @@ export function createFlora(crag,valley={value:0}) {
       }
     },
     add(group,tile,low) {
+      detail.set(group,[]);
       const ordinary=tile.mixed?{...tile,kind:0}:tile;
       for(const name of ['trees','broad','rocks'])plant(group,ordinary,name,low,tile[name]);
       if(tile.palms?.length)plant(group,tile,'palms',low,tile.palms);

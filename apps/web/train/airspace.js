@@ -3,8 +3,11 @@ import {ground, WATER} from './land.js';
 import {deck as lakeDeck,rooftop as lakeRoof} from './mere/plan.js';
 import {deck as snowDeck,rooftop as snowRoof} from './frost/plan.js';
 import {plainEdge} from './heritage/bounds.js';
+import {deck as valleyDeck, rooftop as valleyRoof} from './valley/plan.js';
+import {bridgeDeck,roof} from './saints/plan.js';
+import {rooftop as eastRoof} from './marches/plan.js';
 
-export const rooftop=(x,z)=>Math.max(lakeRoof(x,z),snowRoof(x,z));
+export const rooftop=(x,z)=>Math.max(lakeRoof(x,z),snowRoof(x,z),valleyRoof(x,z),roof(x,z),eastRoof(x,z));
 export const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -60,7 +63,7 @@ export function islandHeight(a,dx,dz) {
   return a.y+q.y*(v-q.k*(1-u/p.k))/(1-q.k);
 }
 export function surface(x,z,s=closest(x,z)) {
-  const built=lakeDeck(x,z)??snowDeck(x,z);
+  const built=bridgeDeck(x,z)??valleyDeck(x,z)??lakeDeck(x,z)??snowDeck(x,z);
   if(built!==null) return built;
   if(s.kind===1) for(const a of islands(s)) {
     const y=islandHeight(a,x-a.x,z-a.z);
