@@ -24,6 +24,8 @@ await runWalk('.shots/rooms',async ({page,shot,key,click,action,interior,face,en
   await face(inn,.74);
   await shot('night');
   await key('e');
+  await page.waitForFunction(()=>journey.life.rest==='sleep' && journey.pose.quiet>.99);
+  await page.waitForFunction(()=>!journey.life.rest && journey.motion.body.mode==='field');
   await page.evaluate(()=>document.getElementById('options').showModal());
   await page.waitForFunction(()=>document.getElementById('clock').textContent.startsWith('06:'));
   await page.evaluate(()=>document.getElementById('options').close());

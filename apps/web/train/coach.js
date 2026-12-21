@@ -1,3 +1,4 @@
+import { doors } from './cabin.js';
 import { flightEngine } from './flight-engine.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -7,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // are left clear all the way through from the cab to the sleeping compartment.
 const pi = Math.PI, half = pi / 2;
 const sides = [-1, 1];
-const cabZ = -6.074, rearCurtainOffset = 8.11;
+const {cabDoor:cabZ,bedDoor:bedZ}=doors, rearCurtainOffset = 8.11;
 
 function pattern(w, h, paint) {
   const canvas = document.createElement('canvas');
@@ -135,6 +136,7 @@ function makeMaterials(rand,daylight) {
     cloth:finish({map:textile,side:T.DoubleSide,roughness:.87}),
     carpet:finish({map:pattern(256,256,paintRug)}),
     paint:finish({roughness:.32, metalness:.1}),
+    livery:finish({color:green,roughness:.32,metalness:.1}),
     metal:finish({roughnessMap:brushed,roughness:.45,metalness:.62}),
     bulb:finish({emissive:0xffbf66, emissiveIntensity:1.4}),
     dial:finish({map:pattern(2560,512,instruments),roughness:.36,emissive:0xffdb9f}),
@@ -142,7 +144,7 @@ function makeMaterials(rand,daylight) {
       metalness:.53,roughness:.13,side:T.DoubleSide,forceSinglePass:true}),
   };
   materials.dial.emissiveMap=materials.dial.map;
-  for(const [kind,gain] of Object.entries({metal:.74,wood:.18,paint:.23,pane:.9,cloth:.26}))
+  for(const [kind,gain] of Object.entries({metal:.74,wood:.18,paint:.23,livery:.23,pane:.9,cloth:.26}))
     daylight?.bind(materials[kind],gain);
   return materials;
 }
@@ -192,7 +194,7 @@ function batch(parent, materials) {
       geometry.computeBoundingSphere();
       const mesh = new T.Mesh(geometry,materials[kind]);
       mesh.name = 'Coach / '+kind;
-      mesh.castShadow = kind === 'paint' || kind === 'wood' || kind === 'cloth';
+      mesh.castShadow = kind === 'paint' || kind === 'livery' || kind === 'wood' || kind === 'cloth';
       mesh.receiveShadow = kind !== 'pane' && kind !== 'bulb';
       parent.add(mesh);
     }
@@ -256,7 +258,7 @@ function curtain({box,orb}, s, edge, dir, span, desk, rear=false) {
 function body(parts, ties, rearTies) {
   const {box,cylinder,add,orb} = parts;
   const panels = [];
-  box('paint',green,0,1.01,0,3.58,.19,19.92,.08);
+  box('livery',white,0,1.01,0,3.58,.19,19.92,.08);
   for (let i=0; i<20; i++) {
     box('wood',i%3 ? cherry : walnut,(i-9.5)*.174,1.11,0,.172,.02,19.72);
   }
@@ -264,7 +266,7 @@ function body(parts, ties, rearTies) {
   runner.attributes.uv.array.set([0,15,1,15,0,0,1,0]);
   add('carpet',white,runner,0,1.122,.95,-half);
   // Continuous clerestory roof with a coved inner ceiling.
-  box('paint',green,0,3.965,0,3.65,.55,20.1,.27);
+  box('livery',white,0,3.965,0,3.65,.55,20.1,.27);
   box('paint',ivory,0,3.694,0,3.28,.045,19.66);
   for (const s of sides) {
     box('wood',walnut,s*1.44,3.61,0,.56,.13,19.72,.05,0,0,-s*.34);
@@ -273,7 +275,7 @@ function body(parts, ties, rearTies) {
     const runs = s < 0 ? [[-9.87,9.87]] : [[-9.87,2.38],[3.62,9.87]];
     for (const [a,b] of runs) {
       const length=b-a, z=(a+b)/2;
-      box('paint',green,s*1.742,1.49,z,.118,.94,length);
+      box('livery',white,s*1.742,1.49,z,.118,.94,length);
       box('wood',walnut,s*1.681,1.54,z,.049,.82,length);
       for (const [y,h] of [[1.22,.09],[1.78,.017],[1.82,.036],[1.91,.028]]) {
         box('metal',gold,s*1.806,y,z,.022,h,length);
@@ -321,7 +323,7 @@ function body(parts, ties, rearTies) {
   }
   // Windshield and rear observation window.
   for (const s of sides) {
-    box('paint',green,0,1.54,s*9.913,3.6,1.18,.174,.08);
+    box('livery',white,0,1.54,s*9.913,3.6,1.18,.174,.08);
     box('wood',walnut,0,1.59,s*9.814,3.4,.93,.042);
     box('paint',ivory,0,3.56,s*9.91,3.6,.29,.172,.065);
     box('wood',walnut,0,3.56,s*9.799,3.4,.28,.08);
@@ -354,7 +356,7 @@ function outside({box,orb,cylinder,add}) {
   box('metal',iron,0,.48,0,2.46,.43,10.54,.069);
   for (const s of sides) {
     // The long boiler prow attaches directly below the windscreen.
-    box('paint',green,0,1.59,9.986*s,3.52,.985,.58,.267);
+    box('livery',white,0,1.59,9.986*s,3.52,.985,.58,.267);
     box('metal',gold,0,1.651,10.273*s,3.07,.038,.04,.018);
     box('paint',0x8b3024,0,.95,s*10.044,3.57,.246,.412,.096);
     box('metal',iron,0,.616,s*9.97,3.13,.476,.226,.067);
@@ -397,13 +399,13 @@ function entrance(still, sliding, stairs) {
   for (const s of sides) {
     still.cylinder('metal',gold,1.956,1.96,3+s*.717,.028,1.67);
     for (const y of [1.142,2.752]) still.cylinder('metal',bronze,1.87,y,3+s*.717,.031,.193,0,half);
-    sliding.box('paint',green,1.748,2.34,3+s*.517,.086,2.46,.163);
+    sliding.box('livery',white,1.748,2.34,3+s*.517,.086,2.46,.163);
     sliding.box('metal',gold,1.692,2.332,3+s*.503,.032,2.362,.031);
     sliding.box('metal',gold,1.802,2.332,3+s*.503,.032,2.362,.031);
   }
-  sliding.box('paint',green,1.744,1.653,3,.087,1.11,1.066);
+  sliding.box('livery',white,1.744,1.653,3,.087,1.11,1.066);
   sliding.box('wood',walnut,1.685,1.664,3,.04,.908,.839);
-  sliding.box('paint',green,1.744,3.389,3,.087,.411,1.053);
+  sliding.box('livery',white,1.744,3.389,3,.087,.411,1.053);
   sliding.add('pane',white,new T.PlaneGeometry(.89,1.01),1.742,2.692,3,0,half);
   for (const y of [2.206,3.197]) sliding.box('metal',gold,1.74,y,3,.12,.05,.934);
   for (const x of [1.614,1.862]) {
@@ -419,7 +421,7 @@ function entrance(still, sliding, stairs) {
 }
 
 function partitions({box,cylinder,orb}) {
-  for (const z of [cabZ,4.045]) {
+  for (const z of [cabZ,bedZ]) {
     box('wood',walnut,0,3.461,z,3.278,.395,.169);
     box('metal',gold,0,3.274,z,1.5,.016,.185);
     for (const s of sides) {
@@ -445,10 +447,10 @@ function partitions({box,cylinder,orb}) {
 }
 
 // Two opaque pocket doors. The pulls stay outside the pockets on both faces.
-function createCabDoor(parent,materials) {
+function createPartitionDoor(parent,materials,z,name) {
   const group = new T.Group();
-  group.name='驾驶舱隔门';
-  group.position.z=cabZ;
+  group.name=name;
+  group.position.z=z;
   parent.add(group);
   for (const s of sides) {
     const leaf=new T.Group();
@@ -484,7 +486,7 @@ function createCabDoor(parent,materials) {
   }
   let progress=0;
   return {
-    group, z:cabZ, open:false, gap:0,
+    group, z, open:false, gap:0,
     update(dt,reduced,passing) {
       const open=this.open || passing;
       progress=reduced ? +open : T.MathUtils.clamp(progress+(open?1:-1)*dt*2,0,1);
@@ -601,7 +603,7 @@ function sleeper({box,cylinder,orb},rand) {
     cylinder('metal',bronze,-1.183,1.924,z,.154,.056,0,0,.087);
     cylinder('metal',gold,-1.183,2.084,z,.023,.329);
     orb('paint',teal,-1.183,2.054,z,.099,.14,.099);
-    cylinder('bulb',ivory,-1.183,2.363,z,.197,.262,0,0,.107,24);
+    cylinder('bedside',ivory,-1.183,2.363,z,.197,.262,0,0,.107,24);
     cylinder('metal',gold,-1.183,2.239,z,.199,.019);
     orb('metal',gold,-1.183,2.509,z,.032);
     for (let i=0; i<3; i++) {
@@ -755,10 +757,10 @@ function distantCoach(materials) {
   const proxy = batch(shell,materials);
   const {box} = proxy;
   box('paint',black,0,.685,0,3.18,.596,19.2);
-  box('paint',green,0,1.457,0,3.6,1.03,20.33);
+  box('livery',white,0,1.457,0,3.6,1.03,20.33);
   box('paint',0x362b22,0,2.766,0,3.38,1.66,19.69);
   box('paint',ivory,0,3.573,0,3.6,.201,19.99);
-  box('paint',green,0,3.945,0,3.66,.571,20.02,.256);
+  box('livery',white,0,3.945,0,3.66,.571,20.02,.256);
   for (const s of sides) {
     box('paint',black,0,.41,s*7.315,2.72,.27,3.516);
     box('paint',iron,0,4.254,s*6.312,2.01,.202,3.31);
@@ -809,12 +811,14 @@ export function createCoach(daylight) {
   const engines = flightEngine(group,materials,batch,still);
   entrance(still,sliding,stairs);
   partitions(still);
-  const cabDoor=createCabDoor(interior,materials);
+  const cabDoor=createPartitionDoor(interior,materials,cabZ,'驾驶舱隔门');
+  const bedDoor=createPartitionDoor(interior,materials,bedZ,'卧室隔门');
   library(still,rand);
   sofa(still,-1.121,-4.244,1);
   sofa(still,1.121,-4.244,-1);
   sofa(still,1.128,7.019,-1);
   const radio = loungeRadio(interior,materials);
+  materials.bedside=materials.bulb.clone();
   sleeper(still,rand);
   const instruments = controls(still,interior,materials);
   still.finish();
@@ -827,10 +831,11 @@ export function createCoach(daylight) {
     [-1.68,.05,5.938,8.75], [-1.68,-.71,4.893,5.709], [-1.68,-.71,8.857,9.68],
     [-1.61,-.66,-5.96,-5.42],
   ];
-  for (const z of [cabZ,4.045]) {
+  for (const z of [cabZ,bedZ]) {
     obstacles.push([-1.68,-.69,z-.132,z+.132],[.69,1.68,z-.132,z+.132]);
   }
 
+  let lamp=true,glow=1;
   let open = 0, previous, curtainsClosed = false, draw = 0;
   function toggleCurtains(value) {
     curtainsClosed = value === undefined ? !curtainsClosed : Boolean(value);
@@ -852,6 +857,8 @@ export function createCoach(daylight) {
     steps.position.x = -.99*(1-T.MathUtils.smoothstep(open,0,.72));
     instruments.update(train,dt);
     materials.bulb.emissiveIntensity = 1.16 + 1.92*night;
+    glow=reduced?+lamp:T.MathUtils.damp(glow,+lamp,9,dt);
+    materials.bedside.emissiveIntensity=glow*materials.bulb.emissiveIntensity;
     materials.dial.emissiveIntensity = .21+.6*night;
   }
   // Upload the cabin atlases while the terrain workers are busy, even if
@@ -861,7 +868,11 @@ export function createCoach(daylight) {
     for(const {map} of Object.values(materials)) if(map?.isCanvasTexture) renderer.initTexture(map);
     renderer.initTexture(materials.metal.roughnessMap);
   }
-  return {group,radio,cabDoor,levers:instruments.levers,update,obstacles,prepare,curtains,toggleCurtains,
+  return {group,radio,cabDoor,bedDoor,
+    set paint(color){materials.livery.color.setHex(color);},
+    get paint(){return materials.livery.color.getHex();},
+    set lamp(v){lamp=v;},get lamp(){return lamp;},get glow(){return glow;},
+    levers:instruments.levers,update,obstacles,prepare,curtains,toggleCurtains,
     get curtainsClosed(){return curtainsClosed;},
     get curtainShade(){return curtains.morphTargetInfluences[0];},
   };

@@ -1,3 +1,5 @@
+import {createFleet} from './fleet.js';
+import {createInventory} from './inventory.js';
 import {WORLD_ID} from '../atlas.js';
 import {surface} from '../airspace.js';
 import {roads,town,identify} from '../valley/plan.js';
@@ -96,11 +98,14 @@ export function createAdventure(network,storage) {
   if(venues.some(r=>r.key===saved?.tracking) || saved?.tracking===farmTarget.key)state.tracking=saved.tracking;
   if(state.steps.honey===1 && Number.isFinite(saved?.metres))state.metres=Math.max(0,Math.min(length-.001,saved.metres));
   else if(state.steps.honey>=2)state.metres=length;
-  let checkpoint=state.metres,moving=false,savedAt=economy.data.elapsed;
+  const inventory=createInventory(saved?.inventory,state,economy,quests,save);
+  const fleet=createFleet(saved?.fleet,save);
+  let checkpoint=state.metres,moving=false,savedAt=economy.data.elapsed,flown=fleet.data.metres;
   function save() {
     checkpoint=state.metres;
     savedAt=economy.data.elapsed;
-    try {storage?.setItem(saveKey,JSON.stringify({version:2,...state,economy:economy.data,encounters:events.records}));}
+    flown=fleet.data.metres;
+    try {storage?.setItem(saveKey,JSON.stringify({version:2,...state,inventory:inventory.data,fleet:fleet.data,economy:economy.data,encounters:events.records}));}
     catch {sessionOnly=true;}
   }
   function track(key) {
@@ -179,10 +184,11 @@ export function createAdventure(network,storage) {
   function advance(dt,hour) {
     const revision=economy.revision;
     economy.advance(dt,hour);
+    inventory.advance(dt);
     if(economy.revision!==revision || economy.data.elapsed-savedAt>=15)save();
     return economy.data.road;
   }
-  return {state,length,escort,target,tick,act,trade,track,economy,events,contract,destination,advance,
-    flush(){if(checkpoint!==state.metres || savedAt!==economy.data.elapsed)save();},
+  return {state,length,escort,target,tick,act,trade,track,economy,events,contract,destination,advance,inventory,fleet,
+    flush(){if(flown!==fleet.data.metres || checkpoint!==state.metres || savedAt!==economy.data.elapsed)save();},
     get sessionOnly(){return sessionOnly;}};
 }

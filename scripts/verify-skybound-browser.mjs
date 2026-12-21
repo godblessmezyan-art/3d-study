@@ -46,7 +46,7 @@ try{
       const j=window.journey;
       if(!j) return false;
       const {body:b,eye:e}=j.motion;
-      return j.world.stats().pending===0 && !j.motion.transitioning &&
+      return j.world.stats().pending===0 && !j.motion.transitioning && !j.life.pending &&
         (b.mode==='view'||Math.hypot(e.x-b.x,e.y-b.y,e.z-b.z)<.03);
     });
     else await p.waitForTimeout(1800);
@@ -228,13 +228,21 @@ try{
       await act('board');await settle();await act('lounge');await settle();await shot('lounge');
       await act('bed');await settle();await shot('bed');
       if(local){
-        await act('sleep');await act('walk');await settle();
+        await act('sleep');await until(()=>journey.pose.quiet>.99);
+        await click('#wake');await settle();
         await p.evaluate(()=>journey.motion.drag(-Math.PI,0));
         await act('curtains');
         await until(()=>journey.world.hit(innerWidth/2,innerHeight/2)==='curtains');
         await shot('rear-curtains');
         await p.keyboard.press('c');
         await p.evaluate(()=>journey.motion.drag(Math.PI,0));
+        await p.keyboard.down('w');
+        await until(()=>journey.motion.body.z<4.46);
+        await p.keyboard.up('w');
+        assert.ok(await p.evaluate(()=>journey.motion.body.z>4.34),'closed bedroom door blocks passage');
+        await until(()=>journey.world.hit(innerWidth/2,innerHeight/2)==='bedDoor');
+        await p.mouse.click(p.viewportSize().width/2,p.viewportSize().height/2);
+        await until(()=>journey.world.bedDoorOpen);
         await p.keyboard.down('w');
         try {
           await p.waitForFunction(()=>journey.motion.body.mode==='walk' && journey.motion.body.z<3.5,null,{timeout:10000});

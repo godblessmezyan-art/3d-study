@@ -113,6 +113,7 @@
   #adventure header {margin-bottom:6px}
   .quest-image {height:102px}
 }
+#manage-pack {color:var(--gold);font-size:14px;min-height:44px}
 #open-orders {font-size:14px;color:#9be0c2;padding:10px 0;text-align:left;width:100%;border-block:1px solid #ecbd7e30}
 #guild-page {color:#ccdbdc;font-size:14px}
 #guild-page strong {font:normal 17px var(--serif);color:var(--cream)}

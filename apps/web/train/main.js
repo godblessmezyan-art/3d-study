@@ -5,12 +5,15 @@ import { createReader } from './reader.js';
 import { createFlightControl, distance, surface } from './navigation.js';
 import { landingRange } from './landing.js';
 import { createChart } from './chart.js';
+import {createPack} from './adventure/pack.js';
 import {createBook} from './adventure/book.js';
 import {currentMarket} from './adventure/ledger.js';
 import { overlook as frostView } from './frost/plan.js';
 import { overlook } from './mere/plan.js';
 import { overlook as valleyView } from './valley/plan.js';
 import { createAmbience } from './ambience.js';
+import { createCabinLife } from './cabin-life.js';
+import { places, doors, fixtures, nearby, inRange } from './cabin.js';
 import { createOnline } from './online.js';
 import { createMusic } from './music.js';
 import { createWorldDebugPanel } from './world-debug.js';
@@ -19,7 +22,7 @@ const $ = id => document.getElementById(id);
 const root = $('train'), canvas = $('scene');
 const drive = createFlightControl(notice), {train} = drive;
 const audio = createAmbience();
-const pose = {page:0,desk:0,close:0};
+const pose = {page:0,desk:0,close:0,rest:0,quiet:0,adapt:0};
 function pref(key,fallback) {
   try {return localStorage.getItem('train2.'+key) ?? fallback;} catch {return fallback;}
 }
@@ -41,8 +44,9 @@ const music = createMusic({
   volume:+pref('musicVolume',.56), saveVolume:v=>save('musicVolume',v),
   send:state=>{if(multiplayer.connected) multiplayer.sendMusic(state);},notice,releaseInput,
 });
-const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge')});
+const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge'),onLife:event=>life.handle(event)});
 const multiplayer=online.client;
+const life=createCabinLife({client:multiplayer,world:()=>world,move,drive,audio,pose,settings,notice,releaseInput});
 const touch = matchMedia('(pointer:coarse)');
 const fingers = new Map();
 let peeking=false, busy=false, feedback, menu='', pendingExit=false;
@@ -51,6 +55,7 @@ let leverDrag=null, surveyPointer=null, surveyTimer=0, hoverAt=0, surveyBackdrop
 const stopped = () => train.landed;
 const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking) return;
+  if(!life.canDrive())return notice('请先坐到驾驶座，并等旅伴上车');
   if(view==='landmark') {
     const stop=region.stop,portrait=innerWidth<innerHeight;
     const lift=({city:54,mount:34,lotus:46,skybridge:34,port:32,fort:29})[region.key]??23;
@@ -91,6 +96,7 @@ const book=createBook({
   world:()=>world,chart,hour:()=>hour,release:releaseInput,notice,
   player:()=>motion.crossing?{...motion.location(),walking:false}:motion.location(),
 });
+const pack=createPack({world:()=>world,train,life,client:multiplayer,release:releaseInput,notice,book,act,audio});
 const landingDialog=$('landing-chart');
 const terrainChart=$('terrain-chart');
 const terrainContext=terrainChart.getContext('2d');
@@ -184,6 +190,7 @@ function openLandingChart() {
   terrainChart.focus();
 }
 function beginLanding() {
+  if(!life.canDrive())return notice('请先坐到驾驶座，并等旅伴上车');
   if(train.landed || train.landing) return drive.land();
   drive.land();
   notice('正在减速并寻找附近空地 · 可按「选点」自选降落位置');
@@ -230,7 +237,8 @@ const reader = createReader({
   },
 });
 function openBook() {
-  if (busy || mode==='field') return;
+  if (busy || mode==='field' || life.rest) return;
+  if(motion && mode!=='seat' && mode!=='look')return life.visit('desk','seat',openBook);
   busy=true;
   occupy(true);
   const far = mode!=='seat' && mode!=='look';
@@ -255,12 +263,19 @@ function resume() {
   gsap.to(pose,{close:1,desk:1,duration:duration(.56)});
 }
 function go(next) {
+  if(life.rest)return;
+  const id=life.choose(next);
+  if(motion && id)return life.visit(id,next);
+  life.leave();
+  move(next);
+}
+function move(next,instant=false,place,approach) {
   pendingExit=false;drive.clear();fingers.clear();
   leverDrag=null;canvas.style.cursor='';
   if(next==='view') lastView=mode;
   mode=root.dataset.view=next;
   root.classList.remove('turned');
-  motion?.go(mode,settings.reduced);
+  motion?.go(mode,instant || settings.reduced,place,approach);
   menu='';
   controls();
 }
@@ -275,7 +290,7 @@ const actions = {
   cab:['cab','驾驶'], bed:['bed','休息'], door:['exit','车门'],
   exit:['exit','下车'], stop:['stop','悬停'], land:['dawn','降落'],lounge:['window','观景厅'],music:['music','音箱'],coop:['users','互动'],map:['compass','航图'],talk:['book','交谈'], view:['view','车外'],
   back:['prev','返回'], board:['seat','上车'], return:['cab','回车旁'],
-  sleep:['dawn','睡到清晨'], resume:['book','继续阅读'], read:['book','阅读'],
+  quick:['bed','快速休息'],sleep:['dawn','睡到清晨'], resume:['book','继续阅读'], read:['book','阅读'],
 };
 function near() {
   if(mode==='field' && motion.crossing) return null;
@@ -294,45 +309,66 @@ function near() {
     return world.creatures.near(p)?'talk':'return';
   }
   if (mode!=='walk') return null;
-  const {x,z} = motion.body;
-  if (motion.nearCabDoor) return 'cabDoor';
-  if (z>=-6 && Math.hypot(x+1.126,z+5.724)<1.82) return 'music';
-  if (z<-6) return 'cab';
-  if (z>8.45 || (Math.abs(x)>.85 && !(x>0 && Math.abs(z-3)<.8))) return 'curtains';
-  if (z>5) return 'bed';
-  if (Math.abs(z+4.2)<1.2) return 'lounge';
-  if (Math.abs(z-3)<1.1 && x>-.52) return 'door';
-  if (world?.peerClose()) return 'coop';
-  if (Math.abs(z)<1.45) return 'seat';
-  return null;
+  if(motion.transitioning || life.pending)return null;
+  return nearby(motion.body) || (world?.peerClose()?'coop':null);
+}
+function prompt(id) {
+  if(id in doors)return [world[id+'Open']?'关':'开',id==='bedDoor'?'卧室门':'驾驶舱门'].join('');
+  if(id==='lamp')return world.lampOn?'关床头灯':'开床头灯';
+  if(id==='curtains')return world.curtainsClosed?'拉开窗帘':'合上窗帘';
+  if(id==='bed')return '躺下休息';
+  if(places[id])return places[id].label+(life.taken(id)?' · 有人':' · 坐下');
+  return actions[id][1];
 }
 function controls() {
   const nearby=near();
+  const context=mode==='walk'?nearby:null;
+  const action=$('context-action');
+  const text=context?prompt(context):'';
+  if(action.dataset.action!==(context||'') || action.dataset.label!==text) {
+    action.dataset.action=context||'';
+    action.dataset.label=text;
+    action.hidden=!context;
+    action.replaceChildren();
+    if(context) {
+      const key=document.createElement('kbd');
+      key.textContent='E';
+      action.append(key,text);
+      action.onclick=e=>{
+        if(e.pointerType!=='touch' && !e.sourceCapabilities?.firesTouchEvents)act(context);
+      };
+    }
+  }
+  $('ask-wake').hidden=!life.companionRest;
+  root.classList.toggle('passenger',!life.canDrive());
+  $('hour').disabled=$('cycle').disabled=life.shared;
   const outside=mode==='field'&&!motion.crossing;
   const extra=outside && !['relic','errand','encounter'].includes(nearby)?
     nearby!=='innBoard' && book.context(motion.location())?'errand':currentMarket(motion.location())?'market':'journal':null;
   const buttons = {
     seat:['look','curtains','walk','cab','view'],
     look:peeking?['resume','curtains']:['seat','curtains','walk','cab'],
-    walk:[nearby,'seat','cab','lounge','bed','door','curtains'],
-    lounge:['music',online.paired?'coop':'look','walk','seat','bed','curtains'],
+    walk:['seat','cab','lounge','bed','door','curtains',
+      ...Object.keys(doors).filter(id=>context!==id && motion && inRange(motion.body,id))],
+    lounge:['look',online.paired?'coop':'music','walk','seat','bed','curtains'],
     cab:['seat','walk','view','cabDoor','door'],
-    bed:['sleep','curtains','walk','seat','door'],
+    bed:['sleep','quick','lamp','walk','curtains'],
     view:['back','cab',stopped()?'door':'map'],
     door:[stopped()?'exit':'land','walk','seat','cab','curtains'],
-    field:[nearby,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
+    field:[nearby,nearby==='restInn'?'quick':null,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
   }[mode];
   const closed=world?.curtainsClosed;
-  const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+closed+world?.cabDoorOpen;
+  const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+closed+world?.cabDoorOpen+world?.bedDoorOpen+world?.lampOn;
   if (menu===key) return;
   menu=key;
   $('tour').replaceChildren(...names.map(name=>{
     const b=document.createElement('button');
     b.dataset.action=name;
-    if (name==='cabDoor') {
-      const verb=world.cabDoorOpen?'关':'开';
-      b.title=b.ariaLabel=verb+'驾驶舱门';
-      b.innerHTML=icon('cabDoor')+verb+'舱门';
+    if (name in doors || name==='lamp') {
+      b.title=b.ariaLabel=prompt(name);
+      b.innerHTML=icon(name==='lamp'?'dawn':'cabDoor')+b.title.replace('驾驶舱门','舱门');
+    } else if(name==='walk' && ['bed','lounge','seat'].includes(mode)){
+      b.innerHTML=icon('walk')+(mode==='bed'?'起床':'起身');
     } else if (name==='curtains') {
       const verb=closed?'拉开':'合上';
       b.title=verb+'窗帘 (C)';
@@ -346,7 +382,7 @@ function controls() {
   $('library').style.display=$('library').hidden?'none':'';
 }
 function act(name) {
-  if (busy) return;
+  if (busy || life.rest) return;
   if(name==='resume') return resume();
   if(name==='read') return openBook();
   if (!motion) return notice('三维模式需要支持 WebGL 2 的浏览器');
@@ -356,13 +392,8 @@ function act(name) {
     const p=motion.location();
     if(!p.walking || world.rooms.action(p)!==name)return;
     if(name==='innBoard'||name==='guildBoard')return book.open(name==='innBoard'?'jobs':'guild');
-    if(name==='restInn') {
-      hour=6.45;
-      return notice('南岭酒馆　·　一夜好眠，窗外已是清晨');
-    }
-    const message=world.rooms.toggle(p);
-    controls();
-    return notice(message);
+    if(name==='restInn')return life.command('sleep','inn');
+    return life.command('entrance',world.rooms.room.key,name==='openRoom');
   }
   if(name==='encounter')return book.open('events');
   if(['errand','journal','market','relic'].includes(name))return book.open(name==='market'?'market':undefined);
@@ -374,25 +405,23 @@ function act(name) {
   if(name==='coop') return online.open();
   if(name==='talk') return notice(world.creatures.near(motion.location())?.line || '旅人已走远');
   if(name==='hours') return notice(world.creatures.sign(motion.location()) || '市集已经开门了。');
-  if(name==='cabDoor') {
-    const open=world.toggleCabDoor();
-    if (multiplayer.connected) multiplayer.sendCabDoor(open);
-    controls();
-    return notice(open ? '驾驶舱门已打开' : '驾驶舱门将在门口无人时关闭');
+  if(Object.hasOwn(fixtures,name)) {
+    const value=!life.cabin.fixtures[name];
+    life.command('switch',name,value);
+    if(name in doors && !value)notice('门口无人后将自动关好');
+    return;
   }
-  if(name==='curtains') {
-    const closed = world.toggleCurtains();
-    if (multiplayer.connected) multiplayer.sendCurtains(closed);
-    controls();
-    return notice(closed ? '窗帘已合上' : '窗帘已打开');
+  if(name==='look' && mode==='lounge') {
+    const b=motion.body;
+    b.yaw=-Math.sign(b.x)*Math.PI/2;
+    b.pitch=.05;
+    audio.effect('seat');
+    return;
   }
+  if(Object.hasOwn(places,name))return life.visit(name);
   if(name==='stop') return drive.stop();
   if(name==='land') return beginLanding();
-  if(name==='sleep') {
-    hour=6.45;
-    go('bed');
-    return notice(world.curtainsClosed ? '天亮了，窗帘仍然合着' : '清晨的第一缕阳光照进了车厢');
-  }
+  if(name==='sleep'||name==='quick')return life.command(name,mode==='field'?'inn':undefined);
   if(name==='return') {
     motion.go('field',true);
     motion.drag(-Math.PI,0);
@@ -423,6 +452,22 @@ function interact() {
   if(mode==='cab') return beginLanding();
   act(near() || ({lounge:'music',bed:'sleep',door:stopped()?'exit':'land',view:'back',look:'seat'})[mode] || 'walk');
 }
+// Following a camera drag, touch browsers can suppress the synthetic click.
+// Commit on release inside the same prompt, and leave keyboard activation intact.
+const promptButton=$('context-action');
+let pressed=null;
+promptButton.onpointerdown=e=>{
+  if(e.pointerType==='touch')pressed={pointer:e.pointerId,action:promptButton.dataset.action};
+};
+promptButton.onpointercancel=()=>{pressed=null;};
+promptButton.onpointerup=e=>{
+  if(e.pointerId!==pressed?.pointer)return;
+  const {action}=pressed;
+  pressed=null;
+  if(action && action===promptButton.dataset.action && promptButton.contains(document.elementFromPoint(e.clientX,e.clientY)))act(action);
+};
+$('wake').onclick=()=>life.command('stand');
+$('ask-wake').onclick=()=>{life.command('request');notice('已轻声呼唤旅伴');};
 $('read').onclick=openBook;
 $('library').onclick=()=>{occupy(true);void reader.shelf();};
 async function toggleSound() {
@@ -543,11 +588,22 @@ for (const [key,initial] of [['quality',settings.quality],['cycle',cycle],['moti
 }
 $('weather').onchange=e=>{
   settings.weather=e.target.value;
-  if(settings.weather==='aurora') hour=22;
+  if(settings.weather==='aurora' && !life.shared) hour=22;
 };
 $('hour').oninput=()=>{hour=+$('hour').value;};
 
 function keyboard(e) {
+  if(life.rest) {
+    if(!e.repeat && ['Escape','KeyE','Space'].includes(e.code)){e.preventDefault();life.command('stand');}
+    return;
+  }
+  if($('pack').open && (e.code==='KeyI'||e.code==='KeyK') && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    const page=e.code==='KeyI'?'items':'fleet';
+    e.preventDefault();
+    if($('pack-body').className===page)$('pack').close();
+    else pack.open(page);
+    return;
+  }
   // Refreshing a contract replaces the focused button. A dialog-local
   // handler would lose the next B press when focus falls back to body.
   if(e.code==='KeyB' && $('adventure').open && !e.repeat) {
@@ -566,6 +622,11 @@ function keyboard(e) {
   if(peeking) {if(e.key==='Escape') resume();return;}
   if(reader.active) return;
   const code=e.code;
+  if((code==='KeyI'||code==='KeyK') && !e.repeat) {
+    e.preventDefault();
+    return pack.open(code==='KeyI'?'items':'fleet');
+  }
+  if(code==='Escape' && !e.repeat && pack.stow())return;
   if(code==='KeyH' || (code==='Escape' && root.classList.contains('clean'))) {
     if(!e.repeat) root.classList.toggle('clean');
     return;
@@ -578,10 +639,10 @@ function keyboard(e) {
   if(code==='Space') {
     e.preventDefault();
     if(!e.repeat && (mode==='walk' || mode==='field')) return motion.jump();
-    if(!e.repeat && !stopped()) drive.stop();
+    if(!e.repeat && !stopped() && life.canDrive()) drive.stop();
     return;
   }
-  if(['cab','view'].includes(mode)) {
+  if(['cab','view'].includes(mode) && life.canDrive()) {
     if(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyX','KeyZ'].includes(code)) {
       drive.keys.add(code);return;
     }
@@ -610,7 +671,7 @@ function releaseInput() {
 }
 window.addEventListener('blur',releaseInput);
 canvas.onpointerdown=e=>{
-  if(e.button!==0 || !motion || busy || fingers.size>=(mode==='view'?2:1)) return;
+  if(life.rest || e.button!==0 || !motion || busy || fingers.size>=(mode==='view'?2:1)) return;
   if(mode==='cab') {
     const target=world.hit(e.clientX,e.clientY);
     if(target==='master' || target==='helm') {
@@ -692,13 +753,14 @@ function moveStick(e) {
   const r=joy.getBoundingClientRect();
   const x=e.clientX-r.x-r.width/2, y=e.clientY-r.y-r.height/2;
   const size=r.width*.31, scale=Math.max(size,Math.hypot(x,y));
+  motion.stick.running=Math.hypot(x,y)>r.width*.52;
   motion.stick.x=x/scale; motion.stick.y=y/scale;
   joy.firstChild.style.transform='translate('+size*x/scale+'px,'+size*y/scale+'px)';
 }
 joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);moveStick(e);};
 joy.onpointermove=moveStick;
 joy.onlostpointercapture=()=>{
-  if(motion) motion.stick.x=motion.stick.y=0;
+  if(motion)Object.assign(motion.stick,{x:0,y:0,running:false});
   joy.firstChild.style.transform='';
 };
 
@@ -743,6 +805,7 @@ function hud() {
 function fallback(error) {
   console.error(error);
   releaseInput();
+  multiplayer.suspend();
   world?.dispose();
   world=motion=null;
   root.classList.remove('rendered','clean');
@@ -767,14 +830,14 @@ function tick(now) {
     costly=Math.max(0,costly+(dt>.054?1:-.18));
     if(costly>12 || (dt>=.145 && costly>4)) world.limit();
   }
-  if(firstFrame) drive.update(dt);
-  hour=(hour+dt*cycle/150)%24;
+  hour=life.update(dt,hour,cycle,firstFrame);
   time+=dt;
   try {
     const arrival=world.adventure.tick($('adventure').open?0:dt,
       mode==='field' && !motion.crossing?motion.location():null);
     if(arrival)notice(arrival);
     const freightTime=world.adventure.advance(dt,hour);
+    pack.update();
     const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);
     if(world.failed) throw new Error('Terrain worker failed');
     if(drawn) {
@@ -785,20 +848,7 @@ function tick(now) {
         root.classList.add('rendered');
       }
     }
-    if (motion && multiplayer.connected) {
-      const local = motion.location();
-      multiplayer.sendState({
-        x: local.x, y: local.y, z: local.z,
-        yaw: train.yaw + motion.body.yaw,
-        pitch: motion.body.pitch,
-        trainX: train.x, trainY: train.y, trainZ: train.z, trainYaw: train.yaw,
-        speed: motion.body.speed || 0,
-        mode: motion.body.mode,
-        grounded: motion.body.grounded,
-        running: motion.body.running,
-        jumping: !motion.body.grounded,
-      });
-    }
+    life.sendState();
     hud();
   } catch(e) {fallback(e);}
 }
@@ -807,6 +857,7 @@ async function boot() {
     const {createScene}=await import('./scene.js');
     world=createScene(canvas,train,audio,settings,music);
     motion=world.motion;
+    life.resetScene();
     drive.blocked=world.blocked;
     world.setTitle(title);
     mode=root.dataset.view='seat';
@@ -817,7 +868,7 @@ async function boot() {
     prev=performance.now();
     frame=requestAnimationFrame(tick);
     if (multiplayer.room) multiplayer.connect();
-    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug};
+    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug,life,multiplayer,get hour(){return hour;}};
   } catch(error) {fallback(error);}
 }
 canvas.addEventListener('webglcontextlost',e=>{

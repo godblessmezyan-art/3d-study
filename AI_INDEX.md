@@ -4,10 +4,10 @@
 
 | 扫描基线 · 2026-12-21 | 范围 | 使用位置 |
 |---|---|---|
-| [codex/train · 734a441](https://github.com/godblessmezyan-art/3d-study/tree/734a44167d608c615dd98eef42bcdfe6b4462788) | 352 个文件，214 个文本文件，162 个 JS/MJS，110 个 JS 可从网页入口静态到达 | 下列数字编号、坐标和验证指南 |
-| [main · 3800e69](https://github.com/godblessmezyan-art/3d-study/tree/3800e6906ab37fcdd1418649d170e68c6e04a352) | 默认分支，141 个文件，104 个文本文件，76 个 JS/MJS | 文末 M 系列，用默认分支时先读此表 |
+| codex/train · 联机生活、背包与载具，基于 `9c2be7a` 工作区 | 366 个文件，228 个文本文件，173 个 JS/MJS，117 个 JS 可从网页入口静态到达 | 01–54，另见[双端验证](docs/cabin-life.md)和[背包与载具](docs/pack.md) |
+| [main · 3800e69](https://github.com/godblessmezyan-art/3d-study/tree/3800e6906ab37fcdd1418649d170e68c6e04a352) | 历史快照，141 个文件，104 个文本文件，76 个 JS/MJS | 文末 M 系列，仅供旧版对照 |
 
-两份快照有 92 个同路径同内容文件，49 个同路径不同内容文件，另有 211 个文件仅出现在 codex/train。文件数为接入导航前的基线，检索工具自身与各 AI 入口不计入代码图。先运行 `git branch --show-current` 和 `git rev-parse --short HEAD`。若是派生分支，按实际文件和导入关系确认基线。行号只对上述提交有效，变动后以函数名和本地源码为准。
+当前 train 快照对应本次工作区，保留旧版 main 对照快照。合并过开发分支的 main 也可能命中 train。入口文档及 .ai 自身不计入代码图。先运行 `git branch --show-current` 和 `git rev-parse --short HEAD`。若是派生分支，按实际文件和导入关系确认基线。行号只对对应快照有效，变动后以函数名和本地源码为准。
 
 **路径约定**　简写相对于 `apps/web/train/`，以 `apps/`、`scripts/`、`deploy/`、`.github/` 开头的路径相对于仓库根目录。箭头表示排查先后，可能跨越异步边界或数据来源。回归列中 `stage2` 表示运行 `node scripts/verify-skybound-stage2.mjs`，其余缩写见下方“如何验证”。
 
@@ -15,8 +15,8 @@
 
 ## 首先判别故障所在层
 
-1. **页面没启动**　检查 `apps/web/vite.train.config.js` 的 root、base 和资源 404。入口为 `index.html:12` → `main.js:805 boot` 动态导入 `scene.js:93 createScene`。若只剩书架，先找控制台首个异常。多种错误都会落到同一条 WebGL 2 提示。
-2. **启动后没画面**　`main.js:758 tick` 驱动飞行、冒险时钟和 `scene.js:189 draw`。只有达到本次绘制间隔且地形 ready 才走 `film.render()`。首帧成功后才调用 `drive.update(dt)`。星图停留时优先看 Worker 和地形队列。
+1. **页面没启动**　检查 `apps/web/vite.train.config.js` 的 root、base 和资源 404。入口为 `index.html:12` → `main.js:855 boot` 动态导入 `scene.js:96 createScene`。若只剩书架，先找控制台首个异常。多种错误都会落到同一条 WebGL 2 提示。
+2. **启动后没画面**　`main.js:821 tick` 驱动飞行、冒险时钟和 `scene.js:207 draw`。只有达到本次绘制间隔且地形 ready 才走 `film.render()`。首帧成功后才调用 `drive.update(dt)`。星图停留时优先看 Worker 和地形队列。
 3. **特定位置出错**　记录世界 ID、世界坐标 x/z、高度、视角、画质、时段和靠近方向。城区、勘测规划区域、通用地形分别有独立的生成与可见性判定。同一处先对比近景和远景，再对比低画质和高画质。
 4. **功能存在但点不动**　键盘 E 和底部按钮经过 `main.js` 的临近判断与动作分发，点击画布经过 `scene.js` 的射线检测。先比较两种操作。房间、书架、冒险面板和车厢使用不同状态。
 5. **只在线上或双人时出现**　分别确认静态页面版本、WebSocket 中继版本、书库 API。仓库里有静态发布流程，实际服务器配置需另核对。
@@ -27,14 +27,14 @@
 
 | 现象或改动 | 优先查这些位置 | 如何缩小范围 | 回归入口 |
 |---|---|---|---|
-| 01 白屏、黑屏、WebGL 2 提示、星图卡住 | `main.js:805 boot` → `main.js:743 fallback` → `scene.js:93 createScene` → `terrain.js:76 install` | 先看最早异常与 Network。若 ready 为 false，核对 620 米内所有需要的块是否已装入。若 context lost，检查 main.js:823 的恢复分支。 | `build` `browser` |
+| 01 白屏、黑屏、WebGL 2 提示、星图卡住 | `main.js:855 boot` → `main.js:805 fallback` → `scene.js:96 createScene` → `terrain.js:76 install` | 先看最早异常与 Network。若 ready 为 false，核对 620 米内所有需要的块是否已装入。若 context lost，检查 main.js:874 和 main.js:879 的丢失与恢复事件。 | `build` `browser` |
 | 02 Terrain worker failed、地形队列不动 | `terrain.js:124 startWorker` → `terrain.js:104 pump` → `terrain-worker.js:46 generate` → `terrain.js:117 fail` | Worker 入口为 terrain-worker.js:370。追踪请求 key、seams、coverLod 和过期响应。failed 会被主循环转成通用错误。 | `lod` `stage5` |
-| 03 卡顿、掉帧、手机画质模糊、自动降级、FPS | `main.js:758 tick` → `scene.js:175 resize` → `world-debug.js:184 update` → `scene.js:333 stats` | 对齐相机和画质，记录 P95、calls、triangles、pending。阅读聚焦时按 180 ms 限帧，低档 39 ms，常规 16 ms。auto 还会受设备内存和慢帧影响。 | `flight` `browser` |
-| 04 画面发灰、泛光、曝光、阴影、HDR、Shader | `scene.js:93 createScene` → `film.js:172 createFilm` → `film.js:233 resize` → `film.js:240 render` | 对比 EXT_color_buffer_float 和 low。两项决定是否启用后处理。主光源和王都局部照明分别看 sky.js 与 heritage/daylight.js。 | `frames` `browser` |
+| 03 卡顿、掉帧、手机画质模糊、自动降级、FPS | `main.js:821 tick` → `scene.js:193 resize` → `world-debug.js:184 update` → `scene.js:392 stats` | 对齐相机和画质，记录 P95、calls、triangles、pending。阅读聚焦时按 180 ms 限帧，低档 39 ms，常规 16 ms。auto 还会受设备内存和慢帧影响。 | `flight` `browser` |
+| 04 画面发灰、泛光、曝光、阴影、HDR、Shader | `scene.js:96 createScene` → `film.js:172 createFilm` → `film.js:233 resize` → `film.js:240 render` | 对比 EXT_color_buffer_float 和 low。两项决定是否启用后处理。主光源和王都局部照明分别看 sky.js 与 heritage/daylight.js。 | `frames` `browser` |
 | 05 水面穿帮、倒影、反射、岸线 | `water.js:37 createWater` → `water.js:198 visibleWater` → `water.js:244 reflect` → `terrain.js:28 terrainMesh` | 先区分地面几何穿水与反射相机异常。对照主街、城门、湖面机位，记录相机高度和 HDR 支持。 | `lod` `browser` |
 | 06 昼夜、云雾、雨雪、天气突变、跨境色差 | `atlas.js:90 territory` → `sky.js:268 update` → `weather.js:5 climateAt` → `weather.js:105 update` | 同一坐标固定 hour 和 weather。核对 region.kind、混合 weights、车内遮蔽和 rooms.room。 | `territories` `stage5` |
-| 07 飞远后抖动、模型错位、相机跳动 | `scene.js:189 draw` → `movement.js:284 location` → `terrain.js:69 offset` | draw 按 256 米取整生成 ox/oz。比对世界坐标与渲染坐标，检查新模型或粒子有无漏减或重复减偏移。 | `flight` `train-3d` |
-| 08 切换区域内存增长、资源未释放、恢复画面 | `scene.js:286 dispose` → `terrain.js:63 release` → `terrain.js:294 dispose` → `film.js:263 dispose` | 区分离开区域时移除、远离后释放、pagehide 以及 WebGL 上下文丢失。固定往返路线，观察几何体和纹理数是否趋稳。 | `mere-browser` `手测` |
+| 07 飞远后抖动、模型错位、相机跳动 | `scene.js:207 draw` → `movement.js:304 location` → `terrain.js:69 offset` | draw 按 256 米取整生成 ox/oz。比对世界坐标与渲染坐标，检查新模型或粒子有无漏减或重复减偏移。 | `flight` `train-3d` |
+| 08 切换区域内存增长、资源未释放、恢复画面 | `scene.js:333 dispose` → `terrain.js:63 release` → `terrain.js:294 dispose` → `film.js:263 dispose` | 区分离开区域时移除、远离后释放、pagehide 以及 WebGL 上下文丢失。固定往返路线，观察几何体和纹理数是否趋稳。 | `mere-browser` `手测` |
 
 ## 生成世界、地貌、村庄与王国
 
@@ -50,7 +50,7 @@
 | 16 王都材质、建模渲染粗糙、窗户、屋顶、铺路、近景精细度 | `heritage/atelier.js:85 kit` → `heritage/atelier.js:318 paints` → `heritage/quarter.js:61 townhouse` → `civilization.js:583 update` | 区分几何、贴图和远近裁剪。城内橱窗看 heritage/windows.js，其他地区共用 district-materials.js。 | `cities` `browser` |
 | 17 其他王国、疆域和气候边界、主城分布 | `atlas.js:35 site` → `atlas.js:59 nearby` → `atlas.js:90 territory` → `civilization.js:187 legacyDistricts` | 分开核对城址、区域归属及混合。kind 非 0 走另一套城区生成，圣辉特有资产不能代表全部王国。 | `territories` `cities` |
 | 18 空岛、浮岛、天空岛踩空或穿透 | `airspace.js:40 islands` → `airspace.js:51 islandHeight` → `levitation.js:95 createIslands` → `airspace.js:65 surface` | life.js 负责创建可见岛体。把相同 x/z 输入解析高度和可行走表面，核对边缘三角形与可见轮廓。 | `train-3d` |
-| 19 路径断开、道路、石桥、渡船、导航绕路 | `valley/network.js:13 createNetwork` → `valley/network.js:76 route` → `valley/plan.js:161 deck` → `movement.js:53 embark` | 核对路段端点是否真的相连、是否允许 ferry。桥面高度由 airspace.surface 汇总，船只显示与移动分别在 valley/scenery.js 和 movement.js。 | `stage2` `stage4` `valley-browser` |
+| 19 路径断开、道路、石桥、渡船、导航绕路 | `valley/network.js:13 createNetwork` → `valley/network.js:76 route` → `valley/plan.js:161 deck` → `movement.js:55 embark` | 核对路段端点是否真的相连、是否允许 ferry。桥面高度由 airspace.surface 汇总，船只显示与移动分别在 valley/scenery.js 和 movement.js。 | `stage2` `stage4` `valley-browser` |
 | 20 圣辉巡礼、修道院、黄金圣树、观测台、圣殿、风车 | `saints/plan.js:17 landmarks` → `saints/district.js:53 createSaints` → `saints/journal.js:13 createJournal` | 对照 saints/survey.json、模型加载状态 saints 和发现范围。手记还合并东行驿道目的地。 | `stage3` `saints-browser` |
 | 21 东行驿道、曦门城、松阶村、要塞、天空港、女神巨像、空中花园 | `marches/plan.js:20 destinations` → `marches/district.js:18 createMarches` → `marches/district.js:38 install` → `mere/district.js:40 install` | 核对东境批次、绘制距离与 borrowed 房屋。单看 eastroad.glb 可能漏掉银镜湖复用件。 | `stage4` `saints-browser` |
 | 22 湖心亭、天穹长桥不显示、crossings | `marches/district.js:18 createMarches` → `marches/district.js:121 update` → `marches/district.js:150` | 两者共用 crossings.glb。模型到达后还要核对 skybridge 依赖 saints、lotus 依赖 mere 的 ready 条件，以及低档可见距离。 | `stage4` `saints-browser` |
@@ -61,14 +61,14 @@
 
 | 现象或改动 | 优先查这些位置 | 如何缩小范围 | 回归入口 |
 |---|---|---|---|
-| 25 驾驶、转向、自动巡航、速度、刹车、倒车 | `main.js:550 keyboard` → `navigation.js:129 step` → `traction.js:17 createTraction` → `airspace.js:74 clearance` | 区分按键和拖杆输入、目标速度、实际速度、巡航阶段与前方净空。flight-engine.js 负责模型表现。 | `train-3d` `flight` |
-| 26 无法降落、无法着陆、地面有障碍、车门外不平、选点失败 | `main.js:158 rebuildSurvey` → `navigation.js:113 land` → `navigation.js:75 guideLanding` → `landing.js:30 surveySite` | 传入同一 x/z 和 yaw，读返回的 issue。核对落脚点、坡度、岸边、屋顶和 scene.blocked，再看自动搜索范围。 | `train-3d` `stage2` `stage4` |
-| 27 下车、上车、按 E 没反应、点击无效、互动错误 | `main.js:280 near` → `main.js:348 act` → `main.js:420 interact` → `scene.js:260 hit` | 先看 mode、busy、pendingExit、landed、crossing 与距离。分别测试 E、底部按钮和射线，观察是否被更高优先级动作截走。 | `train-3d` `browser` |
-| 28 穿墙、卡住、行走、跳跃、台阶、地板、陷入地面 | `movement.js:153 walk` → `movement.js:164 canStand` → `scene.js:121 blocked` → `airspace.js:65 surface` | 角色局部坐标先转世界坐标。核对 rooms.floor、桥面、空岛和 ground 的顺序。rooms.blocked 返回 false 与 undefined 会走不同分支。 | `train-3d` `stage9` |
-| 29 触屏、手机摇杆、拖动、视角、键盘卡键 | `main.js:690 moveStick` → `main.js:603 releaseInput` → `movement.js:128 drag` → `movement.js:196 update` | 检查 pointer capture、失焦清键、模式切换、指针取消和弹窗占用。移动端附加 --mobile。 | `browser` `train-3d` |
-| 30 车厢重建、空中列车外观、车头、引擎、Blender 车模无变化 | `scene.js:93 createScene` → `coach.js:785 createCoach` → `flight-engine.js:203 flightEngine` → `coach.js:753 distantCoach` | 当前列车由程序组装。未在网页入口依赖中追到 luxury_private_carriage.glb。远景简模与近景车厢分别检查。 | `frames` `browser` |
-| 31 驾驶舱门、窗帘、车厢采光、双人开关不同步 | `main.js:348 act` → `coach.js:448 createCabDoor` → `coach.js:835 toggleCurtains` → `online.js:89 onEvent` | 分清本地动作、门口避让、光照和远端回放。检查 scene.js 的 curtainLighting 与中继的 cabDoor、curtains 消息。 | `companions` `手测` |
-| 32 室内进不去、南岭酒馆、曦门商会、住宿、门开了仍有墙 | `rooms/plan.js:46 createEntrance` → `rooms/district.js:123 load` → `rooms/district.js:169 hitDoor` → `scene.js:121 blocked` | 可进入建筑由 rooms/plan.js 的 venues 决定。看 rooms 状态、激活距离、门扇、家具占地和外壳显隐。靠近酒馆与商会分别验证。 | `stage9` `rooms-browser` |
+| 25 驾驶、转向、自动巡航、速度、刹车、倒车 | `main.js:595 keyboard` → `navigation.js:129 step` → `traction.js:17 createTraction` → `airspace.js:74 clearance` | 区分按键和拖杆输入、目标速度、实际速度、巡航阶段与前方净空。flight-engine.js 负责模型表现。 | `train-3d` `flight` |
+| 26 无法降落、无法着陆、地面有障碍、车门外不平、选点失败 | `main.js:164 rebuildSurvey` → `navigation.js:113 land` → `navigation.js:75 guideLanding` → `landing.js:30 surveySite` | 传入同一 x/z 和 yaw，读返回的 issue。核对落脚点、坡度、岸边、屋顶和 scene.blocked，再看自动搜索范围。 | `train-3d` `stage2` `stage4` |
+| 27 下车、上车、按 E 没反应、点击无效、互动错误 | `main.js:295 near` → `main.js:384 act` → `main.js:449 interact` → `scene.js:296 hit` | 先看 mode、busy、pendingExit、landed、crossing 与距离。分别测试 E、底部按钮和射线，观察是否被更高优先级动作截走。 | `train-3d` `browser` |
+| 28 穿墙、卡住、行走、跳跃、台阶、地板、陷入地面 | `movement.js:159 walk` → `movement.js:171 canStand` → `scene.js:124 blocked` → `airspace.js:65 surface` | 角色局部坐标先转世界坐标。核对 rooms.floor、桥面、空岛和 ground 的顺序。rooms.blocked 返回 false 与 undefined 会走不同分支。 | `train-3d` `stage9` |
+| 29 触屏、手机摇杆、拖动、视角、键盘卡键 | `main.js:751 moveStick` → `main.js:664 releaseInput` → `movement.js:134 drag` → `movement.js:203 update` | 检查 pointer capture、失焦清键、模式切换、指针取消和弹窗占用。移动端附加 --mobile。 | `browser` `train-3d` |
+| 30 车厢重建、空中列车外观、车头、引擎、Blender 车模无变化 | `scene.js:96 createScene` → `coach.js:787 createCoach` → `flight-engine.js:203 flightEngine` → `coach.js:755 distantCoach` | 当前列车由程序组装。未在网页入口依赖中追到 luxury_private_carriage.glb。远景简模与近景车厢分别检查。 | `frames` `browser` |
+| 31 驾驶舱门、卧室门、卧铺隔门、窗帘、床头灯、双人开关不同步 | `coach.js:450 createPartitionDoor` → `movement.js:203 update` → `scene.js:296 hit` → `cabin-life.js:26 applyFixtures` | 车内 Z 为 −6.074 和 4.045。检查开关意图、门扇实际 gap、另一人占道以及预设路线临时让行。床头灯检查独立发光材质及点光源。 | `cabin` `cabin-browser` `browser` |
+| 32 室内进不去、南岭酒馆、曦门商会、住宿、门开了仍有墙 | `rooms/plan.js:50 createEntrance` → `rooms/district.js:123 load` → `rooms/district.js:170 hitDoor` → `scene.js:124 blocked` | 可进入建筑由 rooms/plan.js 的 venues 决定。看 rooms 状态、激活距离、门扇、家具占地和外壳显隐。靠近酒馆与商会分别验证。 | `stage9` `rooms-browser` |
 | 33 航图、街图、引路、定位箭头、目的地 | `chart.js:7 createChart` → `heritage/street-map.js:45 streetMap` → `saints/journal.js:97 guideTo` → `valley/network.js:92 walkGuide` | 区分世界航图、王都平面图和手记引路。看传给地图的是列车还是步行位置，核对道路锚点。 | `saints-browser` `valley-browser` |
 
 ## 居民、冒险和经济
@@ -78,23 +78,29 @@
 | 34 NPC、商贩不见、居民、巡逻、商队、对话 | `life.js:560 createLife` → `valley/daily.js:103 createDailyLife` → `life.js:639 near` → `heritage/routines.js:22 routines` | 原王都居民与河谷商队分开排查。先核对游戏小时、距离、市场营业状态，再看实例分配和 near 的候选。 | `stage6` `daily-browser` |
 | 35 金穗牧场、羊群、放牧、农民作息 | `valley/workday.js:92 workday` → `valley/workday.js:70 grazing` → `valley/sheep.js:95 createFlock` → `life.js:661 update` | 核对时段、牧场围栏、实例数量和房间访客分流。 | `stage10` `workday-browser` |
 | 36 鲸、飞鸟、生物、猎鹰动画 | `life.js:82 leviathan` → `wildlife/whale.js:44 whaleSkin` → `wildlife/falcon.js:28 sunfalcon` → `life.js:560 createLife` | 先确认生成位置、可见性和 update，网格数据另见 wildlife/sunfalcon.js。用同一时段和相机重复观察。 | `手测` |
-| 37 任务卡住、第一桶春蜜、青梨、遗迹、交付、护送 | `adventure/book.js:30 context` → `adventure/ledger.js:33 quests` → `adventure/ledger.js:140 act` → `adventure/ledger.js:118 tick` | 核对任务 key、阶段、可用时段、步行半径和 escort 里程。冒险面板打开时传给任务 tick 的 dt 为零。 | `stage7` `adventure-browser` |
-| 38 商会订单、动态物价、交易、行囊、库存、货运 | `adventure/ledger.js:156 trade` → `adventure/economy.js:66 quote` → `adventure/economy.js:128 contract` → `adventure/economy.js:195 advance` | 核对 expectedPrice、市场、声望容量、补货和时间。adventure/relay.js 是货运模拟，联机消息看 multiplayer-server.js。 | `stage8` `guild-browser` |
+| 37 任务卡住、第一桶春蜜、青梨、遗迹、交付、护送 | `adventure/book.js:31 context` → `adventure/ledger.js:35 quests` → `adventure/ledger.js:145 act` → `adventure/ledger.js:123 tick` | 核对任务 key、阶段、可用时段、步行半径和 escort 里程。冒险面板打开时传给任务 tick 的 dt 为零。 | `stage7` `adventure-browser` |
+| 38 商会订单、动态物价、交易、行囊、库存、货运 | `adventure/ledger.js:161 trade` → `adventure/economy.js:66 quote` → `adventure/economy.js:128 contract` → `adventure/economy.js:195 advance` | 核对 expectedPrice、市场、声望容量、补货和时间。adventure/relay.js 是货运模拟，联机消息看 multiplayer-server.js。 | `stage8` `guild-browser` |
 | 39 奇遇、节庆、动态事件、刷不出、重复领取 | `adventure/encounters.js:73 createEncounters` → `adventure/encounters.js:105 act` → `adventure/scenery.js:204 createEncounterScenery` → `adventure/events-page.js:8 renderEvents` | 奇遇轮次用 economy.data.elapsed，营业时间用 hour。调天空时间只改变部分条件，另查 token、距离和跨轮记录。 | `stage11` `encounters-browser` |
-| 40 刷新丢档、进度丢失、背包清空、任务存档 | `adventure/ledger.js:13 saveKey` → `adventure/ledger.js:73 createAdventure` → `adventure/ledger.js:100 save` → `saints/journal.js:13 createJournal` | 先核对 origin、WORLD_ID、存储可用性、版本和容量校验。巡礼与冒险分键，书籍进度另查阅读模块。复现时保留原记录。 | `stage7` `stage8` `stage11` |
+| 40 刷新丢档、进度丢失、背包清空、任务存档 | `adventure/ledger.js:15 saveKey` → `adventure/ledger.js:75 createAdventure` → `adventure/ledger.js:104 save` → `saints/journal.js:13 createJournal` | 先核对 origin、WORLD_ID、存储可用性、版本和容量校验。巡礼与冒险分键，书籍进度另查阅读模块。复现时保留原记录。 | `stage7` `stage8` `stage11` |
 
 ## 双人联机、音频、书架和发布
 
 | 现象或改动 | 优先查这些位置 | 如何缩小范围 | 回归入口 |
 |---|---|---|---|
-| 41 联机失败、进不了房间、版本不兼容、WebSocket 断线 | `multiplayer.js:22 relayRoom` → `multiplayer.js:64 connect` → `multiplayer-server.js:107 attachMultiplayer` → `online.js:89 onEvent` | 看握手路径 /train-multiplayer、WORLD_ID、welcome、full 或 incompatible。开发走 Vite 插件，静态站点需单独运行中继。 | `companions` `multiplayer` |
-| 42 队友漂移、双人看不见对方、同车不同步、人物瞬移 | `main.js:758 tick` → `companions.js:3 travelerPose` → `scene.js:322 setRemote` → `scene.js:139 drawPeer` | 先比对收发双方 mode 与 trainX/Y/Z、trainYaw。field 用世界坐标，车内用对方相对列车的局部姿态。view、不同空间或超距时隐藏。当前中继转发姿态，没有统一的列车权威物理模拟。 | `companions` `手测` |
-| 43 挥手、击掌、猜拳、互动超时、动作不同步 | `online.js:56 onAction` → `multiplayer-server.js:43 gesture` → `companions.js:11 withinReach` → `multiplayer-server.js:22 playRound` | 两边检查动作距离、姿态、邀请时间和出拳顺序。动画显示追到 traveler.js 的 trigger。 | `companions` `手测` |
-| 44 音箱、音乐、合听、没有声音、环境音、snow.mp3 | `music.js:101 sync` → `music.js:159 receive` → `multiplayer-server.js:61 receive` → `ambience.js:223 createAmbience` | 音乐同步与环境音分开。先核对用户手势、加入合听、标签页可见性和本机音量。snow.mp3 为可选本地录音，Git 已忽略。 | `companions` `手测` |
+| 41 联机失败、版本不兼容、WebSocket 断线重连、刷新丢失座位 | `multiplayer.js:74 connect` → `multiplayer-server.js:143 attachMultiplayer` → `cabin-life.js:106 handle` | 协议 skybound-v2，核对 WORLD_ID、子协议转发、welcome.resumed、房间与原标签页。意外断开保留 30 秒，主动离开立即释放。 | `companions` `multiplayer` `cabin` `cabin-browser` |
+| 42 队友漂移、远端抖动、同车不同步、人物瞬移、转身抽动 | `snapshots.js:50 playerSnapshot` → `multiplayer-server.js:256 sanitizeState` → `snapshots.js:6 snapshotBuffer` → `scene.js:144 drawPeer` | 车内直接发送列车局部姿态并挂到 car，field 发世界坐标。检查上次到包时间、跨 ±π、跨 256 米原点、距离和 view 显隐。列车驾驶权见 51。 | `cabin` `cabin-browser` |
+| 43 挥手、击掌、猜拳、互动超时、动作不同步 | `online.js:57 onAction` → `multiplayer-server.js:46 gesture` → `companions.js:11 withinReach` → `multiplayer-server.js:25 playRound` | 两边检查动作距离、姿态、邀请时间和出拳顺序。动画显示追到 traveler.js 的 trigger。 | `companions` `手测` |
+| 44 音箱、音乐、合听、没有声音、环境音、snow.mp3 | `music.js:101 sync` → `music.js:159 receive` → `multiplayer-server.js:78 receive` → `ambience.js:257 createAmbience` | 音乐同步与环境音分开。先核对用户手势、加入合听、标签页可见性和本机音量。snow.mp3 为可选本地录音，Git 已忽略。 | `companions` `手测` |
 | 45 书架为空、登录、书库接口 404、跨域 | `reader.js:26 loadBooks` → `apps/web/js/book-catalog.js:76 refreshCatalogBooks` → `apps/web/js/runtime-paths.js:26 withAppBase` → `apps/web/vite.train.config.js:29` | 看 /digital-study/ 代理与 TRAIN_ORIGIN。后端独立运行。区分游客与登录用户，样例书只验证客户端交互。 | `browser` `手测` |
 | 46 EPUB 打不开、阅读进度、滚动、切换书籍、笔记 | `reader.js:492 renderEdition` → `reader.js:146 openEpub` → `apps/web/js/epub-reader.js:914 createEpubReaderPage` → `reader.js:87 trackPosition` | 分清 EPUB 与普通文本路径。对照 epub-reader-storage.js、book-resources-client.js 的 updateResourceProgress 和 notebook.js。真实 EPUB 需实际书源。 | `browser` `手测` |
 | 47 构建报错、静态资源 404、部署路径、线上版本错误 | `apps/web/vite.train.config.js:8` → `.github/workflows/train.yml:27` → `deploy/train/receive.py:29 verify` → `deploy/train/openresty.conf:1` | 对照下文发布差异。先确认产物、版本文件、接收器和路由的对应关系。检查流程不需要推送或发布。 | `build` `py` |
 | 48 F3 调试面板、文明密度、性能数据、地图采样 | `world-debug.js:26 createWorldDebugPanel` → `world-debug.js:46 renderMap` → `world-debug.js:184 update` → `world-baseline.js:120 inspect` | 确认面板是否打开。帧间隔按成功绘制计，地图采样有额外开销。追踪 density 和 siteScore 时保留世界坐标。 | `stage0` `stage1` |
+| 49 交互提示、抢座、座椅占用、双人床、触屏坐下、家具状态校验 | `cabin.js:49 nearby` → `cabin-life.js:92 visit` → `cabin.js:132 interactCabin` → `multiplayer-server.js:78 receive` | 先比较朝向、距离和隔墙，再查 people[].place。测试两端同时面向同一座按 E 和点提示。快捷移动会先到过道再请求占用。 | `cabin` `cabin-browser` |
+| 50 单人睡眠、双人睡眠、快速休息、唤醒请求、天亮、黑屏 | `cabin.js:84 advanceClock` → `multiplayer-server.js:69 advance` → `cabin-life.js:41 restChanged` → `cabin-life.js:163 update` | 区分躺下与入睡，所有房间成员在线且 rest 为 sleep 才会加速。检查 remaining、eyelids、pose.quiet。酒馆入口看 venueAction。 | `cabin` `cabin-browser` `rooms-browser` |
+| 51 列车运动、接管驾驶、飞行不同步、旅伴下车 | `cabin-life.js:22 sendState` → `multiplayer-server.js:78 receive` → `navigation.js:220 adopt` → `cabin-life.js:163 update` | 只有 pilot 推进本地飞行控制器，跟随端按服务端时间插值。接管从末个有效飞行帧开始。有人在户外时锁定起飞。 | `train-3d` `cabin-browser` |
+| 52 睡姿、坐姿、动作、脚步声、呼吸声、空间音效 | `scene.js:144 drawPeer` → `traveler.js:121 update` → `ambience.js:145 update` | 区分停包、隐身、动作和骨骼朝向。先由用户手势开启环境音，再对比车内、户外和睡眠。音乐单独衰减。 | `cabin-browser` `手测` |
+| 53 背包、行囊、物品、启程补给、提灯、远望镜、青梨、春茶、印记 | `adventure/pack.js:87 createPack` → `adventure/inventory.js:22 createInventory` → `adventure/ledger.js:75 createAdventure` → `movement.js:159 walk` → `scene.js:207 draw` | 按 I。市集与消耗共用 state.bag，装备与委托物不占货格。核对 inventory.data、world.gear() 和世界存档。 | `pack` `pack-browser` |
+| 54 载具收藏、切换载具、航程积累、涂装、车身变色、UFO、解锁 | `adventure/pack.js:56 fleetPage` → `adventure/fleet.js:13 createFleet` → `adventure/fleet.js:46 record` → `snapshots.js:38 flightSnapshot` → `scene.js:207 draw` | 按 K。累计 odometer 增量，排查换房和换驾驶员的基线。区分个人选择、房间涂装与插画预览。UFO 只有锁定图鉴。 | `pack` `pack-browser` `cabin-browser` |
 
 ## 复现点与观测方法
 
@@ -156,8 +162,8 @@ if (j) {
 | 地形、道路、聚落 | 勘测用 `land.naturalGround`，整地后网格用 `land.ground`。查看 `plan.js` 的 shape、reserved、blocked、deck、roof 或 rooftop，随后核对散布、碰撞、净空、道路与模型。 |
 | 重算三份勘测文件 | 依次检查 `scripts/plan-skybound-valley.mjs`、`scripts/plan-skybound-saints.mjs`、`scripts/plan-skybound-marches.mjs`。直接执行会写入对应的 survey.json。只排查时先跑 stage2、stage3、stage4 比对，确认要更新世界后再重算并审查差异。 |
 | 世界身份、多人房间 | `world-config.js` → `atlas.WORLD_ID` → `multiplayer.js`、`multiplayer-server.js`、`saints/journal.js` 和 `adventure/ledger.js`。巡礼有从 6 到 7 的特定迁移，不能假设冒险也有相同迁移。 |
-| 角色与列车位置 | `movement.body` 和 `motion.location()` 所在坐标系不同。队友先经 `travelerPose` 转换，渲染再根据车内或户外选父节点。镜头在 view 时另有自己的位置。 |
-| 页面持久化 | 偏好 `train2.*`、房间 `skybound.room`、巡礼 `skybound.saints.<WORLD_ID>`、冒险 `skybound.adventure.<WORLD_ID>`、阅读 `train:<用户或@guest>:*`。不同域或端口的 localStorage 独立。 |
+| 角色与列车位置 | `movement.body` 和 `motion.location()` 所在坐标系不同。`playerSnapshot` 只在户外发送世界坐标。车内直接发送局部坐标，渲染由 `car` 继承俯仰、横滚与转向。镜头在 view 时另有自己的位置。 |
+| 页面持久化 | 偏好 `train2.*`、房间 `skybound.room`、会话票据 `sessionStorage.skybound.ticket.<WORLD_ID>.<room>`、巡礼 `skybound.saints.<WORLD_ID>`、冒险 `skybound.adventure.<WORLD_ID>`、阅读 `train:<用户或@guest>:*`。不同域或端口的 localStorage 独立。 |
 | 发布、预览与书库 | Vite 和 Actions 的目标均为 `/train-3D-2/`。仓库的 `deploy/train/receive.py` 仍写有 Digital-Study 与 `/train/`，`openresty.conf` 也示例了旧静态路径。另有 `publish-3d2.py` 处理 tar 包，工作流打包为 ZIP。区分实际服务器安装版本和仓库样例，不能据此断言线上故障。 |
 
 ### 模型从哪里来
@@ -180,8 +186,10 @@ if (j) {
 | 表中写法 | 命令及前提 |
 |---|---|
 | stage0 到 stage11、cities、lod、companions、mere、frost、territories | `node scripts/verify-skybound-名称.mjs`，例如 `node scripts/verify-skybound-stage8.mjs`。companions 自建临时中继。 |
-| train-3d、build、verify | `node scripts/verify-train-3d.mjs`、`pnpm build`、`pnpm verify`。后者在 codex/train 串行运行 19 个脚本，未包含所有浏览器检查。 |
+| train-3d、build、verify | `node scripts/verify-train-3d.mjs`、`pnpm build`、`pnpm verify`。后者在 codex/train 串行运行 21 个脚本，未包含所有浏览器检查。 |
 | browser、各类 *-browser | 同样替换名称，例如 `node scripts/verify-skybound-rooms-browser.mjs`。需要开发服务器和可用的 Playwright、Chromium。主浏览器脚本未指定 URL 时默认端口为 5194，建议显式设置。 |
+| cabin、cabin-browser | `node scripts/verify-skybound-cabin.mjs` 已加入 verify。另跑 `node scripts/verify-skybound-cabin-browser.mjs`，需要 Vite 和 Playwright，两个独立上下文共享真实中继，详见[交接](docs/cabin-life.md)。 |
+| pack、pack-browser | `node scripts/verify-skybound-pack.mjs` 验证存档、计时与收藏规则。另跑 `node scripts/verify-skybound-pack-browser.mjs` 覆盖键盘和触屏。联机外观及背包隔离由 cabin-browser 覆盖。 |
 | multiplayer | `node scripts/verify-skybound-multiplayer.mjs`，需要 Vite 中继或已启动的独立中继。默认 5188，独立 `pnpm relay` 默认 5199 并需设置 `SKYBOUND_PORT`。 |
 | flight、frames | `node scripts/skybound-flight.mjs high --photos --cruise` 和 `node scripts/skybound-frames.mjs capital street lake aerial grove night`。使用浏览器环境，另看 `docs/flight/stage5.md`。 |
 | py、手测 | `python -m unittest discover -s deploy/train` 检查仓库接收器，需 PyJWT 和 cryptography。手测按上表场景复现，保留位置、模式和控制台证据。 |
@@ -215,6 +223,6 @@ main 的 `pnpm verify` 只串行运行 train-3d、cities 和 lod。需要新分�
 
 仓库内的 `.ai/find.mjs` 用本地快照查询。传入 `--main` 或 `--train` 可明确选择分支。可用 `node .ai/find.mjs check` 比对工作区，用 `node --expose-internals .ai/find.mjs refresh` 从本地 Git 工作区生成 `.ai/local.json`，保留两份原快照。更新会重建文件、符号和引用图。人工写的故障表、复现坐标和解释仍需按改动复核。用 `node .ai/find.mjs --train near 616 268` 查最近的三个已收录地点。加 `--json` 可供其他工具读取，用 `node .ai/find.mjs help` 查看更多示例。
 
-**本次核对**　检查了两分支的 54 条定位路径。对 codex/train 单独运行 stage0、stage1、stage7、stage8 和 movement，均通过。movement 只校验源码标记。三份勘测脚本在内存中重算后与对应 survey.json 一致。未执行完整构建、全量回归、浏览器实机或线上联机验证。
+**本次核对**　验证结果、复现环境及局限见[联机生活](docs/cabin-life.md)和[背包与载具](docs/pack.md)。旧版 main 的 M 系列用于历史对照。
 
-**扫描边界**　依据两份 Git 文件树进行静态分析。已按 Git blob 校验全部文本内容，JS/MJS 用语法树提取，Python 用定义行提取。依赖图覆盖静态导入、再导出、字面量动态导入、Worker、常见 URL 与 glob。动态拼接、运行时回调、服务器实装配置和二进制内部结构需另行核验。回归列是建议入口，不能据此推断每项已通过。
+**扫描边界**　依据 train 工作区和旧版 main 快照做静态分析。train 文本按 LF 归一化后计算摘要，JS/MJS 用语法树提取，Python 用定义行提取。依赖图覆盖静态导入、再导出、字面量动态导入、Worker、常见 URL 与 glob。动态拼接、运行时回调、服务器实装配置和二进制内部结构需另行核验。回归列是建议入口，不能据此推断每项已通过。

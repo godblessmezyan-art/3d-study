@@ -166,6 +166,7 @@ export function createRooms(scene,palette,light) {
     blocked:(x,z)=>active?.blocked(x,z),
     action:p=>active?.action(p),
     toggle:p=>active?.toggle(p),
+    setDoor(key,open){entrances.find(e=>e.room.key===key).open=open;},
     hitDoor(ray,p) {
       const action=active?.action(p);
       if((action==='openRoom' || action==='shutRoom') &&

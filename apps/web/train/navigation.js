@@ -216,7 +216,16 @@ export function createFlightControl(notify) {
     t.heading=heading(t.yaw);
     t.stoppingDistance=stoppingDistance(t.speed);
   }
-  const control={train:t,update,speed,land,navigate,approach,overlook,stop,clear,keys,stick,launch,checkSite,blocked:null,
+  // Reset the local integrator once when taking control from another pilot.
+  function adopt(snapshot) {
+    stop();
+    traction.reset();
+    yawRate=0;
+    Object.assign(t,snapshot);
+    requested=t.y;
+    t.heading=heading(t.yaw);
+  }
+  const control={train:t,adopt,update,speed,land,navigate,approach,overlook,stop,clear,keys,stick,launch,checkSite,blocked:null,
     get steady(){return !t.speed && !t.drift && !yawRate;}};
   return control;
 }

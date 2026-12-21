@@ -1,5 +1,6 @@
 import './book.css';
 import {quests,goods,markets,carried,currentMarket,nearby,available,hoursText} from './ledger.js';
+import {questItems} from './inventory.js';
 import {stockLimit} from './economy.js';
 import {renderGuild,updateTimers} from './guild.js';
 import {renderEvents,updateTurn} from './events-page.js';
@@ -192,10 +193,7 @@ export function createBook({world,chart,player,hour,release,notice}) {
   function renderBag() {
     const {state,economy}=data(),market=currentMarket(player()),open=market && marketOpen(market,hour());
     const capacity=economy.rank().slots;
-    const used=carried(state),cargo=[];
-    if([1,2].includes(state.steps.honey))cargo.push('南岭蜂蜜');
-    if(state.steps.pear===1)cargo.push('带叶的梨篮');
-    if(state.steps.ruin===1)cargo.push('碑文拓片');
+    const used=carried(state),cargo=questItems(quests,state.steps).filter(i=>i.type==='委托').map(i=>i.name);
     const heading=market?markets[market]+'　·　'+(open?'营业中':'已收市'):'两地行价';
     const prices=market?'库存随交易和到货变化　·　'+hoursText({owner:market}):'各地买入 / 卖出价，单位为辉币。到营业中的摊位前即可交易。';
     const quotes={};
@@ -221,8 +219,10 @@ export function createBook({world,chart,player,hour,release,notice}) {
     $('bag-page').innerHTML='<div class="bag-title"><strong>'+heading+'</strong><span>行囊　'+used+' / '+capacity+
       '</span></div><p>'+prices+'</p>'+rows.join('')+
       '<button id="open-orders">'+(economy.data.active?data().destination().verb+'　·　查看委托':'商会委托与补货时间')+'　›</button>'+
+      '<button id="manage-pack">打开背包使用物品　›</button>'+
       '<p>随身委托物　'+(cargo.join('、')||'暂无')+'</p>'+
       '<p>收藏印记　'+(quests.filter(q=>!data().target(q)).map(q=>q.seal).join('　')||'完成委托后收录')+'</p>';
+    $('manage-pack').onclick=()=>{panel.close();$('pack-open').click();};
     $('open-orders').onclick=$('guild-tab').onclick;
     if(market)for(const g of goods)for(const side of ['buy','sell']) {
       $(side+'-'+g.key).onclick=()=>{
@@ -304,5 +304,10 @@ export function createBook({world,chart,player,hour,release,notice}) {
     guide.replaceChildren(arrow,alongside?'随行护送　·　余下 '+Math.ceil(data().length-state.metres)+' m':
       label+'　'+directions[(heading+8)%8]+'　约 '+Math.ceil(remaining)+' m　›');
   }
-  return {open,update,context};
+  function openQuest(key) {
+    open('jobs');
+    chosen=questFor(key)||chosen;
+    renderQuest();
+  }
+  return {open,openQuest,update,context};
 }

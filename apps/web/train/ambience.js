@@ -6,9 +6,10 @@ import {drops,stream} from './mere/plan.js';
 // listener frame so that moving the world origin introduces no audio jump.
 function engine() {
   const ctx = new AudioContext();
-  const mix = ctx.createGain();
-  mix.gain.value = 0;
-  mix.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+  const master=ctx.createGain(),mix=ctx.createGain();
+  master.gain.value=0;
+  mix.connect(master);
+  master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
   const noise = ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i=0; i<samples.length; ++i) samples[i] = 2*Math.random()-1;
@@ -67,6 +68,27 @@ function engine() {
     source.stop(start+duration+.01);
   }
 
+  const breath=sustain(master,'bandpass',610);
+  const companion=emitter(0,1.2,0,1.2);
+  const effects={bedDoor:emitter(0,2,4.045,1.6),cabDoor:emitter(0,2,-6.074,1.6),
+    lamp:emitter(-1.18,2.3,6,2)};
+  function effect(id,value) {
+    const now=ctx.currentTime;
+    const source=effects[id]||mix;
+    if(id==='bedDoor'||id==='cabDoor'||id==='entrance') {
+      pulse(source,'bandpass',275,510,.18,now,.11,.58);
+      pulse(source,'sine',value?227:165,86,.049,now+.44,.009,.14);
+    } else if(id==='curtains') {
+      pulse(source,'highpass',2300,650,.026,now,.15,.8);
+    } else if(id==='wake'||id==='call') {
+      for(const [i,hz] of [493.88,659.25].entries())pulse(master,'sine',hz,hz,.024,now+i*.22,.05,1.1);
+    } else if(id==='lamp') {
+      pulse(source,'triangle',value?1160:830,301,.047,now,.006,.11);
+    } else {
+      pulse(source,'bandpass',740,240,.16,now,.085,.62);
+      pulse(source,'sine',132,74,.017,now+.1,.041,.31);
+    }
+  }
   const rolling = sustain(rear,'lowpass',260);
   const motor = sustain(front,'sine',49);
   const gears = sustain(front,'triangle',107);
@@ -119,11 +141,15 @@ function engine() {
   const rumble=sustain(falls,'lowpass',585),spray=sustain(falls,'bandpass',2550);
   const source=stream(drops[1]);
   let lastThunder=-5;
-  function update(camera,trainGroup,train,outside,night,walking,precipitation=0,thunder=false,world) {
+  let peerStep=0;
+  function update(camera,trainGroup,train,outside,night,body,precipitation=0,thunder=false,world,quiet=0,peer) {
     const now = ctx.currentTime;
     const dt = prev < 0 ? 0 : Math.min(.25,now-prev);
     prev = now;
     const smooth = (param,value,fade=.09) => param.setTargetAtTime(value,now,fade);
+    smooth(mix.gain,1-.96*quiet,.18);
+    smooth(breath.amp,(.005+.029*quiet+.024*Number(body.running))*(.5+.5*Math.sin(now*(body.running?3.6:1.52))),.15);
+    smooth(breath.pitch,510+105*Math.cos(now*1.52));
     smooth(rain.amp,(outside?.054:.023)*precipitation,.25);
     if(thunder && now-lastThunder>3){
       lastThunder=now;
@@ -198,8 +224,16 @@ function engine() {
         pulse(i===1 ? rear : front,'sine',hz,hz*.997,.008*load,now+i*.38,.16,2.8);
       }
     }
-    if (walking && now >= footstep) {
-      footstep = now + .40;
+    if(peer && !peer.outside) {
+      pos.set(peer.x,1.2,peer.z).applyMatrix4(trainGroup.matrixWorld).sub(eye);
+      place(companion);
+      if(peer.grounded && peer.speed>.12 && now>=peerStep) {
+        peerStep=now+(peer.running?.27:.43);
+        pulse(companion,'lowpass',570,170,.14,now,.018,.22);
+      }
+    }
+    if (body.walking && body.grounded && now >= footstep) {
+      footstep = now + (body.running?.26:.40);
       pulse(mix,'lowpass',outside ? 1400 : 515,204,.17,now,.02,.22);
       pulse(mix,'sine',114,66,.011,now,.012,.21);
     }
@@ -217,7 +251,7 @@ function engine() {
       }
     }
   }
-  return { ctx, mix, update, horn };
+  return { ctx, mix:master, update, horn, effect };
 }
 
 export function createAmbience() {
@@ -248,6 +282,7 @@ export function createAmbience() {
   }
   return {
     toggle, dispose,
+    effect(id,value){if(enabled && !document.hidden)audio.effect(id,value);},
     update(...args) { if (enabled && !document.hidden) audio.update(...args); },
     horn() { return enabled && audio.horn(); },
   };

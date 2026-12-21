@@ -43,11 +43,16 @@ export function byBoard(room,x,z) {
 
 const inside=(r,u,v)=>Math.abs(u)<r.width && Math.abs(v)<r.depth;
 const sweep=(u,gap)=>gap<.29 && u>-1.36 && Math.hypot(u+1,Math.min(0,gap))<2.33;
+export function inSwing(room,p) {
+  const [u,v]=local(room,p.x,p.z);
+  return Math.abs(p.y-room.lot.y)<4 && sweep(u,v-room.depth) && Math.abs(v-room.depth)<3;
+}
 export function createEntrance(room) {
   let progress=0,opening=false;
   const {depth,width,lot}=room;
   return {
     room,
+    set open(value){opening=value;},
     get angle(){return progress*progress*(3-2*progress)*Math.PI/2;},
     step(dt,reduced) {
       progress=reduced?Number(opening):Math.min(1,Math.max(0,progress+(opening?1:-1)*dt/.52));

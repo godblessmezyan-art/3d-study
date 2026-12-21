@@ -3,13 +3,15 @@ import { WATER } from './land.js';
 import { surface } from './navigation.js';
 import {terminals,ferry,deck} from './valley/plan.js';
 
+import {places} from './cabin.js';
+
 const presets = {
-  seat: [-.22,2.48,.135,1.45,-.177,66],
+  seat: places.desk.eye,
   look: [-1.17,2.64,.05,1.43,.06,63],
   walk: [0,2.73,.34,.092,-.08,75],
-  cab: [0,2.69,-8.05,0,-.17,75],
-  lounge: [1.02,2.40,-4.21,1.06,-.105,74],
-  bed: [-1.07,2.22,8.03,-.34,-.065,73],
+  cab: places.helm.eye,
+  lounge: places.starboard.eye,
+  bed: places.inner.eye,
   door: [.34,2.68,3,-Math.PI/2,-.20,78],
   field: [3.75,1.38,3,-1.40,-.05,76],
   view: [0,0,0,0,0,57],
@@ -29,9 +31,9 @@ export function createMovement(t, coach, terrain) {
   let step = 0, path = [], clock = 0, orbit = 1.06, elevation = .27, range = 32;
   let framingYaw=0,framingPitch=0;
   const blocked = [...coach.obstacles,[-1.77,-.57,-1.18,1.18]];
-  const door=coach.cabDoor;
-  const crossesDoor=(from,to)=>door && (from-door.z)*(to-door.z)<=0;
-  const inDoor=z=>Math.abs(z-door.z)<.32;
+  const doors=[coach.cabDoor,coach.bedDoor].filter(Boolean);
+  const crosses=(door,from,to)=>(from-door.z)*(to-door.z)<=0;
+  const inDoor=(door,z)=>Math.abs(z-door.z)<.32;
   const absolute = (x,z) => ({
     x:t.x+x*Math.cos(t.yaw)+z*Math.sin(t.yaw),
     z:t.z+z*Math.cos(t.yaw)-x*Math.sin(t.yaw)
@@ -70,30 +72,30 @@ export function createMovement(t, coach, terrain) {
     body.speed=0;body.walking=body.running=false;
     if(progress===1) crossing=null;
   }
-  const set = (mode, preset=presets[mode]) => {
+  const set = (mode,preset=presets[mode],place=null) => {
     let [x,y,z,yaw,pitch,fov] = preset;
-    if(second && mode==='bed') {x=-.46; yaw=.34;}
-    if(mode==='lounge') {
-      if (second) {x=-1.02; yaw=-Math.PI/2;}
-      else if (paired) yaw=pairedYaw();
-    }
+    if(mode==='lounge' && x>0 && z<0 && paired)yaw=pairedYaw();
+    body.place=place;
     Object.assign(body,{x,y,z,yaw,pitch,fov,mode,grounded:true,running:false,speed:0,verticalVelocity:0});
     body.floorY=y;
   };
-  set('seat');
+  set('seat',presets.seat,'desk');
   Object.assign(eye,body);
-  const clear = () => { keys.clear(); stick.x = stick.y = 0; };
-  function go(mode, instant = false) {
+  const clear = () => { keys.clear(); stick.x = stick.y = 0; stick.running=false; };
+  function go(mode, instant=false, place, approach) {
     crossing=null;
     const prev = body.mode, oldZ = eye.z;
     clear();
     path = [];
     if (mode === 'walk') {
-      const z = prev==='lounge' ? -4.21 : prev === 'cab' ? -7.14 : prev === 'bed' ? 6.7 : prev === 'door' || prev === 'field' ? 3 : .35;
+      const z = approach?.z ?? (prev==='lounge' ? body.z : prev === 'cab' ? -7.14 : prev === 'bed' ? 6.7 : prev === 'door' || prev === 'field' ? 3 : .35);
       // The bed extends past the centre line. Stand in the aisle between it and the sofa.
-      const x = prev==='bed' ? .35 : 0;
-      set('walk',[x,2.73,z,prev==='cab' ? Math.PI : prev==='field' ? Math.PI/2 : 0,-.085,75]);
-    } else set(mode);
+      const x = z>5.6 ? .35 : 0;
+      set('walk',[x,2.73,z,approach?.yaw ?? (prev==='cab'?Math.PI:prev==='field'?Math.PI/2:0),-.085,75]);
+    } else {
+      place ??= {bed:second?'outer':'inner',lounge:second?'port':'starboard',cab:'helm',seat:'desk',look:'desk'}[mode];
+      set(mode,mode==='look'?presets.look:places[place]?.eye,place);
+    }
     if (mode==='view') {
       orbit=1.06; elevation=.22; range=innerWidth<innerHeight?56:29;
       framingYaw=framingPitch=0;
@@ -108,9 +110,13 @@ export function createMovement(t, coach, terrain) {
       const steps = [[1.42,2.7],[2.12,2.24],[2.68,1.63]];
       if (!fromTrain) steps.reverse();
       for (const [x,y] of steps) path.push({x,y,z:3,yaw,pitch:-.20});
-    } else if (Math.abs(body.z-oldZ)>1.9 || crossesDoor(oldZ,body.z)) {
-      path.push({x:0,y:2.7,z:oldZ,yaw:body.z<oldZ?0:Math.PI,pitch:-.07});
-      path.push({x:0,y:2.7,z:body.z,yaw:body.yaw,pitch:-.09});
+    } else {
+      if(prev==='bed' && mode!=='bed')path.push({x:-.13,y:2.54,z:7.27,yaw:0,pitch:-.28,slow:true});
+      if(Math.abs(body.z-oldZ)>1.9 || doors.some(d=>crosses(d,oldZ,body.z))) {
+        path.push({x:oldZ>5.6?.35:0,y:2.7,z:oldZ,yaw:body.z<oldZ?0:Math.PI,pitch:-.07});
+        path.push({x:body.z>5.6?.35:0,y:2.7,z:body.z,yaw:body.yaw,pitch:-.09});
+      }
+      if(mode==='bed' && prev!=='bed')path.push({x:-.13,y:2.54,z:7.27,yaw:0,pitch:-.28,slow:true});
     }
   }
 
@@ -150,14 +156,15 @@ export function createMovement(t, coach, terrain) {
     framingYaw=portrait?0:side*(broad?.31:key==='mill'?.19:.14);
     framingPitch=portrait?.205:broad?.123:.034;
   }
-  function walk(dt) {
+  function walk(dt,boost) {
     const b = body, out = b.mode==='field';
     if (b.mode!=='walk' && !out) return false;
     const dx = +keys.has('KeyD')-keys.has('KeyA')+stick.x;
     const dz = +keys.has('KeyS')-keys.has('KeyW')+stick.y;
     if (!dx && !dz) return false;
-    const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
-    const speed = (out ? (running ? 8 : 3.95) : (running ? 3.6 : 2.12));
+    const running = keys.has('ShiftLeft') || keys.has('ShiftRight') || !!stick.running;
+    const speed = (out ? (running ? 8 : 3.95) : (running ? 3.6 : 2.12)) *
+      (running ? (boost?.tea>0 ? 1.15 : 1) : (boost?.pear>0 ? 1.2 : 1));
     const scale = speed*dt/Math.max(1,Math.hypot(dx,dz));
     const x = b.x+scale*(dx*Math.cos(b.yaw)+dz*Math.sin(b.yaw));
     const z = b.z+scale*(dz*Math.cos(b.yaw)-dx*Math.sin(b.yaw));
@@ -173,14 +180,14 @@ export function createMovement(t, coach, terrain) {
         if(!b.grounded && terrain.roomHeight?.(p.x,p.z)!=null)return false;
         return rise<=.38+speed*dt*1.3 && rise>=-1.15-speed*dt*1.3 && !terrain.blocked(p.x,p.z);
       }
-      if (door && (inDoor(z) || crossesDoor(b.z,z)) && Math.abs(x)+.15>door.gap) return false;
+      if (doors.some(d=>(inDoor(d,z)||crosses(d,b.z,z)) && Math.abs(x)+.15>d.gap))return false;
       return Math.abs(x)<1.46 && z>-8.24 && z<9.32 &&
         !blocked.some(([l,r,f,k])=> x>l-.15 && x<r+.15 && z>f-.15 && z<k+.15);
     }
     const ox=b.x, oz=b.z;
-    // A sprint can cover 1.2 m in a slow frame, farther than a closed
+    // A boosted sprint can cover 1.38 m in a slow frame, farther than a closed
     // door is thick. Test the path in short steps, retaining wall sliding.
-    const steps=out && terrain.roomHeight?Math.max(1,Math.ceil(Math.hypot(x-ox,z-oz)/.32)):1;
+    const steps=Math.max(1,Math.ceil(Math.hypot(x-ox,z-oz)/(out?.32:.15)));
     for(let i=0;i<steps;i++) {
       const nextX=b.x+(x-ox)/steps,nextZ=b.z+(z-oz)/steps;
       if(canStand(nextX,b.z)) b.x=nextX;
@@ -193,17 +200,17 @@ export function createMovement(t, coach, terrain) {
     b.running = dist > 1e-5 && running;
     return dist>1e-5;
   }
-  function update(dt, pose, reduced, peer=null) {
+  function update(dt, pose, reduced, peer=null,boost=null) {
     const b = body;
     if(reduced) path.length=0;
     const pending = path.length;
-    if (door) {
+    for(const door of doors) {
       // A preset camera route opens the passage temporarily. A walker must
       // open it explicitly, and neither occupant can be trapped by a close.
-      const passingDoor=pending && crossesDoor(eye.z,b.z);
-      const occupied=(b.mode==='walk' && inDoor(b.z)) ||
-        (b.mode!=='view' && b.mode!=='field' && inDoor(eye.z)) ||
-        (peer && !peer.outside && inDoor(peer.z));
+      const passingDoor=pending && crosses(door,eye.z,b.z);
+      const occupied=(b.mode==='walk' && inDoor(door,b.z)) ||
+        (b.mode!=='view' && b.mode!=='field' && inDoor(door,eye.z)) ||
+        (peer && !peer.outside && Math.abs(door.z-peer.z)<(peer.passing?2.4:.32));
       door.update(dt,reduced,!!(passingDoor || occupied));
     }
     const inTransit=!!crossing;
@@ -222,7 +229,7 @@ export function createMovement(t, coach, terrain) {
         b.y = b.floorY;
       }
     }
-    b.walking = !pending && !inTransit && walk(dt);
+    b.walking = !pending && !inTransit && walk(dt,boost);
     if (!b.walking) {
       b.speed = 0;
       b.running = false;
@@ -237,14 +244,16 @@ export function createMovement(t, coach, terrain) {
       eye.y=Math.max(height(eye.x,eye.z)+.25, 2.1+range*Math.sin(elevation));
       eye.yaw=orbit+framingYaw; eye.pitch=-Math.atan2(eye.y-1.8,dist)-framingPitch; eye.fov=b.fov;
     } else {
-      const waitForDoor=pending && crossesDoor(eye.z,target.z) && door.gap<.55;
-      const k = waitForDoor ? 0 : reduced ? 1 : 1-Math.exp(-dt*(pending ? 8 : b.walking ? 20 : 12));
+      const waitForDoor=pending && doors.some(d=>crosses(d,eye.z,target.z) && d.gap<.55);
+      const gap=Math.hypot(target.x-eye.x,target.z-eye.z,target.y-eye.y);
+      const rate=target.slow || (!pending && b.mode==='bed')?4:pending?8:b.walking?20:10;
+      const k=waitForDoor?0:reduced?1:Math.min(1-Math.exp(-dt*rate),dt*6/Math.max(.01,gap));
       const aim = reduced ? 1 : 1-Math.exp(-dt*(pending ? 7 : 18));
       for(const key of ['x','y','z']) eye[key]+= (target[key]-eye[key])*k;
       eye.yaw=wrap(eye.yaw+wrap(target.yaw-eye.yaw)*aim);
       eye.pitch+=(target.pitch-eye.pitch)*aim;
       eye.fov+=(b.fov-eye.fov)*k;
-      if(pending && Math.hypot(target.x-eye.x,target.z-eye.z)<.20) path.shift();
+      if(pending && gap<.17) path.shift();
     }
     const close = pose.close;
     const walkBob = b.walking ? .032*Math.sin(step*2) : 0;
@@ -258,7 +267,7 @@ export function createMovement(t, coach, terrain) {
     return {
       x:p.x, z:p.z, y:t.y+math.lerp(eye.y+bob,2.59,close),
       yaw:t.yaw+eye.yaw+wrap(Math.PI/2-eye.yaw)*close,
-      pitch:math.lerp(eye.pitch,-1.39,close),
+      pitch:math.lerp(eye.pitch,-1.39,close)+(pose.rest||0)*.92,
       fov:math.lerp(eye.fov+(innerHeight>innerWidth && b.mode==='seat'?10:0)+(cab?Math.abs(t.speed)*.06:0),42,close),
     };
   }
@@ -277,13 +286,24 @@ export function createMovement(t, coach, terrain) {
       if (!second && body.mode==='lounge' && value && Math.abs(body.yaw-presets.lounge[3])<.01) body.yaw=pairedYaw();
       paired=value;
     },
-    setSlot(slot) {
-      second=slot===1;
-      if (body.mode==='bed'||body.mode==='lounge') set(body.mode);
+    setSlot(slot) {second=slot===1;},
+    restore(state) {
+      if(!state)return;
+      const {x,y,z,yaw,pitch}=state;
+      if(body.mode==='field') {
+        const dx=x-t.x,dz=z-t.z,c=Math.cos(t.yaw),s=Math.sin(t.yaw);
+        body.x=dx*c-dz*s;body.z=dx*s+dz*c;body.yaw=wrap(yaw-t.yaw);
+        body.y=body.floorY=height(body.x,body.z);
+      } else {
+        if(body.mode==='walk')Object.assign(body,{x,y:2.73,z});
+        body.yaw=yaw;
+      }
+      body.pitch=pitch;
+      Object.assign(eye,body);
     },
     location(){ const p=absolute(body.x,body.z);return {...p,y:t.y+body.y,yaw:t.yaw+body.yaw,walking:body.mode==='field'}; },
     get transitioning(){return path.length>0;},
-    get nearCabDoor(){return !!door && Math.abs(body.z-door.z)<1.35 && Math.abs(body.x)<.74;},
+    get nearCabDoor(){return !!coach.cabDoor && Math.abs(body.z-coach.cabDoor.z)<1.35 && Math.abs(body.x)<.74;},
     get distance(){ return Math.hypot(body.x-1.8,body.z-3); }
   };
 }
