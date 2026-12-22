@@ -141,14 +141,19 @@ export function createBattleView(scene,remote,blocked,options) {
   const halo=new T.Mesh(new T.TorusGeometry(.24,.014,6,32),new T.MeshBasicMaterial({color:0xffdf83}));
   halo.rotation.x=pi/2;
   fx.add(halo,marker,...sparks);
-  let loading=false;
+  let loading=false,retryAt=0;
   function load() {
-    if(loading)return;
+    if(weapons||loading||disposed||performance.now()<retryAt)return;
     loading=true;
     new GLTFLoader().load(url,gltf=>{
+      loading=false;
       if(disposed)dispose(gltf.scene);
       else weapons=gltf.scene;
-    },undefined,error=>{loading=false;console.error(error);});
+    },undefined,error=>{
+      loading=false;
+      retryAt=performance.now()+5000;
+      console.warn('Weapon models will retry when needed',error);
+    });
   }
   function camera(p,motion) {
     const {field,active,mine:f}=frame;
@@ -251,7 +256,7 @@ export function createBattleView(scene,remote,blocked,options) {
       missiles.delete(id);m.removeFromParent();dispose(m);
     }
   }
-  return {camera,draw,set frame(value){frame=value;},
+  return {camera,draw,loadWeapons:load,get weaponsReady(){return !!weapons;},set frame(value){frame=value;},
     restricted(from,to) {
       const {mode,foe,center}=frame;
       return !inBounds({...to,mode:'field',grounded:true},mode,center) ||

@@ -17,6 +17,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
       <div><strong id="duel-title"></strong><span id="duel-distance"></span></div>
       <div id="duel-enemy"><i></i><b></b></div>
       <div id="hunt-status" hidden></div>
+      <div id="duel-loading" role="status" hidden></div>
       <div id="duel-options">${button('hunt','讨伐')}${button('rescue','救援')}${button('invite','邀请决斗')}${button('accept','应战')}${button('decline','谢绝')}${button('lock','锁定 T')}${button('yield','认输')}${button('draw','收起 V')}</div>
     </section>
     <div id="duel-call" role="status"></div>
@@ -150,15 +151,17 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     }
     if(action==='hunt') {
       if(!client.connected)return online.open();
-      if(near)send('hunt',{target:near.id});
+      if(near&&!$('duel-hunt').disabled)send('hunt',{target:near.id});
       return;
     }
     if(action==='lock'){locked=!locked;return;}
     if(action==='invite') {
       if(!client.connected || !foe || !online.paired)return online.open();
+      if($('duel-invite').disabled)return;
       if(!foe.weapon)return notice('请旅伴先在背包装备武器');
       return send('invite',{target:foe.id});
     }
+    if(action==='accept'&&$('duel-accept').disabled)return;
     if(action==='yield' && performance.now()>confirmUntil) {
       confirmUntil=performance.now()+2100;
       return;
@@ -197,7 +200,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     return active && ['KeyE','Space'].includes(e.code);
   }
   function update() {
-    const {motion,battle}=world(),b=motion.body;
+    const {motion,battle,wild}=world(),b=motion.body;
     if(b.mode!=='field')offline=null;
     const mine=me||offline,phase=snapshot?.phase??'peace',now=clock(),waiting=phase==='invite';
     const frozen=active && (!client.connected || snapshot.paused);
@@ -207,6 +210,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
       aim();
     } else b.mana=100;
     const field=b.mode==='field'&&!b.dropping&&!life.rest;
+    if(field&&mine?.weapon)battle.loadWeapons();
     show=field && (active||waiting||!!mine?.drawn);
     const hunt=hunting(),fighting=hunt&&active;
     battle.frame={mine,foe:ally,target:foe,crown:inventory().crown,now,field,active,locked,mode:snapshot?.mode,center:snapshot?.center,shots:snapshot?.shots||[]};
@@ -218,9 +222,19 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     const secs=Math.ceil(((snapshot?.until||0)-now)/1000);
     const position=motion.location();
     const dist=foe?.pose?Math.hypot(foe.pose.x-position.x,foe.pose.z-position.z):0;
-    near=!active&&!waiting?world().wild.nearest(position,hunt?snapshot.targets:null):null;
+    near=!active&&!waiting?wild.nearest(position,hunt?snapshot.targets:null):null;
     const def=creature((fighting?foe:near)?.species);
     const showHunt=!!near && (!snapshot||phase==='peace'||hunt&&phase==='fight');
+    const inviteOnline=client.connected&&online.paired;
+    const waitWeapon=!battle.weaponsReady&&(!!mine?.weapon||invitee);
+    const waitCreature=showHunt&&(hunt?snapshot.targets.some(t=>t.health&&!wild.modelReady(t.species)):!wild.modelReady(near.species));
+    $('duel-hunt').disabled=client.connected&&(waitWeapon||waitCreature);
+    $('duel-invite').disabled=inviteOnline&&waitWeapon;
+    $('duel-accept').disabled=invitee&&waitWeapon;
+    const loading=waitWeapon?'正在加载武器模型…':waitCreature?'正在加载生物模型…':'';
+    const showLoading=!!loading&&!active&&(invitee||!waiting);
+    $('duel-loading').hidden=!showLoading;
+    label('duel-loading',showLoading?loading:'');
     $('duel-hunt').hidden=!showHunt;
     if(showHunt)label('duel-hunt',!client.connected?'建房讨伐':hunt?'加入讨伐':'讨伐');
     $('duel-rescue').hidden=!(fighting&&phase==='fight'&&me.health&&ally?.health===0);

@@ -19,7 +19,7 @@ function release(root) {
 }
 
 export function createWildView(scene,audio,blocked) {
-  const active=new Map(),pool=new Map(),cache=new Map(),loader=new GLTFLoader(),zones=new Map();
+  const active=new Map(),pool=new Map(),cache=new Map(),retryAt=new Map(),loader=new GLTFLoader(),zones=new Map();
   let entries=[],next=0,online=false,disposed=false,listener,paused=false,localAt=0,remoteAt=0;
   const height=(x,z)=>surface(x,z)+1.65;
   // Offline ecology is visual only. All combat, loot and ownership require the relay.
@@ -41,7 +41,7 @@ export function createWildView(scene,audio,blocked) {
     }
   }
   function borrow(species) {
-    if(!cache.has(species)){
+    if(!cache.has(species)&&performance.now()>=(retryAt.get(species)||0)){
       cache.set(species,null);
       loader.load(files['./models/'+species+'.glb'],asset=>{
         if(disposed)release(asset.scene);
@@ -54,7 +54,11 @@ export function createWildView(scene,audio,blocked) {
           });
           cache.set(species,asset);
         }
-      },undefined,error=>console.error('Creature',species,error));
+      },undefined,error=>{
+        cache.delete(species);
+        retryAt.set(species,performance.now()+5000);
+        console.warn('Creature model will retry when nearby',species,error);
+      });
     }
     const asset=cache.get(species);
     if(!asset)return;
@@ -228,7 +232,8 @@ export function createWildView(scene,audio,blocked) {
     const whale=entries.find(t=>t.species==='whale'&&t.fixed);
     return whale&&active.get(whale.id);
   }
-  return {nearest,impact,draw,sync,connect,migration,disconnect(){online=paused=false;entries=[];},
+  return {nearest,impact,draw,sync,connect,migration,modelReady:species=>!!cache.get(species),
+    disconnect(){online=paused=false;entries=[];},
     stats:()=>[...active].map(([id,a])=>({id,species:a.species,clip:a.clip,far:a.far,details:a.fine.length})),
     dispose(){
       disposed=true;motes.dispose();group.removeFromParent();release(group);

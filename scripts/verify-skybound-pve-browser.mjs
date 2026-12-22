@@ -12,6 +12,8 @@ const dragon=process.env.SKYBOUND_BOSS==='dragon';
 const species=dragon?'dragon':'titan',x=dragon?8548:-806,z=dragon?9126:-344;
 const hp=dragon?620:340,crown=dragon?'烬翼之冠':'山岳之冠',item=dragon?'熔金龙鳞':'泰坦岩芯';
 const errors=[],pages=[];
+let releaseModels;
+const delayedModels=new Promise(resolve=>{releaseModels=resolve;});
 const wait=(page,fn,arg)=>page.waitForFunction(fn,arg,{timeout:35000});
 async function shot(page,id) {
   await page.waitForTimeout(process.env.SKYBOUND_GPU?520:1500);
@@ -55,6 +57,10 @@ async function open(mobile) {
     };
   });
   await localBookFixture(p,address);
+  if(!mobile&&!dragon)await p.route(/\/(?:regalia|titan)(?:-[\w-]+)?\.glb(?:\?|$)/,async route=>{
+    if(['fetch','xhr'].includes(route.request().resourceType()))await delayedModels;
+    await route.continue();
+  });
   await p.goto(address+'#room='+room,{waitUntil:'domcontentloaded'});
   await wait(p,()=>window.journey?.multiplayer.connected && document.querySelector('#train.rendered'));
   if(!process.env.SKYBOUND_GPU) {
@@ -102,7 +108,7 @@ try {
       try {await wait(p,z=>journey.motion.location().z>z+1,z);}
       finally {await p.keyboard.up('d');}
     }
-    await wait(p,s=>journey.world.wild.stats().some(t=>t.species===s&&t.details),species);
+    if(p===b||dragon)await wait(p,s=>journey.world.wild.stats().some(t=>t.species===s&&t.details),species);
   }
   await a.keyboard.press('v');
   await b.locator('#pack-open').tap();
@@ -111,6 +117,14 @@ try {
   await b.locator('#pack .dismiss').tap();
   await a.locator('[data-weapon=bow]').click();
   await Promise.all(pages.map(p=>wait(p,()=>journey.combat.state.fighters.every(f=>f.weapon==='bow'&&f.drawn))));
+  if(!dragon){
+    await wait(a,()=>!document.querySelector('#duel-hunt').hidden);
+    assert.ok(await a.locator('#duel-hunt').isDisabled());
+    assert.match(await a.locator('#duel-loading').innerText(),/正在加载/);
+    releaseModels();
+    await wait(a,()=>!document.querySelector('#duel-hunt').disabled);
+    assert.ok(await a.locator('#duel-loading').isHidden());
+  }
   await a.locator('#duel-hunt').click();
   await wait(b,()=>journey.combat.state.mode==='hunt');
   await b.locator('#duel-hunt').tap();
@@ -193,4 +207,4 @@ try {
     await p.screenshot({path:'.shots/pve-error-'+pages.indexOf(p)+'.jpg',timeout:4000}).catch(()=>{});
   }
   throw error;
-} finally {await browser.close();}
+} finally {releaseModels();await browser.close();}
