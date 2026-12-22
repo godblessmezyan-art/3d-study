@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { SIZE, hash, region } from './land.js';
+import { SIZE, hash, region, caves } from './land.js';
+import {grotto} from './geology/grotto.js';
 import {cx as frostX,cz as frostZ} from './frost/plan.js';
 import { createFlora } from './flora.js';
 import { createWater } from './water.js';
@@ -7,6 +8,7 @@ import { seamMask } from './geology/seams.js';
 import { createSurface } from './geology/surface.js';
 import {detailedTile} from './saints/plan.js';
 import {detailedTile as marchTile} from './marches/plan.js';
+import {detailedTile as countryTile} from './country/terrain.js';
 
 function detailNoise() {
   const n=256, bytes=new Uint8Array(n*n*4);
@@ -46,6 +48,8 @@ export function createTerrain(scene) {
   const detail=detailNoise(), offsetXZ=new T.Vector2();
   const valley=scene.userData.atmosphere.basin;
   const material=createSurface(offsetXZ,detail,valley);
+  const limestone=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:.93});
+  limestone.onBeforeCompile=material.onBeforeCompile;
   const water=createWater(scene,detail), flora=createFlora(material.userData.crag,valley);
   const active=new Map(), wanted=new Map(), inflight=new Set();
   const preview=new Map();
@@ -64,6 +68,7 @@ export function createTerrain(scene) {
     water.remove?.(record.group);
     root.remove(record.group);
     record.ground.geometry.dispose();
+    record.cave?.geometry.dispose();
     for (const mesh of record.group.children) if (mesh.isInstancedMesh) mesh.dispose();
   }
   function offset(record) {
@@ -80,6 +85,15 @@ export function createTerrain(scene) {
     if (old) release(old);
     const group=new T.Group(), ground=terrainMesh(tile,material);
     group.add(ground);
+    const center=caves.at((cx+.5)*SIZE,(cz+.5)*SIZE);
+    let cave;
+    if(center){
+      cave=new T.Mesh(grotto(center),limestone);
+      cave.position.set(SIZE/2,center.y,SIZE/2);
+      cave.receiveShadow=true;
+      cave.castShadow=!low && lod<3;
+      group.add(cave);
+    }
     water.add(group,tile);
     flora.add(group,tile,low);
     const obstacles=[];
@@ -92,7 +106,7 @@ export function createTerrain(scene) {
         }
       }
     }
-    const record={cx,cz,lod,coverLod:tile.coverLod,low,seams:tile.seams,group,ground,obstacles};
+    const record={cx,cz,lod,coverLod:tile.coverLod,low,seams:tile.seams,group,ground,cave,obstacles};
     offset(record);
     focus(record);
     root.add(group);
@@ -161,7 +175,7 @@ export function createTerrain(scene) {
       const limit=(l,r)=>r+(old<=l?delta:0);
       const coverLod=distance<limit(0,low?135:164)?0:distance<limit(1,low?250:315)?1:distance<limit(2,low?540:690)?2:3;
       let lod=coverLod;
-      if(distance<680 && (detailedTile(cx,cz)||marchTile(cx,cz))) lod=Math.min(lod,distance<280?0:1);
+      if(distance<680 && (detailedTile(cx,cz)||marchTile(cx,cz)||countryTile(cx,cz))) lod=Math.min(lod,distance<280?0:1);
       // Keep the two junctions, abutments and terraces on the surveyed mesh.
       if(cx>=0 && cx<=5 && cz>=-1 && cz<=3 && distance<820 &&
         (cz>=1 || cx===0)) lod=Math.min(lod,distance<340?0:1);
@@ -258,6 +272,7 @@ export function createTerrain(scene) {
       }
     },
     blocked(x,z,margin=0,y=-Infinity) {
+      if(caves.blocked(x,z,margin))return true;
       const reach=2.1+margin;
       for (let i=Math.floor((x-reach)/SIZE);i<=Math.floor((x+reach)/SIZE);i++) {
         for (let j=Math.floor((z-reach)/SIZE);j<=Math.floor((z+reach)/SIZE);j++) {
@@ -299,6 +314,7 @@ export function createTerrain(scene) {
       preview.clear();
       scene.remove(root);
       material.dispose();
+      limestone.dispose();
       flora.dispose();
       water.dispose();
       detail.dispose();

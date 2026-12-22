@@ -7,6 +7,7 @@ import {parts,district,bridge,jetty} from './plan.js';
 import {cascade} from './cascade.js';
 import {structures,town,village} from '../valley/plan.js';
 import {city,mount,buildings} from '../marches/plan.js';
+import {countryInstances} from '../country/instances.js';
 
 function furnishings() {
   const objects=[];
@@ -33,6 +34,7 @@ function furnishings() {
 export function createMere(scene,palette,light,prepare) {
   const root=new T.Group();
   root.name=district;
+  const country=countryInstances(root,0);
   const stats=scene.userData.terrain;
   const geometry=new Set(),materials=new Set(),batches=[];
   let river,wheel,trim,homes,dead=false,requested=false,serverOffset;
@@ -64,6 +66,7 @@ export function createMere(scene,palette,light,prepare) {
       // Decode each material and geometry once. Cull separate neighbourhoods
       // independently so a close cottage does not light every house in the valley.
       const shared=primitives(node,['croft','baker','guilder','manor','stable'].includes(key)?homes:trim,geometry);
+      country.install(key,shared,fine);
       for(const batch of new Set(matches.map(p=>p.batch))) {
         const rows=matches.filter(p=>p.batch===batch);
         installBatch(key,node.name,shared,rows,fine,batch);
@@ -116,6 +119,7 @@ export function createMere(scene,palette,light,prepare) {
       root.add(group);
   }
   function release(){
+    country.release();
     for(const m of materials) {light.unbind(m);m.dispose();}
     for(const g of geometry) g.dispose();
     for(const b of batches) for(const mesh of b.meshes) mesh.dispose();
@@ -135,7 +139,7 @@ export function createMere(scene,palette,light,prepare) {
     },
     update(p,ox,oz,t,night,low,hour=20){
       const distance=Math.hypot(p.x-140,p.z-bridge.z);
-      const nearest=Math.min(distance,...[village,town,city,mount].map(s=>Math.hypot(p.x-s.x,p.z-s.z)));
+      const nearest=Math.min(distance,country.distance(p)+245,...[village,town,city,mount].map(s=>Math.hypot(p.x-s.x,p.z-s.z)));
       if(nearest>1150){
         root.removeFromParent();
         if(nearest>1480 && river) release();
@@ -152,6 +156,7 @@ export function createMere(scene,palette,light,prepare) {
       if(!river) return;
       if(!root.parent) scene.add(root);
       root.position.set(-ox,0,-oz);
+      country.update(p,low);
       for(const {rows,group,meshes,fine,small,baseRadius,detailRadius,shadowRadius} of batches){
         let d=Infinity;
         for(const r of rows) d=Math.min(d,Math.hypot(p.x-r.x,p.z-r.z,p.y-r.y));

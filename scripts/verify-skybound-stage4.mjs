@@ -19,7 +19,7 @@ const net=createNetwork(),gate=net.roads.find(r=>r.key==='highway').points[0];
 assert.ok(net.report.valid,net.report.errors.join(', '));
 assert.equal(net.landmarks.length,12);
 assert.equal(new Set(net.landmarks.map(p=>p.name)).size,12);
-assert.equal(net.settlements.length,5);
+assert.equal(net.settlements.filter(s=>!s.country).length,5);
 const ids=[...net.roads,...net.settlements,...net.landmarks,...structures,...valley,...markers,...wheat,...piers].map(p=>p.id);
 assert.equal(new Set(ids).size,ids.length);
 assert.ok(ids.every(id=>/^sb-[0-9a-f]{16}$/.test(id)));

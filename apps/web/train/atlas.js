@@ -68,8 +68,8 @@ export function nearby(x,z,radius) {
 }
 // A single, gently warped coordinate system for the chart, flight and
 // biome boundaries. The cross-shears are invertible, even at four-way joins.
-function east(x,z) { return x+395+321*Math.sin(z/1880)+137*Math.sin(z/903); }
-function south(u,z) { return z+48+325*Math.sin(u/1780)+119*Math.sin(u/843); }
+export function east(x,z) { return x+395+321*Math.sin(z/1880)+137*Math.sin(z/903); }
+export function south(u,z) { return z+48+325*Math.sin(u/1780)+119*Math.sin(u/843); }
 export function closest(x,z) {
   const u=east(x,z);
   return site(Math.round(u/SCALE),Math.round(south(u,z)/SCALE));

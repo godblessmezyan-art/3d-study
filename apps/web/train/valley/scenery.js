@@ -2,6 +2,8 @@ import * as T from 'three';
 import {farms} from '../heritage/farmland.js';
 import {ground} from '../land.js';
 import {crops} from './wheat.js';
+import {countryInstances} from '../country/instances.js';
+import {settlements,fields as plots,mills} from '../country/plan.js';
 import {buildings,fields,ferry,stalls,town,village,pasture,penPoint} from './plan.js';
 
 const oak=0x69452f, pine=0xae7d4f, brass=0xdaaa54, teal=0x22736c;
@@ -112,6 +114,38 @@ function market(part) {
   }
 }
 
+function countryDetails(site,part){
+  const {id,y,type}=site;
+  const frame=(x,z,a)=>(key,color,u,h,v,w,d,l,yaw=0,tilt=0,lean=0)=>
+    part(key,color,x+u*Math.cos(a)+v*Math.sin(a),y+h,z-u*Math.sin(a)+v*Math.cos(a),
+      w,d,l,a+yaw,tilt,lean);
+  const at=frame(site.x,site.z,site.stop.yaw);
+  if(type==='city'||type==='town'){
+    at('court',0xe1cfb2,0,.033,0,20,.09,20);
+    for(const line of site.walks){
+      const [x,z]=line[0],[u,v]=line.at(-1);
+      part('street',0xdecbb0,(x+u)/2,y+.018,(z+v)/2,Math.hypot(x-u,z-v),.064,4.6,site.stop.yaw);
+    }
+    for(const s of sides)for(const t of sides){
+      at('cask',oak,s*9.3,.56,t*5.3,.43,1.12,.43);
+      at('cask',pine,s*9.4,.41,t*6.1,.31,.82,.31);
+    }
+    return;
+  }
+  for(const f of plots)if(f.owner===id){
+    const s=f.angle===0?1:-1,post=frame(f.x,f.z,f.angle);
+    const n=Math.ceil((2*f.rx-2)/3),step=(2*f.rx-2)/n;
+    for(let j=0;j<=n;j++){
+      const u=-f.rx+1+j*step,v=s*(f.rz-.6);
+      post('rib',oak,u,.47,v,.13,1,.13);
+      if(j<n)post('rib',pine,u+step/2,.74,v,step+.04,.108,.095);
+    }
+  }
+  const mill=mills.find(m=>m.owner===id);
+  if(mill)farms({fields:[],lots:[],lanes:[],mills:[{x:mill.x,z:mill.z,a:mill.angle-.85}]},
+    part,()=>{},frame,false);
+}
+
 function skiff(part) {
   // Clinker-built sides taper at both landings. The ends meet the piers flush.
   for(let i=0;i<10;i++) {
@@ -138,6 +172,9 @@ function skiff(part) {
 
 export function createValley(scene,shapes,materials) {
   const root=new T.Group();
+  const country=countryInstances(root,2);
+  country.install('grain',[{geometry:shapes.grain,material:materials.grain}]);
+  const details=new Map();
   const boat=batch(shapes,materials,skiff);
   const clusters=[[batch(shapes,materials,harvest),village,770],
     [batch(shapes,materials,market),town,310],[boat,boat.position,420]];
@@ -147,6 +184,26 @@ export function createValley(scene,shapes,materials) {
   return {
     update(p,ox,oz,low,boatX,time=0) {
       root.position.set(-ox,0,-oz);
+      country.update(p,low);
+      for(const s of settlements){
+        const d=Math.hypot(s.x-p.x,s.z-p.z,s.y-p.y);
+        const limit=(s.type==='village'?635:255)*(low?.74:1);
+        let group=details.get(s);
+        if(!group&&d<limit){
+          group=batch(shapes,materials,part=>countryDetails(s,part));
+          details.set(s,group);
+          root.add(group);
+        }
+        if(!group)continue;
+        if(d>limit+150){
+          for(const mesh of group.children)mesh.dispose();
+          group.removeFromParent();
+          details.delete(s);
+        }else{
+          group.visible=d<limit;
+          for(const mesh of group.children)mesh.castShadow=!low&&d<148;
+        }
+      }
       boat.position.set(boatX,ferry.y,ferry.z);
       for(const [group,center,radius] of clusters) {
         const d=Math.hypot(p.x-center.x,p.z-center.z,p.y-center.y);
@@ -160,6 +217,8 @@ export function createValley(scene,shapes,materials) {
       }
     },
     dispose() {
+      country.release();
+      details.clear();
       grain?.dispose();
       root.removeFromParent();
       root.traverse(mesh=>mesh.isInstancedMesh && mesh.dispose());

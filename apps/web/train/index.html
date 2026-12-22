@@ -47,10 +47,21 @@
           <button id="settings" class="glass circle" data-icon="settings" title="旅途设置与操作" aria-label="旅途设置与操作"></button>
         </nav>
       </header>
+      <div id="vitals" class="glass" hidden>
+        <div id="health" role="meter" aria-label="生命" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.6 2.6 10C-2 4.7 5.1-.8 10 4.6 14.9-.8 22 4.7 17.4 10Z"/></svg>
+          生命<span><i></i></span><b id="health-value">100</b>
+        </div>
+        <div id="stamina" role="meter" aria-label="精力" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 1h6l-5.4 7H17L6 19l2.4-8H3Z"/></svg>
+          精力<span><i></i></span><b id="stamina-value">100</b>
+        </div>
+      </div>
       <button id="read" class="glass" data-icon="book">翻开书本</button>
       <div id="joystick" aria-label="拖动行走"><i></i></div>
-      <button id="jump" class="glass" aria-label="跳跃">跳跃</button>
+      <button id="jump" class="glass">跳跃</button>
       <div class="telemetry">
+        <div id="descent" class="glass" hidden></div>
         <button id="gear-status" class="glass" hidden></button>
         <button id="errand-guide" class="glass" hidden title="打开冒险手记 (B)"></button>
         <div id="bearing" class="glass">
@@ -120,6 +131,11 @@
       <span id="distance"></span>
     </section>
     <p id="lore"></p>
+    <div id="expedition">
+      <span id="landform-progress"></span>
+      <select id="landform" aria-label="地貌与目标占比" title="郊野地貌目标占比，下车探索可点亮 ✦"></select>
+      <button id="landform-go">俯瞰地貌</button>
+    </div>
     <div class="journals">
       <button id="saints-open" hidden aria-haspopup="dialog">圣辉巡礼</button>
       <button id="adventure-open" aria-haspopup="dialog" title="冒险手记 (B)">✧　冒险手记　›</button>
@@ -132,8 +148,18 @@
       <span id="saints-count"></span><button class="dismiss" aria-label="关闭" data-icon="close"></button>
     </header>
     <div id="saints-sections" role="group" aria-label="巡礼篇章">
-      <button>河谷与群山</button><button>王国奇观</button><button>东境城镇</button>
+      <button>河谷与群山</button><button>王国奇观</button><button>东境城镇</button><button>外郡聚落</button>
     </div>
+    <section id="country-map" hidden>
+      <canvas width="1040" height="1040" aria-label="圣辉王国驿道与聚落，青色三角形标出当前位置"></canvas>
+      <div>
+        <label for="country-place">外郡目的地</label>
+        <select id="country-place"></select>
+        <ul></ul>
+        <small>▲ 当前位置　✦ 已发现</small>
+        <output></output>
+      </div>
+    </section>
     <div id="saints-cards" role="group" aria-label="选择目的地"></div>
     <div id="saints-place"></div>
     <p id="saints-lore" aria-live="polite"></p>
@@ -206,7 +232,9 @@
     <p class="touch-help">拖动环顾，左下摇杆行走，拖出摇杆外圈奔跑。车外可双指缩放。长按弯箭头转向，左右箭头横移，上下箭头升降。长按 ＋ 牵引，松手惰行。长按 − 制动，停稳后再长按可倒车。</p>
     <p class="keyboard-help">拖动环顾，车外用滚轮缩放。WASD 行走，Shift 跑动，Space 跳跃，E 互动。C 开合窗帘，J 音箱，G 旅伴互动或回应击掌。</p>
     <p class="keyboard-help">1 书桌　2 漫步　3 驾驶　4 休息　V 车外　H 隐藏界面<br>W 牵引，松开惰行。S 制动，停稳再按可倒车。空格刹停悬浮。A / D 转向，Q / E 升降，Z / X 横移。也可上下拖左杆控制动力，拖右杆转向、升降。</p>
-    <p>点按 ＋ / − 调整定速。「降落」L 自动寻找附近空地，「选点」F 自选落点。按 M 从航图自动入港。停稳后经车门下车。</p>
+    <p>飞行时也能开车门。选「跳下列车」或在门边按 E，列车会悬停。下落时可以转向，按空格或点「缓降」减速，再按一次恢复下落。落地后可选「返回列车」。</p>
+    <p>落地太快会损失生命，奔跑会消耗精力。精力耗尽时改为步行，恢复到 25 点就能再跑。生命和精力都会逐渐恢复。</p>
+    <p>点按 ＋ / − 调整定速。「降落」L 自动寻找附近空地，「选点」F 自选落点。按 M 从航图自动入港。</p>
     <a href="/digital-study/">返回云天幻境</a>
   </dialog>
   <dialog class="panel" id="online" aria-labelledby="online-title">

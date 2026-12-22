@@ -47,9 +47,17 @@ export function flightSnapshot(t) {
   return s;
 }
 
+// Freeze at the pilot's last position. No residual inputs, automatic approach
+// or cruise target should start the train moving when the last rider returns.
+export function hoverFlight(flight) {
+  return {...flight,governor:true,speed:0,drift:0,climb:0,target:0,handle:0,power:0,brake:0,
+    lift:0,steer:0,pitch:0,roll:0,acceleration:0,stoppingDistance:0};
+}
+
 export function playerSnapshot(motion) {
   const b=motion.body,field=b.mode==='field',passing=motion.transitioning && !field;
   const p=field?motion.location():passing?motion.eye:b;
   return {mode:passing?'walk':b.mode,x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch??b.pitch,
-    speed:passing?2.1:b.speed,grounded:b.grounded,running:b.running,passing};
+    speed:passing?2.1:b.speed,grounded:b.grounded,running:b.running,passing,
+    ...(b.dropping && {dropping:true,gliding:b.gliding,verticalVelocity:b.verticalVelocity})};
 }

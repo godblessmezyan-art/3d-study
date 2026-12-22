@@ -7,6 +7,7 @@ import {hall} from '../rooms/plan.js';
 import {randomAt} from '../atlas.js';
 import {canopyMaterial} from '../wildlife/canopy.js';
 import {crownSprays} from './grove.js';
+import {countryInstances} from '../country/instances.js';
 
 const tints={Limestone:[2.35,2.24,2.04],Slate:[.13,1.29,2.15],Ashlar:[1.52,1.4,1.21]};
 const distances={lamp:210,stall:285,ledge:340,guild:555,chalet:565,lotus:408,wall:630,
@@ -32,6 +33,7 @@ export function createMarches(scene,palette,light,compile) {
 function district(scene,palette,light,places,status,url,compile) {
   const stats=scene.userData.terrain;
   const root=new T.Group(),stamp=new T.Object3D(),color=new T.Color();
+  const country=status==='marches'?countryInstances(root,1):null;
   const materials=new Set(),geometry=new Set(),batches=[];
   let trim,homes,leaves,dead=false;
   stats[status]='unloaded';
@@ -73,7 +75,9 @@ function district(scene,palette,light,places,status,url,compile) {
         geometry.add(sprays.geometry);
         group.add(sprays);
       }
-      for(const part of primitives(node,key==='chalet'?homes:trim,geometry)) {
+      const shared=primitives(node,key==='chalet'?homes:trim,geometry);
+      country?.install(key,shared,fine);
+      for(const part of shared) {
         const mesh=new T.InstancedMesh(part.geometry,part.material,rows.length);
         if(fine) mesh.layers.set(1);
         mesh.userData.ids=rows.map(p=>p.id);
@@ -104,6 +108,7 @@ function district(scene,palette,light,places,status,url,compile) {
     stats[status]='ready';
   }
   function release() {
+    country?.release();
     for(const m of materials) {light.unbind(m);m.dispose();}
     for(const g of geometry) g.dispose();
     root.traverse(o=>{if(o.isInstancedMesh) o.dispose();});
@@ -119,7 +124,7 @@ function district(scene,palette,light,places,status,url,compile) {
   }
   return {
     update(p,ox,oz,night,low,time,hour=20) {
-      let nearest=Infinity;
+      let nearest=country?country.distance(p):Infinity;
       for(const place of places)
         nearest=Math.min(nearest,Math.hypot(p.x-place.x,p.z-place.z));
       if(nearest>1080) {
@@ -141,6 +146,7 @@ function district(scene,palette,light,places,status,url,compile) {
       if(stats[status]!=='ready') return 0;
       if(!root.parent) scene.add(root);
       root.position.set(-ox,0,-oz);
+      country?.update(p,low);
       leaves?.update(time,ox,oz);
       homes.userData.hour.value=hour;
       homes.emissiveIntensity=trim.emissiveIntensity=.17+night*3.33;

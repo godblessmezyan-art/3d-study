@@ -1,5 +1,5 @@
 import {places,fixtures,inRange,occupied,interactCabin,newCabin,newRider,advanceClock,dawn} from './cabin.js';
-import {snapshotBuffer,flightKeys,flightSnapshot,playerSnapshot} from './snapshots.js';
+import {snapshotBuffer,flightKeys,flightSnapshot,hoverFlight,playerSnapshot} from './snapshots.js';
 
 const $=id=>document.getElementById(id);
 const ease=x=>x*x*(3-2*x);
@@ -14,7 +14,7 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
   let wasResting=false,lastClock=0;
   const active=()=>client.connected && shared;
   const pilot=()=>!shared || cabin.pilot===me.id;
-  const locked=()=>shared && (!client.connected || cabin.people.some(p=>p.field));
+  const locked=()=>world()?.motion.body.mode==='field' || (shared && (!client.connected || cabin.people.some(p=>p.field)));
   const canDrive=()=>pilot() && !locked();
   const other=()=>cabin.people.find(p=>p!==me && !p.away);
   const taken=id=>occupied(cabin,id,me.id);
@@ -89,6 +89,13 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
     pending=null;
     if(me.place || me.rest)command('stand');
   }
+  function disembark() {
+    if(shared && !active())return notice('正在重连，请稍后再试');
+    leave();
+    if(!drive.train.landed)drive.adopt(hoverFlight(flightSnapshot(drive.train)));
+    move('field');
+    sendState(true);
+  }
   function visit(id,mode=places[id].mode,done) {
     if(me.rest || (shared && !active()))return;
     if(taken(id))return notice(places[id].label+'已被占用');
@@ -139,9 +146,17 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
     me=cabin.people.find(p=>p.id===client.id);
     lastClock=performance.now();
     applyFixtures(welcome?{}:old.fixtures,welcome?{}:old.entrances);
-    if(welcome || wasPilot!==pilot()) {
+    if(welcome || wasPilot!==pilot() || event.action==='disembark') {
       flights.reset();
-      if(event.flight)drive.adopt(event.flight);
+      if(event.flight) {
+        // A passenger can already be falling when the pilot's final frame
+        // arrives. Keep the world pose across that last correction.
+        const motion=world()?.motion;
+        const outside=!welcome && motion?.body.mode==='field' && !motion.transitioning;
+        const position=outside && playerSnapshot(motion);
+        drive.adopt(event.flight);
+        if(position)motion.restore(position,true);
+      }
       else if(!pilot())drive.stop();
     }
     if(welcome) {
@@ -163,7 +178,7 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
   function update(dt,hour,cycle,ready) {
     const now=performance.now();
     if(ready && canDrive())drive.update(dt);
-    else if(active() && !pilot()) {
+    else if(active() && !pilot() && !locked()) {
       const s=flights.sample(now);
       if(s)Object.assign(drive.train,s,{heading:Math.round(360-s.yaw*180/Math.PI)%360});
     }
@@ -212,7 +227,7 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
       $('eyelids').hidden=true;
     }
   }
-  return {handle,update,sendState,command,visit,choose,leave,taken,canDrive,resetScene,
+  return {handle,update,sendState,command,visit,choose,leave,disembark,taken,canDrive,resetScene,
     get rest(){return me.rest;},get companionRest(){return other()?.rest;},
     get shared(){return shared;},get cabin(){return cabin;},get me(){return me;},
     get pending(){return !!pending;}};

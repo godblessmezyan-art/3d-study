@@ -56,9 +56,20 @@ const stopped = () => train.landed;
 const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking) return;
   if(!life.canDrive())return notice('请先坐到驾驶座，并等旅伴上车');
+  if(view==='landform'){
+    drive.overlook(region);
+    if(mode==='view')motion.go('view',true);
+    else go('view');
+    const cave=region.key==='cave';
+    motion.drag(cave?.94:1.06,cave?.4:.36);
+    motion.zoom(cave?29:36);
+    if(cave)return notice('溶洞 · 按 L 降落，从车头前方进入洞内');
+    const marine=region.key==='sea'||region.key==='fjord';
+    return notice(region.name+(marine?' · 沿水面低飞 90 米以下可完成考察':' · 下车探索可点亮航图中的地貌记录'));
+  }
   if(view==='landmark') {
     const stop=region.stop,portrait=innerWidth<innerHeight;
-    const lift=({city:54,mount:34,lotus:46,skybridge:34,port:32,fort:29})[region.key]??23;
+    const lift=region.country?region.radius*.62:({city:54,mount:34,lotus:46,skybridge:34,port:32,fort:29})[region.key]??23;
     drive.overlook({...stop,y:region.y+region.height*.43+lift+(portrait?17:0)});
     if(mode==='view') motion.go('view',true);
     else go('view');
@@ -293,10 +304,10 @@ const actions = {
   quick:['bed','快速休息'],sleep:['dawn','睡到清晨'], resume:['book','继续阅读'], read:['book','阅读'],
 };
 function near() {
-  if(mode==='field' && motion.crossing) return null;
+  if(mode==='field' && !motion.onFoot) return null;
   if(mode==='field' && motion.atPier) return 'ferry';
   if (mode==='field') {
-    if(motion.distance<3.55) return 'board';
+    if(motion.canBoard) return 'board';
     const p=motion.location();
     const action=world.rooms.action(p);
     if(action)return action;
@@ -312,13 +323,18 @@ function near() {
   if(motion.transitioning || life.pending)return null;
   return nearby(motion.body) || (world?.peerClose()?'coop':null);
 }
+function label(id) {
+  if(id==='exit' && !stopped())return '跳下列车';
+  if(id==='return' && !stopped())return '返回列车';
+  return actions[id][1];
+}
 function prompt(id) {
   if(id in doors)return [world[id+'Open']?'关':'开',id==='bedDoor'?'卧室门':'驾驶舱门'].join('');
   if(id==='lamp')return world.lampOn?'关床头灯':'开床头灯';
   if(id==='curtains')return world.curtainsClosed?'拉开窗帘':'合上窗帘';
   if(id==='bed')return '躺下休息';
   if(places[id])return places[id].label+(life.taken(id)?' · 有人':' · 坐下');
-  return actions[id][1];
+  return label(id);
 }
 function controls() {
   const nearby=near();
@@ -342,7 +358,7 @@ function controls() {
   $('ask-wake').hidden=!life.companionRest;
   root.classList.toggle('passenger',!life.canDrive());
   $('hour').disabled=$('cycle').disabled=life.shared;
-  const outside=mode==='field'&&!motion.crossing;
+  const outside=mode==='field' && motion.onFoot;
   const extra=outside && !['relic','errand','encounter'].includes(nearby)?
     nearby!=='innBoard' && book.context(motion.location())?'errand':currentMarket(motion.location())?'market':'journal':null;
   const buttons = {
@@ -353,12 +369,12 @@ function controls() {
     lounge:['look',online.paired?'coop':'music','walk','seat','bed','curtains'],
     cab:['seat','walk','view','cabDoor','door'],
     bed:['sleep','quick','lamp','walk','curtains'],
-    view:['back','cab',stopped()?'door':'map'],
-    door:[stopped()?'exit':'land','walk','seat','cab','curtains'],
-    field:[nearby,nearby==='restInn'?'quick':null,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
+    view:['back','cab','door',!stopped()?'map':null],
+    door:['exit',!stopped() && life.canDrive()?'land':null,'walk','seat','cab','curtains'],
+    field:motion?.body.dropping?[]:[nearby,nearby==='restInn'?'quick':null,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
   }[mode];
   const closed=world?.curtainsClosed;
-  const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+closed+world?.cabDoorOpen+world?.bedDoorOpen+world?.lampOn;
+  const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+stopped()+closed+world?.cabDoorOpen+world?.bedDoorOpen+world?.lampOn;
   if (menu===key) return;
   menu=key;
   $('tour').replaceChildren(...names.map(name=>{
@@ -374,7 +390,7 @@ function controls() {
       b.title=verb+'窗帘 (C)';
       b.setAttribute('aria-label',verb+'窗帘');
       b.innerHTML=icon(closed?'drawn':'curtains')+'<span><span class="verb">'+verb+'</span>窗帘</span>';
-    } else b.innerHTML=icon(actions[name][0])+actions[name][1];
+    } else b.innerHTML=icon(actions[name][0])+label(name);
     b.onclick=()=>act(name);
     return b;
   }));
@@ -423,34 +439,43 @@ function act(name) {
   if(name==='land') return beginLanding();
   if(name==='sleep'||name==='quick')return life.command(name,mode==='field'?'inn':undefined);
   if(name==='return') {
+    if(!motion.onFoot)return;
+    if(!stopped()) {
+      move('walk',true);
+      life.sendState(true);
+      return notice('已返回车厢');
+    }
     motion.go('field',true);
     motion.drag(-Math.PI,0);
     return;
   }
   if(name==='board') {
-    if(motion.distance>3.55) return;
+    if(!motion.canBoard) return;
     return go('walk');
   }
   if(name==='exit') {
-    if(!stopped()) return act('stop');
-    if(motion.transitioning || Math.abs(motion.eye.z-3)>.5) {
+    if(mode!=='door')return;
+    if(!motion.canExit) {
       pendingExit=true;
       return;
     }
-    go('field');
+    pendingExit=false;
+    life.disembark();
+    if(mode!=='field')return;
+    if(motion.body.dropping)return notice(touch.matches?'摇杆控制方向，右下角切换缓降':'WASD 调整方向，空格切换缓降');
     notice(touch.matches?'左下摇杆行走，靠近车门上车':'WASD 行走，靠近车门按 E 上车');
     return;
   }
-  if(name==='door' && !stopped()) notice('车门已锁定，降落后才可下车');
+  if(name==='door' && !stopped()) notice(touch.matches?'跳下后列车会悬停，落地后可返回':'按 E 跳下，列车会悬停等你回来');
   go(name);
   if(name==='walk') notice(touch.matches?'左下摇杆行走，拖动环顾':'WASD 行走，Shift 跑动，Space 跳跃，E 互动');
   if(name==='view') notice(touch.matches?'拖动环绕列车，双指缩放':'拖动环绕列车，滚轮缩放');
 }
 function interact() {
-  if(motion.crossing) return;
+  if(mode==='field' && !motion.onFoot)return;
   if(mode==='seat') return openBook();
   if(mode==='cab') return beginLanding();
-  act(near() || ({lounge:'music',bed:'sleep',door:stopped()?'exit':'land',view:'back',look:'seat'})[mode] || 'walk');
+  act(near() || ({lounge:'music',bed:'sleep',door:'exit',view:'back',look:'seat'})[mode] || 'walk');
 }
 // Following a camera drag, touch browsers can suppress the synthetic click.
 // Commit on release inside the same prompt, and leave keyboard activation intact.
@@ -638,7 +663,7 @@ function keyboard(e) {
   if(code==='KeyF' && !e.repeat && mode==='cab') return openLandingChart();
   if(code==='Space') {
     e.preventDefault();
-    if(!e.repeat && (mode==='walk' || mode==='field')) return motion.jump();
+    if(mode==='walk' || mode==='field')return !e.repeat && motion.jump();
     if(!e.repeat && !stopped() && life.canDrive()) drive.stop();
     return;
   }
@@ -767,10 +792,26 @@ joy.onlostpointercapture=()=>{
 function hud() {
   const signed=Math.round(train.speed*3.6), speed=Math.abs(signed), goal=Math.round(Math.abs(train.target)*3.6);
   const update=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
+  const b=motion.body;
+  $('vitals').hidden=!['walk','field','door'].includes(mode) && b.health===100 && b.stamina===100;
+  for(const id of ['health','stamina']) {
+    const gauge=$(id),value=String(Math.ceil(b[id]));
+    if(gauge.getAttribute('aria-valuenow')===value)continue;
+    gauge.setAttribute('aria-valuenow',value);
+    gauge.style.setProperty('--fill',value/100);
+    update(id+'-value',value);
+  }
+  $('stamina').classList.toggle('exhausted',b.exhausted);
+  root.classList.toggle('dropping',b.dropping);
+  $('descent').hidden=!b.dropping;
+  update('jump',b.dropping?(b.gliding?'取消缓降':'缓降'):'跳跃');
+  if(b.dropping) {
+    update('descent',(b.gliding?'缓降':'下落')+'　↓ '+Math.round(-b.verticalVelocity)+' m/s　离地 '+Math.max(0,Math.ceil(b.y-b.floorY))+' m');
+  }
   const region=chart.update();
   book.update();
   update('place',mode==='field'?world.rooms.inside(motion.location())?.name??region.name:region.name);
-  update('speed',mode==='field'? Math.ceil(motion.distance)+' m · 车门' : '世界航图  ·  '+(train.landed?'停泊':speed+' km/h'));
+  update('speed',mode==='field'? Math.ceil(motion.distance)+' m · '+(stopped()?'车门':'悬停列车') : '世界航图  ·  '+(train.landed?'停泊':speed+' km/h'));
   if(train.governor) {
     const still=!speed;
     update('throttle',train.target<-.01?'倒车':Math.abs(train.target)<.01?(still?'悬停':'制动'):'巡航');
@@ -796,7 +837,7 @@ function hud() {
     update('clock',String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour*60%60)).padStart(2,'0'));
   }
   if(mode==='seat') root.classList.toggle('turned',Math.abs(motion.body.yaw-1.45)+Math.abs(motion.body.pitch+.177)>.13);
-  if(pendingExit && !motion.transitioning && Math.abs(motion.eye.z-3)<.5) act('exit');
+  if(pendingExit && motion.canExit)act('exit');
   controls();
   worldDebug.update();
 
@@ -834,11 +875,19 @@ function tick(now) {
   time+=dt;
   try {
     const arrival=world.adventure.tick($('adventure').open?0:dt,
-      mode==='field' && !motion.crossing?motion.location():null);
+      motion.onFoot?motion.location():null);
     if(arrival)notice(arrival);
     const freightTime=world.adventure.advance(dt,hour);
     pack.update();
+    const {dropping,health}=motion.body;
     const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);
+    if(motion.body.dropBlocked) {
+      move('walk',true);
+      notice('附近没有安全落脚点，已返回车厢');
+    } else if(dropping && !motion.body.dropping) {
+      const lost=Math.round(health-motion.body.health);
+      notice(lost>0?'落地过快，生命 −'+lost+' · 下次可用缓降':'平稳落地 · 可随时返回列车');
+    }
     if(world.failed) throw new Error('Terrain worker failed');
     if(drawn) {
       lastDraw=now;

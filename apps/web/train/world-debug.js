@@ -2,6 +2,8 @@
 // F3 opens this panel. ?debug=1 keeps it open on startup for capture runs.
 
 import {ground,WATER} from './land.js';
+import {names as landforms} from './geology/landforms.js';
+import {seed as terrainSeed} from './country/plan.js';
 import {zones} from './valley/regions.js';
 const $ = (selector, root) => root.querySelector(selector);
 
@@ -88,7 +90,8 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
       const map=document.createElement('canvas');
       map.width=map.height=size;
       const ctx=map.getContext('2d');
-      const nodes=stage.roads.flatMap(r=>r.points).filter(([x])=>!network || (east?x>=1100:x<=1280));
+      const routes=stage.roads.filter(r=>!r.country);
+      const nodes=routes.flatMap(r=>r.points).filter(([x])=>!network || (east?x>=1100:x<=1280));
       const x=nodes.map(p=>p[0]),z=nodes.map(p=>p[1]);
       const cx=(Math.max(...x)+Math.min(...x))/2,cz=(Math.max(...z)+Math.min(...z))/2;
       const scale=(size-76)/Math.max(Math.max(...x)-Math.min(...x),Math.max(...z)-Math.min(...z));
@@ -99,7 +102,7 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
         ctx.fillRect(i,j,5,5);
       }
       ctx.lineCap='round';
-      for(const r of stage.roads) {
+      for(const r of routes) {
         const water=r.kind==='ferry', stone=r.kind==='bridge'||r.key==='causeway';
         ctx.strokeStyle=water?'#76fff0':stone?'#fff7da':'#e9b75c';
         ctx.setLineDash(water?[4,7]:[]);
@@ -128,6 +131,7 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
         ctx.fillText(name,left,b+dy);
       }
       for(const s of stage.settlements) {
+        if(s.country)continue;
         if(network && Boolean(s.town)!==east) continue;
         for(const p of s.lots??[]) {
           const [a,b]=point(p.x,p.z);
@@ -200,10 +204,10 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
     if (readout) {
       const lines = [
         `<b>${inspect.world}</b>　<span>${inspect.worldId}</span>`,
-        `生成器 v${inspect.generatorVersion}　Schema v${inspect.schemaVersion}　种子 <code>0x${inspect.seed.toString(16)}</code>`,
+        `生成器 v${inspect.generatorVersion}　世界种子 <code>0x${inspect.seed.toString(16)}</code>　地貌种子 <code>${terrainSeed}</code>`,
         `坐标 ${format(sample.x, 0)} / ${format(sample.z, 0)}　区块 <code>${inspect.chunk.id}</code>　${inspect.chunk.size}m`,
         `区域 ${sample.regionName}　${zones[sample.zone]?.name??(sample.blended?'边界混合':'核心区')}　核心度 ${format(sample.regionCore * 100, 0)}%`,
-        `高程 ${format(sample.height, 1)}m　坡度 ${format(sample.slope, 1)}°　${sample.water ? '水面' : '陆地'}`,
+        `地貌 ${landforms[sample.landform]??'城郊与驿道'}　高程 ${format(sample.height, 1)}m　坡度 ${format(sample.slope, 1)}°　${sample.water ? '水面' : '陆地'}`,
         `水源距离 ${sample.waterDistance == null ? '远' : format(sample.waterDistance, 0) + 'm'}　文明密度 ${format(sample.density * 100, 0)}%　选址评分 ${format(sample.siteScore * 100, 0)}%`,
         `实体 ID 示例 <code>${inspect.entityExample}</code>`,
       ];
@@ -232,7 +236,8 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
         const r=stage.report;
         lines.splice(3,0,
           `<hr><b>圣辉巡礼 · ${stage.landmarks.length} 处地标</b>　${r.valid?'陆路全线连通':r.errors.join(' · ')}`,
-          ...stage.settlements.map(s=>`${s.name} · ${s.lots.length} 栋　${zones[s.zone].name}　选址 ${format(s.score*100,0)}%`),
+          ...stage.settlements.filter(s=>!s.country).map(s=>`${s.name} · ${s.lots.length} 栋　${zones[s.zone].name}　选址 ${format(s.score*100,0)}%`),
+          `外郡聚落 ${stage.settlements.filter(s=>s.country).length} 处　显示河谷与东境详图`,
           `路网 ${format(r.length,0)}m　其中街巷 ${format(r.streetLength,0)}m　新建桥梁 ${r.bridgeCount} 座`,
           `两岸码头 · 乘船 ${format(r.ferry?.distance,0)}m　步行 ${format(r.detour?.distance,0)}m`,
           `金线为道路，白线为桥，青色虚线为渡船，红点为当前位置<hr>`);

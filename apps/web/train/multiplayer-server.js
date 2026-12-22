@@ -4,7 +4,8 @@ import { WORLD_ID } from './atlas.js';
 import { gestures, hands, inviteSeconds, travelerPose, withinReach } from './companions.js';
 
 import {newCabin,newRider,advanceClock,interactCabin,places,unanimous} from './cabin.js';
-import {flightSnapshot} from './snapshots.js';
+import {flightSnapshot,hoverFlight} from './snapshots.js';
+import {sprintSpeed,teaMultiplier} from './vitals.js';
 
 const DEFAULT_ENDPOINT = '/train-multiplayer';
 
@@ -96,8 +97,14 @@ function receive(room,peer,message) {
         }
       }
       const field=state.mode==='field';
-      if(field && !room.flight?.landed)return;
-      if(me.field!==field){me.field=field;sync(room);}
+      if(me.field!==field) {
+        const airborne=field && !room.flight?.landed;
+        if(airborne && (!room.flight || !state.dropping))return;
+        const hold=field && !cabin.people.some(p=>p.field);
+        if(hold && airborne)room.flight=hoverFlight(room.flight);
+        me.field=field;
+        sync(room,hold?{action:'disembark',flight:room.flight}:{});
+      }
       peer.state=state;
       peer.pose=travelerPose(state);
       if(other)send(other,remote(peer));
@@ -264,8 +271,11 @@ function sanitizeState(value,me) {
   } else if(!['walk','field','door','view'].includes(mode))return null;
   if(mode!=='field' && (Math.abs(x)>3.9 || y<0 || y>4 || z< -9 || z>10))return null;
   const moving=mode==='walk'||mode==='field';
-  const speed=moving && Number.isFinite(value.speed)?Math.max(0,Math.min(9.2,value.speed)):0;
+  const speed=moving && Number.isFinite(value.speed)?Math.max(0,Math.min(sprintSpeed*teaMultiplier,value.speed)):0;
+  const dropping=mode==='field' && value.grounded===false && value.dropping===true;
   return {mode,x,y,z,yaw,pitch:Math.max(-1.5,Math.min(1.5,pitch)),speed,place:me.place,rest:me.rest,
     passing:mode==='walk' && value.passing===true,
-    grounded:!moving||value.grounded!==false,running:speed>0 && value.running===true};
+    ...(dropping && {dropping,gliding:value.gliding===true,
+      verticalVelocity:Number.isFinite(value.verticalVelocity)?Math.max(-30,Math.min(0,value.verticalVelocity)):0}),
+    grounded:!moving||value.grounded!==false,running:!dropping && speed>0 && value.running===true};
 }

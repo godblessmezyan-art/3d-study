@@ -3,12 +3,14 @@ import { distance } from './navigation.js';
 import { streetMap } from './heritage/street-map.js';
 import { plainRadius } from './heritage/bounds.js';
 import {createJournal} from './saints/journal.js';
+import {createExploration} from './geology/exploration.js';
 
 export function createChart(drive, player, onDepart, notify, network) {
   const t=drive.train;
   const $=id=>document.getElementById(id);
   const chart=$('route'), plane=$('plane'), found=new Set();
   const journal=createJournal(chart,player,onDepart,notify,network);
+  const exploration=createExploration(chart,player,onDepart,notify);
   try {
     for(const id of JSON.parse(localStorage.getItem('skybound.visited') || '[]')) found.add(id);
   } catch { /* Private session. */ }
@@ -54,6 +56,7 @@ export function createChart(drive, player, onDepart, notify, network) {
   }
   function choose(s) {
     selected=s;
+    exploration.choose(s);
     for(const b of plane.querySelectorAll('button')) b.setAttribute('aria-current',String(s.id===b.dataset.id));
     $('city').textContent=s.capital;
     $('mere-view').hidden=player().walking || s.id!==capitals[0].id;
@@ -92,6 +95,7 @@ export function createChart(drive, player, onDepart, notify, network) {
   function update() {
     const p=player(), area=provinceAt(p.x,p.z), s=area.capital;
     journal.update(p);
+    exploration.update(p,s);
     if(distance(p,s)<260 && Math.abs(p.y-s.y)<136 && s.id!==lastDiscovery && !found.has(s.id)) {
       found.add(s.id);lastDiscovery=s.id;
       try {localStorage.setItem('skybound.visited',JSON.stringify([...found].slice(-1600)));} catch {}

@@ -129,9 +129,32 @@ try {
   duplicate.drop();
   await host.read('peer-left');
   await host.read('life',m=>m.cabin.people.length===1);
-  const replacement=await join().read('welcome');
+  const jumper=join();
+  const replacement=await jumper.read('welcome');
   assert.notEqual(replacement.id,second.id);
   assert.ok(replacement.cabin.people.every(r=>!r.rest));
+  const falling={mode:'field',x:train.x+4,y:train.y-7,z:train.z,grounded:false,
+    dropping:true,gliding:true,verticalVelocity:-7};
+  jumper.send({type:'state',state:falling});
+  const hold=await host.read('life',m=>m.action==='disembark');
+  assert.ok(!hold.flight.landed && hold.flight.speed===0 && hold.flight.target===0);
+  assert.equal(hold.flight.x,pilotFrame.x);
+  host.send({type:'state',state:{...aisle,mode:'seat',y:2},flight:{...pilotFrame,x:999}});
+  await jumper.read('state',m=>m.state.mode==='seat');
+  jumper.drop();
+  await host.read('peer-left');
+  const back=join(replacement.token);
+  const resumed=await back.read('welcome');
+  assert.deepEqual(resumed.flight,hold.flight);
+  assert.ok(resumed.state.gliding && resumed.state.dropping && resumed.state.verticalVelocity===-7);
+  back.send({type:'state',state:{mode:'field',x:train.x+4,y:10,z:train.z,grounded:true,speed:13.8,running:true}});
+  const foot=await host.read('state',m=>m.state.mode==='field' && m.state.grounded);
+  assert.ok(foot.state.speed>13.79 && foot.state.running);
+  back.send({type:'state',state});
+  await host.read('life',m=>m.cabin.people.some(p=>p.id===resumed.id && !p.field));
+  host.send({type:'state',state:{...aisle,mode:'seat',y:2},flight:pilotFrame});
+  assert.deepEqual((await back.read('flight')).flight,pilotFrame);
+  console.log('Passenger drop, held flight, mid-glide reconnect, boosted sprint and flight release OK');
   console.log('Cabin ranges, gate clearance, sleep votes, jitter, frame isolation, seat validation and reconnect expiry OK');
 } finally {
   sockets.forEach(ws=>ws.terminate());

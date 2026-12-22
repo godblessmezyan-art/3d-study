@@ -1,8 +1,11 @@
-import {WORLD_ID} from './atlas.js';
+import {WORLD_ID,SEED} from './atlas.js';
+import country from './country/survey.json' with {type:'json'};
+import {stableEntityId} from './world-config.js';
 
 const MAX_ROOM_LENGTH = 32;
 const ROOM_PATTERN = /^[a-z0-9_-]{1,32}$/i;
 const DEFAULT_NAME = '旅人';
+const mapKey=country.seed===SEED?WORLD_ID:WORLD_ID+'-'+country.seed.toString(16);
 
 function sanitizeRoom(value) {
   const room = String(value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, MAX_ROOM_LENGTH);
@@ -20,11 +23,14 @@ function localRoom() {
 // The legacy relay echoes its 32-character room key but has no world field.
 // Separate map generations before signalling, keeping invite links human-readable.
 export async function relayRoom(room) {
-  const prefix=WORLD_ID.toUpperCase()+'_';
+  const prefix=mapKey.toUpperCase()+'_';
   if(prefix.length+room.length<=MAX_ROOM_LENGTH)return prefix+room;
   // Shorten only long invitations. Local HTTP on a LAN can lack Web Crypto.
   // There the version-aware server must attest the world in its welcome.
-  if(!globalThis.crypto?.subtle)return room;
+  if(!globalThis.crypto?.subtle){
+    if(mapKey===WORLD_ID)return room;
+    return stableEntityId({regionId:mapKey,entityType:'room',localOrdinal:room}).toUpperCase();
+  }
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(prefix+room));
   return 'H'+Array.from(new Uint8Array(digest,0,15),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
 }
@@ -50,7 +56,7 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
   let lastSent = 0;
   let destroyed = false, attempt = 0, heartbeat=0, lastReply=0, token='';
   function ticket(value) {
-    const key='skybound.ticket.'+WORLD_ID+'.'+room;
+    const key='skybound.ticket.'+mapKey+'.'+room;
     try {
       if(value===undefined)return sessionStorage.getItem(key);
       if(value)sessionStorage.setItem(key,value);

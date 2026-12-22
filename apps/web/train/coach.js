@@ -850,7 +850,7 @@ export function createCoach(daylight) {
     draw = reduced ? +curtainsClosed : T.MathUtils.clamp(draw+(curtainsClosed ? 1 : -1)*dt*1.25,0,1);
     curtains.morphTargetInfluences[0] = T.MathUtils.smoothstep(draw,0,1);
     ties.visible = draw < .08;
-    open = T.MathUtils.clamp(open+(doorOpen ? 1 : -1)*dt*1.74,0,1);
+    open = reduced ? +doorOpen : T.MathUtils.clamp(open+(doorOpen ? 1 : -1)*dt*1.74,0,1);
     door.position.x = .129*T.MathUtils.smoothstep(open,0,.21);
     door.position.z = 1.29*T.MathUtils.smoothstep(open,.14,1);
     steps.visible = open > 0;
@@ -868,7 +868,8 @@ export function createCoach(daylight) {
     for(const {map} of Object.values(materials)) if(map?.isCanvasTexture) renderer.initTexture(map);
     renderer.initTexture(materials.metal.roughnessMap);
   }
-  return {group,radio,cabDoor,bedDoor,
+  return {group,radio,door,cabDoor,bedDoor,
+    get entranceOpen(){return open>.9;},
     set paint(color){materials.livery.color.setHex(color);},
     get paint(){return materials.livery.color.getHex();},
     set lamp(v){lamp=v;},get lamp(){return lamp;},get glow(){return glow;},

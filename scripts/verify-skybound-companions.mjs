@@ -3,14 +3,16 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import WebSocket from '../apps/web/node_modules/ws/index.js';
 import {attachMultiplayer} from '../apps/web/train/multiplayer-server.js';
-import {WORLD_ID} from '../apps/web/train/atlas.js';
+import {WORLD_ID,SEED} from '../apps/web/train/atlas.js';
+import country from '../apps/web/train/country/survey.json' with {type:'json'};
 import {createMovement} from '../apps/web/train/movement.js';
 import {travelerPose,withinReach} from '../apps/web/train/companions.js';
 
 import {compatibleWelcome,relayRoom} from '../apps/web/train/multiplayer.js';
 
 const invite='FRIENDS', scoped=await relayRoom(invite);
-assert.equal(scoped,WORLD_ID.toUpperCase()+'_'+invite);
+const suffix=country.seed===SEED?'':'-'+country.seed.toString(16);
+assert.equal(scoped,(WORLD_ID+suffix).toUpperCase()+'_'+invite);
 assert.ok(compatibleWelcome({room:scoped},scoped,invite));
 assert.ok(compatibleWelcome({room:scoped,world:WORLD_ID},scoped,invite));
 assert.ok(!compatibleWelcome({room:scoped,world:'obsolete'},scoped,invite));

@@ -142,6 +142,33 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #joystick {display:none;position:absolute;left:var(--side);bottom:max(5vh,env(safe-area-inset-bottom));width:110px;height:110px;border:1px solid #ffdf9966;border-radius:50%;background:#14232966;pointer-events:auto;touch-action:none;place-items:center}
 #joystick i {width:46%;height:46%;border-radius:50%;background:#ffe9ba4a;border:1px solid #fff6;pointer-events:none}
 #jump {display:none;position:absolute;right:var(--side);bottom:max(5vh,env(safe-area-inset-bottom));min-width:76px;min-height:44px;padding:0 14px;border-radius:24px;pointer-events:auto;color:var(--gold);letter-spacing:.08em}
+#train.dropping #jump {display:flex;min-width:108px;border-color:var(--gold);background:#174847ed}
+#train.dropping #tour,.glancing #vitals,.limited #vitals {display:none}
+#descent {color:#ffebbd;padding:8px 16px;font-size:14px;font-variant-numeric:tabular-nums}
+#vitals {
+  position:absolute;left:var(--side);top:calc(max(3.6vh,env(safe-area-inset-top)) + 74px);
+  border-radius:15px;padding:9px 13px;width:210px;font-size:12px;color:#ffefcf;
+}
+#health {--tone:#ff887b}
+#stamina {--tone:#72e1c3;margin-top:5px}
+#stamina.exhausted {--tone:#efbf74}
+#vitals [role=meter] {display:flex;align-items:center;gap:7px;line-height:16px;white-space:nowrap}
+#vitals svg {width:15px;height:15px;fill:var(--tone)}
+#vitals span {flex:1;overflow:hidden;height:6px;background:#ffffff26;border-radius:5px}
+#vitals i {display:block;height:100%;background:var(--tone);transform:scaleX(var(--fill,1));transform-origin:left}
+#vitals b {width:3ch;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:960px),(max-height:550px) {
+  #vitals:not([hidden]) {
+    display:flex;gap:14px;width:min(354px,94vw);left:50%;transform:translateX(-50%);
+    top:calc(max(3.6vh,env(safe-area-inset-top)) + 68px);padding:6px 10px;
+  }
+  #vitals [role=meter] {flex:1;gap:4px;margin:0}
+  #vitals:not([hidden]) ~ .telemetry {margin-top:38px}
+  #train:has(#vitals:not([hidden])) #trail-guide {margin-top:38px}
+}
+@media(max-width:760px),(max-height:550px) {
+  #vitals:not([hidden]) {top:calc(max(2.5vh,env(safe-area-inset-top)) + 48px)}
+}
 .panel {
   width:min(91vw,468px); max-height:88dvh; padding:24px; border-radius:18px;
   background:linear-gradient(155deg,#1a2a3dfc,#0b131ffc); box-shadow:0 10px 80px #090f1b8a;
@@ -300,6 +327,10 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #port h2 {color:var(--cream);font-size:21px}
 #wonder {font-size:12px;color:#d8c495}
 #route #lore {margin:8px 0 18px}
+#expedition {display:flex;align-items:center;gap:10px;margin:-5px 0 18px;color:#c2d9d7;font-size:13px}
+#route.local #expedition {display:none}
+#expedition select {flex:1;min-width:0;border:1px solid var(--edge);border-radius:7px;color:#f4e3bb;background:#132e36}
+#expedition button {padding:9px 12px;border:1px solid var(--edge);border-radius:20px;color:var(--gold)}
 #saints-open {
   display:block;width:100%;text-align:left;margin:-6px 0 14px;padding:10px 15px;border-radius:8px;
   border:1px solid #e8c7864d;color:#ffe0a7;background:linear-gradient(108deg,#92734b42,#79634c13);font-size:14px;
@@ -311,7 +342,22 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #saints header small {color:#dcbc82;letter-spacing:.15em;font-size:11px}
 #saints h2 {margin-top:5px}
 #saints-count {margin-left:auto;margin-right:20px;color:#e2cb98;font-size:13px}
-#saints-sections {display:flex;gap:25px;border-bottom:1px solid var(--edge);margin:-4px 0 17px}
+#saints-sections {display:flex;flex-wrap:wrap;gap:25px;border-bottom:1px solid var(--edge);margin:-4px 0 17px}
+#country-map:not([hidden]) {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(240px,1fr);align-items:center;gap:22px}
+#country-map canvas {width:100%;max-width:385px;justify-self:center;cursor:crosshair;border-radius:12px;background:radial-gradient(ellipse,#244b46,#0a222c);border:1px solid var(--edge)}
+#country-map label {color:#f3d697;font:19px var(--serif)}
+#country-map select {display:block;width:100%;margin:12px 0 18px;border:1px solid var(--edge);color:var(--cream);background:#132e36;border-radius:8px;padding:11px;font:14px var(--serif)}
+#country-map ul {list-style:none;padding:0;display:flex;gap:12px 18px;flex-wrap:wrap;color:#d6e3df;font-size:13px}
+#country-map li::before {content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dot);margin-right:7px}
+#country-map li:nth-child(-n+2)::before {border-radius:0}
+#country-map small {display:block;margin-top:16px;color:#a9c9cc}
+#country-map output {display:block;margin-top:8px;color:#a9c9cc;font:12px var(--serif);font-variant-numeric:tabular-nums}
+@media(max-width:630px){
+  #country-map:not([hidden]) {grid-template-columns:1fr;gap:12px}
+  #country-map select {margin:0 0 7px}
+  #country-map :is(label,small) {display:none}
+  #country-map ul {margin:0;gap:6px 10px;font-size:12px}
+}
 #saints-sections button {font-size:14px;color:#b5c6ce;border-radius:0;border-bottom:2px solid transparent;padding:6px 0 10px}
 #saints-sections [aria-pressed=true] {color:#ffe2ac;border-color:#e6bc77}
 #saints-cards {display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -331,7 +377,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #saints #saints-go {background:linear-gradient(120deg,#ffebba,#d7ae6d);color:#24201b}
 @media (max-width:560px) {
   #saints {padding:16px}
-  #saints-sections {gap:18px}
+  #saints-sections {gap:4px 12px}
   #saints-sections button {font-size:13px}
   #saints-cards.towns {grid-template-columns:1fr}
   #saints-cards.towns button {aspect-ratio:2.12}
@@ -408,6 +454,10 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 }
 @media(max-width:540px){
   #route {padding:15px 12px}
+  #route .map-tools {gap:9px;white-space:nowrap;font-size:12px}
+  #route #continent {letter-spacing:.06em}
+  #expedition {gap:6px;font-size:12px}
+  #expedition button {padding:10px}
   #plane button {font-size:13px;letter-spacing:.04em;padding:5px}
   #plane button small {font-size:10px}
   #plane {height:clamp(262px,39vh,330px)}
