@@ -58,6 +58,7 @@ export function playerSnapshot(motion) {
   const b=motion.body,field=b.mode==='field',passing=motion.transitioning && !field;
   const p=field?motion.location():passing?motion.eye:b;
   return {mode:passing?'walk':b.mode,x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch??b.pitch,
+    revision:b.combatRevision??0,
     speed:passing?2.1:b.speed,grounded:b.grounded,running:b.running,passing,
     ...(b.dropping && {dropping:true,gliding:b.gliding,verticalVelocity:b.verticalVelocity})};
 }

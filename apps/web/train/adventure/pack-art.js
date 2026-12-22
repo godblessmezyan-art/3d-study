@@ -8,7 +8,22 @@ export const enamel=`<svg class="pack-defs" width="0" height="0" aria-hidden="tr
   <linearGradient id="signal" x2="0" y2="1"><stop stop-color="#63ffe9" stop-opacity=".75"/><stop offset="1" stop-color="#77a4de" stop-opacity="0"/></linearGradient>
 </defs></svg>`;
 const star='<path d="m0 -11 2 8 6 3-6 2-2 9-2-9-6-2 6-3Z" fill="#fff3b8" stroke="none"/>';
+const blade=(scale=1,offset=0)=>`<g transform="translate(${offset} 0) rotate(38 48 48) translate(48 54) scale(${scale})">
+  <path d="M-3 24V1H3V24Z" fill="url(#oxblood)"/><path d="M-6 0L-7 -33L0 -54L7 -33L6 0Z" fill="#aed6f0"/>
+  <path d="M0 -49V1" stroke="#346386" stroke-width="3"/><path fill="url(#brass)" d="M-20 -10L0 0L20 -10L15 3L0 8L-15 3ZM-5 24L0 31L5 24L0 19Z"/><path d="M-5 0L0 -8L5 0L0 6Z" fill="url(#jade)"/></g>`;
+const crown=color=>'<path d="M19 64 10 26 34 43 48 13 62 43 86 26 77 64Z" fill="'+color+'" stroke="url(#brass)" stroke-width="4"/><path d="M19 66H77L74 77H22Z" fill="url(#brass)"/><g transform="translate(48 46) scale(1.25)">'+star+'</g>';
 const items={
+  山岳之冠:crown('#526b89'),烬翼之冠:crown('url(#oxblood)'),群星之冕:crown('url(#jade)'),
+  泰坦岩芯:'<path d="M10 55 23 25 52 15 80 33 85 62 54 83 25 78Z" fill="#425b73"/><path d="M23 25 43 46 31 55 54 83 57 54 80 33 49 42Z" fill="#ff9157"/>',
+  霜牙:'<path d="M21 15Q51 36 38 83Q71 58 73 17Q48 8 21 15" fill="#b5e2fa"/><path d="M28 22 69 25M35 30 65 33" stroke-width="4"/>',
+  熔金龙鳞:'<path d="M48 8Q101 56 48 87Q-5 56 48 8Z" fill="url(#oxblood)"/><path d="M46 23 24 51 48 78 71 51Z" fill="#e56531"/><path d="M48 33 61 52 48 73Z" fill="url(#brass)"/>',
+  千年树心:'<path d="M16 31Q10 3 48 26Q86 3 80 31Q82 60 48 83Q14 60 16 31Z" fill="url(#jade)"/><path d="M48 83V27M48 47 29 31M48 59 70 37" fill="none" stroke-width="4"/>',
+  神器碎片:'<path d="M46 7 70 39 51 48 38 84 24 36Z" fill="url(#jade)"/><path d="M46 7 45 33 26 36M45 33 70 39M45 33 38 84M70 55 83 61 58 83Z" fill="#94fff0"/>',
+  sword:blade(.93),great:blade(1.13),dual:blade(.76,-12)+blade(.76,12),
+  bow:'<path d="M14 24Q49 8 63 33Q89 48 72 82" stroke="url(#brass)" stroke-width="7" fill="none"/><path d="M14 24L72 82M18 78L80 16L67 20L76 28L80 16" fill="none"/>',
+  staff:'<path d="M20 81L63 33" stroke="url(#brass)" stroke-width="7"/><circle cx="65" cy="30" r="17" fill="url(#jade)" stroke-width="4"/><g transform="translate(65 30)">'+star+'</g>',
+  spear:'<path d="M14 82L62 34" stroke="url(#brass)" stroke-width="6"/><path d="M84 12L68 43L53 46L55 31Z" fill="#cdf0fc"/><path d="M60 36L77 19" stroke="#326181"/>',
+  shield:'<path d="M48 11L78 22Q79 68 48 84Q17 68 18 22Z" fill="url(#jade)" stroke="url(#brass)" stroke-width="6"/><g transform="translate(48 44) scale(2.1)">'+star+'</g>',
   parcel:`<path fill="url(#oxblood)" d="M14 36 44 23l38 12-2 38-31 13-34-12Z"/>
     <path fill="#b5643d" d="m14 36 35 11v39L15 74Z"/><path fill="#dc9451" d="m14 36 30-13 38 12-33 12Z"/>
     <path d="m30 79-1-38 31-13m7 50V40L31 28M15 46l34 11 32-12" fill="none" stroke="url(#brass)" stroke-width="5"/>

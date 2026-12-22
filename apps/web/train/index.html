@@ -56,7 +56,11 @@
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 1h6l-5.4 7H17L6 19l2.4-8H3Z"/></svg>
           精力<span><i></i></span><b id="stamina-value">100</b>
         </div>
+        <div id="mana" role="meter" aria-label="魔力" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
+          魔力<span><i></i></span><b id="mana-value">100</b>
+        </div>
       </div>
+      <div id="combat" hidden></div>
       <button id="read" class="glass" data-icon="book">翻开书本</button>
       <div id="joystick" aria-label="拖动行走"><i></i></div>
       <button id="jump" class="glass">跳跃</button>
@@ -136,6 +140,7 @@
       <select id="landform" aria-label="地貌与目标占比" title="郊野地貌目标占比，下车探索可点亮 ✦"></select>
       <button id="landform-go">俯瞰地貌</button>
     </div>
+    <button id="arena-view" hidden>日冕骑士竞技场　·　俯瞰南门　›</button>
     <div class="journals">
       <button id="saints-open" hidden aria-haspopup="dialog">圣辉巡礼</button>
       <button id="adventure-open" aria-haspopup="dialog" title="冒险手记 (B)">✧　冒险手记　›</button>
@@ -191,6 +196,7 @@
       <button id="bag-tab">行囊与市集</button>
       <button id="guild-tab">商会</button>
       <button id="events-tab">奇遇</button>
+      <button id="hunts-tab">讨伐</button>
       <span id="seals"></span>
     </nav>
     <section id="job-page">
@@ -200,6 +206,7 @@
     </section>
     <section id="bag-page" hidden></section>
     <section id="guild-page" hidden></section>
+    <section id="hunts-page" hidden></section>
     <section id="events-page" hidden></section>
     <div id="ledger-message" role="status"></div>
   </dialog>

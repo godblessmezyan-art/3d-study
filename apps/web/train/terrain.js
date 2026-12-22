@@ -44,6 +44,7 @@ function terrainMesh(tile,material) {
 // A small pool only receives another tile after its last result was consumed.
 // Superseded requests never enter the scene. LOD swaps retain the old tile
 // until a complete replacement (including its vegetation) is available.
+import {vegetation} from './combat/collision.js';
 export function createTerrain(scene) {
   const detail=detailNoise(), offsetXZ=new T.Vector2();
   const valley=scene.userData.atmosphere.basin;
@@ -96,16 +97,7 @@ export function createTerrain(scene) {
     }
     water.add(group,tile);
     flora.add(group,tile,low);
-    const obstacles=[];
-    if (coverLod<=1) {
-      for (const plants of [tile.trees,tile.broad,tile.palms,tile.firs,tile.canopy,tile.stonepine,tile.willow,tile.rocks]) {
-        for (let i=0;i<plants.length;i+=6) {
-          const size=plants[i+3], rock=plants===tile.rocks;
-          if(rock && size<1.2) continue;
-          obstacles.push(cx*SIZE+plants[i],cz*SIZE+plants[i+2],.19+size*(rock ? .42 : .015),plants[i+1]+size);
-        }
-      }
-    }
+    const obstacles=coverLod<=1?vegetation(tile,cx*SIZE,cz*SIZE):[];
     const record={cx,cz,lod,coverLod:tile.coverLod,low,seams:tile.seams,group,ground,cave,obstacles};
     offset(record);
     focus(record);

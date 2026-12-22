@@ -1,3 +1,5 @@
+import {createHonors} from '../combat/honors.js';
+import {weapons,weaponFor} from '../combat/armory.js';
 import {goods,carried} from './economy.js';
 
 const descriptions={
@@ -19,16 +21,22 @@ export function questItems(quests,steps) {
       description:done?q.ending:'「'+q.title+'」的封存物，随委托进度交付，不占货物容量。'};
   });
 }
-export function createInventory(saved,state,economy,quests,save) {
+export function createInventory(saved,state,economy,quests,save,hunts) {
   const seconds=(value,max)=>Number.isFinite(value)&&value>0&&value<=max?value:0;
   const data={claimed:saved?.claimed===true,lantern:saved?.lantern===true,
     pear:seconds(saved?.pear,60),tea:seconds(saved?.tea,120)};
-  let zoom=false;
+  const honors=createHonors(saved?.honors,save);
+  let zoom=false,weapon=saved?.weapon===null?null:weaponFor(saved?.weapon)?.key??'sword';
+  function equip(key) {
+    if(key!==null && !weaponFor(key))return false;
+    if(key!==weapon){weapon=key;save();}
+    return true;
+  }
   function list() {
     const held=goods.filter(g=>state.bag[g.key]>0).map(g=>({
       ...g,type:'物资',description:descriptions[g.key],count:state.bag[g.key]
     }));
-    return [...(data.claimed?[]:[supply]),...tools,...held,...questItems(quests,state.steps)];
+    return [...(data.claimed?[]:[supply]),...tools,...held,...questItems(quests,state.steps),...weapons,...(hunts?.list()||[])];
   }
   function use(key) {
     if(key==='parcel') {
@@ -43,7 +51,7 @@ export function createInventory(saved,state,economy,quests,save) {
       if(state.bag[key]<1 || data[key]>0)return;
       state.bag[key]--;
       data[key]=key==='pear'?60:120;
-    } else return;
+    } else return hunts?.use(key);
     save();
     return {ok:true};
   }
@@ -51,5 +59,5 @@ export function createInventory(saved,state,economy,quests,save) {
     data.pear=Math.max(0,data.pear-dt);
     data.tea=Math.max(0,data.tea-dt);
   }
-  return {data,list,use,advance,get zoom(){return zoom;}};
+  return {data,list,use,advance,equip,honors,get crown(){return hunts?.data.crown;},get weapon(){return weapon;},get zoom(){return zoom;}};
 }

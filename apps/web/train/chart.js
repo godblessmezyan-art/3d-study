@@ -1,3 +1,5 @@
+import {sites} from './ecology/sites.js';
+import {arena} from './combat/grounds.js';
 import { closest, provinceAt, site, capitals, SCALE, randomAt, WORLD } from './atlas.js';
 import { distance } from './navigation.js';
 import { streetMap } from './heritage/street-map.js';
@@ -60,6 +62,7 @@ export function createChart(drive, player, onDepart, notify, network) {
     for(const b of plane.querySelectorAll('button')) b.setAttribute('aria-current',String(s.id===b.dataset.id));
     $('city').textContent=s.capital;
     $('mere-view').hidden=player().walking || s.id!==capitals[0].id;
+    $('arena-view').hidden=$('mere-view').hidden;
     $('valley-view').hidden=$('mere-view').hidden;
     $('saints-open').hidden=s.id!==capitals[0].id;
     $('adventure-open').hidden=s.id!==capitals[0].id;
@@ -82,6 +85,7 @@ export function createChart(drive, player, onDepart, notify, network) {
   }
   $('depart').onclick=()=>{chart.close();onDepart(selected,false);};
   $('warp').onclick=()=>{chart.close();onDepart(selected,true);};
+  $('arena-view').onclick=()=>{chart.close();onDepart(arena,true,'landmark');};
   $('mere-view').onclick=()=>{chart.close();onDepart(capitals[0],true,'mere');};
   $('valley-view').onclick=()=>{chart.close();onDepart(capitals[0],true,'valley');};
   $('frost-view').onclick=()=>{chart.close();onDepart(capitals[3],true,'frost');};
@@ -124,7 +128,7 @@ export function createChart(drive, player, onDepart, notify, network) {
     journal.cancel();
     if(area==='valley')onDepart(capitals[0],true,'valley');
     else {
-      const site=[...network().landmarks,...network().settlements].find(p=>p.key===area);
+      const site=[...sites,...network().landmarks,...network().settlements].find(p=>p.key===area);
       if(site)onDepart(site,true,'landmark');
     }
   }

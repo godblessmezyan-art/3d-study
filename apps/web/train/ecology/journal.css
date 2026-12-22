@@ -1,0 +1,12 @@
+#hunts-page{display:grid;grid-template-columns:1fr 1fr;gap:10px;color:#d4ded9}
+#hunts-page p{grid-column:1/-1;font-size:13px;line-height:1.8;margin:0 0 4px}
+#hunts-page article{padding:15px 17px 9px;border:1px solid #d0b78845;border-radius:10px;background:radial-gradient(ellipse at 100% 0,var(--glow,#607c844d),transparent 80%),#081a24c9}
+#hunts-page .den-dragon{--glow:#bc533b78}
+#hunts-page .den-elder{--glow:#3389646e}
+#hunts-page .den-titan{--glow:#c4914f66}
+#hunts-page h3{color:#ffedc9;font:22px var(--serif);margin:6px 0;letter-spacing:.08em}
+#hunts-page article>span,#hunts-page small{color:#afc6c5;font-size:12px}
+#hunts-page footer{display:flex;align-items:center;justify-content:space-between;color:#ebc88e;font-size:12px;min-height:40px}
+#hunts-page button{padding:10px 15px;color:#b5f0d7;background:#79d1b019;border-radius:28px;border:1px solid #92d8c14d}
+#hunts-page button:hover{background:#79d1b04d}
+@media(max-width:600px){#hunts-page{grid-template-columns:1fr} #train #adventure nav{gap:6px} #train #adventure nav button{font-size:12px} #seals{display:none}}

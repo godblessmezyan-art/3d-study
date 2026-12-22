@@ -1,21 +1,20 @@
 import * as T from 'three';
+import {createBattleView} from './combat/view.js';
+import {createArena} from './combat/arena.js';
+import {settlementsBlock} from './combat/collision.js';
 import {trainPaint} from './adventure/fleet.js';
 import { createCoach } from './coach.js';
 import { createTerrain } from './terrain.js';
-import {blocked as mereBlocked} from './mere/plan.js';
 import {createMere} from './mere/district.js';
 import {createValley} from './valley/scenery.js';
 import {createSaints} from './saints/district.js';
 import {createMarches} from './marches/district.js';
 import {createRooms} from './rooms/district.js';
-import {blocked as eastBlocked} from './marches/plan.js';
-import {blocked as countryBlocked} from './country/terrain.js';
-import {obstructed} from './saints/plan.js';
 import {createNetwork} from './valley/network.js';
-import {blocked as frostBlocked} from './frost/plan.js';
 import {createFrost} from './frost/district.js';
 import { createCivilization } from './civilization.js';
 import { createLife,artist } from './life.js';
+import {createWildView} from './ecology/view.js';
 import {createAdventure,occupied} from './adventure/ledger.js';
 import {createRelics} from './adventure/relics.js';
 import {createEncounterScenery} from './adventure/scenery.js';
@@ -34,7 +33,6 @@ import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
 import { createWorldBaseline } from './world-baseline.js';
 import { createVerticalSlice } from './vertical-slice.js';
-import {blocked as valleyBlocked,deck as valleyDeck} from './valley/plan.js';
 
 const levels=cultures.map(c=>c[3]);
 
@@ -124,12 +122,14 @@ export function createScene(canvas, train, audio, options, music) {
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
   const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
     (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
-    countryBlocked(x,z,margin)||eastBlocked(x,z,margin)||obstructed(x,z,margin)||valleyBlocked(x,z,margin)||(valleyDeck(x,z)===null && mereBlocked(x,z))||
-    frostBlocked(x,z)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
-  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor});
+    settlementsBlock(x,z,margin)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
+  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor,
+    migration:()=>wild.migration(),combatBlocked:(from,to)=>battle.restricted(from,to)});
   const car=coach.group;
   const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
   const remoteTraveler = createTraveler();
+  const wild=createWildView(scene,audio,blocked);
+  const battle=createBattleView(scene,remoteTraveler,blocked,options),arena=createArena(scene);
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
   const stream=snapshotBuffer(['x','y','z','yaw','pitch','speed']);
@@ -209,6 +209,7 @@ export function createScene(canvas, train, audio, options, music) {
     elapsed += dt;
     const {inventory}=adventure;
     const p = motion.update(dt,pose,options.reduced,target,inventory.data);
+    battle.camera(p,motion);
     const lens=inventory.zoom && !pose.close && !pose.quiet ? 2.8 : 1;
     magnification=options.reduced?lens:T.MathUtils.damp(magnification,lens,12,dt);
     if(Math.abs(magnification-lens)<.001)magnification=lens;
@@ -254,6 +255,9 @@ export function createScene(canvas, train, audio, options, music) {
     // world origin seam. Distant provinces can share its culture and seed.
     const outside=body.mode==='field'||body.mode==='view';
     drawPeer(dt,body,p,ox,oz);
+    battle.draw(dt,motion,ox,oz);
+    wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train);
+    arena.update(p,ox,oz);
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
     scene.userData.inCoach=['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2;
@@ -356,11 +360,12 @@ export function createScene(canvas, train, audio, options, music) {
       for (const u of Object.values(m.uniforms||{})) if (u.value?.isTexture) free(u.value);
       free(m);
     });
+    wild.dispose();battle.dispose();arena.dispose();
     remoteTraveler.dispose();
     film.dispose();
     renderer.dispose();
   }
-  return {draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
+  return {wild,battle,draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
     debug: baseline,
     stageOne,stageTwo,
     syncMere:mere.sync,

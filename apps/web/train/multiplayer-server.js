@@ -1,3 +1,4 @@
+import {createCombat} from './combat/server.js';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { WORLD_ID } from './atlas.js';
@@ -68,6 +69,7 @@ function sync(room,event={}) {
   room.synced=performance.now();
 }
 function advance(room,now=performance.now()) {
+  room.combat?.advance(now);
   const changed=advanceClock(room.cabin,(now-room.at)/1000);
   room.at=now;
   if(changed || now-room.synced>(room.cabin.remaining?250:2000))sync(room);
@@ -81,6 +83,11 @@ function receive(room,peer,message) {
   const {cabin}=room, me=peer.rider;
   advance(room);
   switch (message?.type) {
+    case 'combat': {
+      const reason=room.combat.intent(peer,message);
+      if(reason)send(peer,{type:'denied',reason});
+      break;
+    }
     case 'hello':
       peer.name=String(message.name||'旅人').trim().slice(0,18)||'旅人';
       if (other) send(other,{type:'peer-name',id:peer.id,name:peer.name});
@@ -89,6 +96,7 @@ function receive(room,peer,message) {
       const state=sanitizeState(message.state,me);
       if (!state) return;
       if(me.place==='innBed' && peer.state)Object.assign(state,peer.state,{place:me.place,rest:me.rest});
+      if(!room.combat.move(peer,state,message.state.revision))return;
       if(cabin.pilot===me.id && message.flight && !cabin.people.some(p=>p.field)) {
         const flight=flightSnapshot(message.flight);
         if(flight) {
@@ -116,6 +124,7 @@ function receive(room,peer,message) {
       break;
     }
     case 'interact': {
+      if(room.combat.engaged(peer))return;
       const now=performance.now();
       let error;
       if(message.action==='request' && now-peer.lastWake<4000)error='已发送唤醒请求';
@@ -148,21 +157,37 @@ function receive(room,peer,message) {
 }
 
 export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=30000) {
-  const rooms=new Map();
+  const rooms=new Map(),dormant=new Map();
+  // Remember only unexpired birth timers when the last player leaves.
+  // This keeps the same room from resetting bosses on an explicit rejoin.
+  function forget(id,room,now) {
+    const remaining=new Map();
+    for(const [key,end] of room.fallen) {
+      const left=end-room.combat.time();
+      if(left>0)remaining.set(key,now+left);
+    }
+    if(remaining.size)dormant.set(id,remaining);
+    rooms.delete(id);
+  }
+  let prune=0;
   const wss=new WebSocketServer({noServer:true,maxPayload:32*1024});
   const timer=setInterval(()=>{
     const now=performance.now();
+    if(now>prune) {
+      for(const [id,marks] of dormant)if(![...marks.values()].some(end=>end>now))dormant.delete(id);
+      prune=now+30000;
+    }
     for(const [id,room] of rooms) {
       advance(room,now);
       for(const p of room.players) {
         if(p.rider.away) {
-          if(now>=p.until){room.players.delete(p);room.cabin.people.splice(room.cabin.people.indexOf(p.rider),1);sync(room);}
+          if(now>=p.until){room.combat.leave(p,true);room.players.delete(p);room.cabin.people.splice(room.cabin.people.indexOf(p.rider),1);sync(room);}
         } else if(now-p.pong>25000)p.socket.terminate();
         else if(now-p.ping>8000){p.ping=now;p.socket.ping();}
       }
-      if(!room.players.size)rooms.delete(id);
+      if(!room.players.size)forget(id,room,now);
     }
-  },100);
+  },50);
   timer.unref();
   wss.on('connection',(socket,request,roomId)=>{
     const version=new URL(request.url,'http://localhost').searchParams.get('world');
@@ -173,7 +198,17 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     }
     const now=performance.now();
     const room=rooms.get(roomId)||{players:new Set(),round:1,music:null,cabin:newCabin(),at:now,synced:now};
+    if(!room.fallen) {
+      room.fallen=new Map();
+      for(const [key,end] of dormant.get(roomId)||[])if(end>now)room.fallen.set(key,end-now);
+      dormant.delete(roomId);
+    }
     const {players,cabin}=room;
+    room.combat??=createCombat(room,event=>broadcast(room,event),(actor,state)=>{
+      actor.state=state;
+      actor.pose=travelerPose(state);
+      for(const player of players)if(player!==actor)send(player,remote(actor));
+    });
     advance(room);
     // The private return ticket never appears in an invite URL or in a peer snapshot.
     const ticket=request.headers['sec-websocket-protocol']?.split(',').map(s=>s.trim()).find(s=>s.startsWith('resume.'));
@@ -209,6 +244,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       if(other.state)send(peer,remote(other));
       if(peer.state)send(other,remote(peer));
     }
+    room.combat.join(peer);
     sync(room,{flight:room.flight});
     socket.on('pong',()=>{if(peer.socket===socket)peer.pong=performance.now();});
     socket.on('message',raw=>{
@@ -225,11 +261,12 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       peer.socket=null;
       peer.rider.away=true;
       peer.until=performance.now()+graceMs;
+      room.combat.leave(peer,leaving);
       if(leaving){
         players.delete(peer);
         cabin.people.splice(cabin.people.indexOf(peer.rider),1);
       }
-      if(!players.size){rooms.delete(roomId);return;}
+      if(!players.size){forget(roomId,room,performance.now());return;}
       room.round=1;
       for(const p of players) {
         p.hand=null;

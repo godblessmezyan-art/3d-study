@@ -134,7 +134,7 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
       if (message.type === 'peer-present') { emit('peer-present', message); return; }
       if (message.type === 'peer-left') { emit('peer-left'); return; }
       if (message.type === 'peer-name') { emit('peer-name', message); return; }
-      if (['action','life','denied','wake-request','flight','game','music'].includes(message.type)) {
+      if (['combat','wild','action','life','denied','wake-request','flight','game','music'].includes(message.type)) {
         emit(message.type,{...message,self:message.id===id});
         return;
       }
@@ -199,6 +199,7 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
     sendState,
     sendAction:action=>send({type:'action',action}),
     sendMusic:music=>send({type:'music',music}),
+    combat:command=>send({...command,type:'combat'}),
     interact:command=>send({...command,type:'interact'}),
     chooseHand:(hand,round)=>send({type:'game',hand,round}),
     destroy() { destroyed = true; close(); },

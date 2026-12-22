@@ -4,7 +4,9 @@
 
 本地在仓库根目录运行 `pnpm --filter @digital-study/web dev:train`，构建用 `pnpm --filter @digital-study/web build:train`。不要提交 `apps/web/dist-train/`。仓库的常规检查仍需运行 `pnpm build`。
 
-联机页面需要一个常驻的中继进程。部署机可运行 `pnpm relay`，再启用 `openresty.conf` 中的 `/train-multiplayer` WebSocket 路由。页面和中继需配套更新，转发 WebSocket 子协议头以支持重连。中继在内存中保存列车、时钟、家具、占用及两位旅人的实时状态。掉线后保留 30 秒，主动退出立即释放，重启进程会清空房间。详见[联机与生活系统说明](../../docs/cabin-life.md)。
+联机页面需要一个常驻的中继进程。部署机可运行 `pnpm relay`，再启用 `openresty.conf` 中的 `/train-multiplayer` WebSocket 路由。页面和中继需配套更新，转发 WebSocket 子协议头以支持重连。中继在内存中保存列车、时钟、家具、占用及两位旅人的实时状态。掉线后保留 30 秒，主动退出立即释放，重启进程会清空房间。决斗也由同一进程管理，需要同步更新中继、战斗模块及其依赖的世界与地形文件。详见[联机与生活系统说明](../../docs/cabin-life.md)和[战斗系统](../../docs/combat.md)。
+
+讨伐房间还依赖 `apps/web/train/ecology/` 的生物配置、AI 和生成规则。区域死亡计时仅保存在中继进程内，重启后清空。GLB 随页面发布，静态站点更新后仍需使用同一版本的中继。查阅[世界觉醒开发与验收](../../docs/ecology.md)。
 
 ## 自动发布
 

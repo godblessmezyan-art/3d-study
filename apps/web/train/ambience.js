@@ -69,13 +69,32 @@ function engine() {
   }
 
   const breath=sustain(master,'bandpass',610);
+  const calls=Array.from({length:4},()=>emitter(0,0,0,5));
+  let callIndex=0;
   const companion=emitter(0,1.2,0,1.2);
   const effects={bedDoor:emitter(0,2,4.045,1.6),cabDoor:emitter(0,2,-6.074,1.6),
     lamp:emitter(-1.18,2.3,6,2)};
   function effect(id,value) {
     const now=ctx.currentTime;
     const source=effects[id]||mix;
-    if(id==='bedDoor'||id==='cabDoor'||id==='entrance') {
+    if(id==='wild') {
+      const node=calls[callIndex++%calls.length],hz=value.hz;
+      node.setPosition(value.x,value.y,value.z);
+      if(value.kind==='hit')pulse(node,'lowpass',780,91,.64,now,.002,.27);
+      else {
+        const strike=value.kind==='attack',length=strike?.49:1.24;
+        pulse(node,'bandpass',hz*4,hz*1.2,strike?.65:.24,now,.055,length);
+        pulse(node,'triangle',hz,hz*(strike?.39:1.45),.11,now,.12,length);
+        pulse(node,'sine',hz*1.51,hz*.89,.065,now+.07,.19,length);
+      }
+    } else if(id==='combat') {
+      const target=value.self?mix:companion;
+      if(value.kind==='swing'||value.kind==='miss')pulse(target,'bandpass',440,2100,.16,now,.08,.27);
+      else {
+        pulse(target,'lowpass',630,86,.42,now,.005,.21);
+        for(const hz of [940,1517,2450])pulse(target,'sine',hz,hz*.87,value.kind==='guard'?.042:.017,now,.004,.38);
+      }
+    } else if(id==='bedDoor'||id==='cabDoor'||id==='entrance') {
       pulse(source,'bandpass',275,510,.18,now,.11,.58);
       pulse(source,'sine',value?227:165,86,.049,now+.44,.009,.14);
     } else if(id==='curtains') {
@@ -168,6 +187,7 @@ function engine() {
       } else node.setPosition(pos.x,pos.y,pos.z);
     }
     for (const {local,node} of emitters) {
+      if(calls.includes(node))continue;
       pos.copy(local).applyMatrix4(trainGroup.matrixWorld).sub(eye);
       place(node);
     }
@@ -223,6 +243,10 @@ function engine() {
       for (const [i,hz] of [329.63,493.88,659.25].entries()) {
         pulse(i===1 ? rear : front,'sine',hz,hz*.997,.008*load,now+i*.38,.16,2.8);
       }
+    }
+    if(peer && peer.outside && world) {
+      pos.set(peer.x-world.x,peer.y-world.y,peer.z-world.z);
+      place(companion);
     }
     if(peer && !peer.outside) {
       pos.set(peer.x,1.2,peer.z).applyMatrix4(trainGroup.matrixWorld).sub(eye);

@@ -1,4 +1,5 @@
 import './book.css';
+import {renderHunts} from '../ecology/journal.js';
 import {quests,goods,markets,carried,currentMarket,nearby,available,hoursText} from './ledger.js';
 import {questItems} from './inventory.js';
 import {stockLimit} from './economy.js';
@@ -62,7 +63,7 @@ export function createBook({world,chart,player,hour,release,notice}) {
   }
   $('adventure-open').onclick=()=>open();
   guide.onclick=()=>open(ambient?'events':'tracked');
-  const tabs=['bag','jobs','guild','events'];
+  const tabs=['bag','jobs','guild','events','hunts'];
   for(const name of tabs)$(name+'-tab').onclick=()=>{tab=name;render();message();};
 
   function render() {
@@ -74,10 +75,14 @@ export function createBook({world,chart,player,hour,release,notice}) {
     $('job-page').hidden=tab!=='jobs';
     $('bag-page').hidden=tab!=='bag';
     $('guild-page').hidden=tab!=='guild';
+    $('hunts-page').hidden=tab!=='hunts';
     $('events-page').hidden=tab!=='events';
     lastHour=Math.floor(hour()*2);
     revision=data().economy.revision;
-    if(tab==='bag')renderBag();
+    if(tab==='hunts')renderHunts($('hunts-page'),data(),player(),hour(),site=>{
+      panel.close();chart.visitQuest(site.key);
+    });
+    else if(tab==='bag')renderBag();
     else if(tab==='events')renderEvents($('events-page'),data(),player(),hour(),selectedEvent,{
       select(key){selectedEvent=key;render();message();},
       visit(e){

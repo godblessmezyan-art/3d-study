@@ -1,4 +1,5 @@
 import './pack.css';
+import {weaponFor} from '../combat/armory.js';
 import {icon} from '../icons.js';
 import {carried} from './economy.js';
 import {vehicles,trainPaint,formatDistance} from './fleet.js';
@@ -16,7 +17,7 @@ function itemsPage(adventure,filter,item) {
   const items=inventory.list().filter(i=>!filter || groups[filter].includes(i.type));
   const selected=items.find(i=>i.key===item)||items[0];
   const tiles=items.map(i=>{
-    const active=i.key==='lantern'?inventory.data.lantern:i.key==='glass'?inventory.zoom:false;
+    const active=i.key===inventory.crown||i.key===inventory.weapon || (i.key==='lantern'?inventory.data.lantern:i.key==='glass'?inventory.zoom:false);
     return `<button id="item-${i.key}" data-item="${i.key}" aria-pressed="${i===selected}">
       ${itemArt(i.key)}<span>${i.name}</span>${i.count?`<b>×${i.count}</b>`:active?'<b>使用中</b>':''}</button>`;
   });
@@ -36,11 +37,15 @@ function inspectItem(item,inventory) {
   const {key,name,type,count,quest,description}=item;
   const labels={parcel:'拆开补给',lantern:inventory.data.lantern?'熄灭提灯':'点亮提灯',
     glass:inventory.zoom?'收起远望镜':'使用远望镜',pear:'吃一枚青梨',tea:'饮用春茶'};
+  if(item.relic)labels[key]=inventory.crown===key?'摘下头饰':'佩戴头饰';
+  if(key==='神器碎片')labels[key]='合成星冕';
+  if(weaponFor(key))labels[key]=inventory.weapon===key?'卸下武器':'装备武器';
   const remaining=(key==='pear'||key==='tea') && inventory.data[key]>0;
   const action=quest?button('pack-quest','查看委托'):labels[key]?
-    button('use-item',remaining?'效果生效中':labels[key],remaining,'primary'):button('pack-market','查看行情');
+    button('use-item',remaining?'效果生效中':labels[key],remaining,'primary'):item.trophy?'':button('pack-market','查看行情');
   return `<div class="item-portrait">${itemArt(key)}</div>
     <div><small>${type}${count?'　·　持有 '+count+' 份':''}</small><h3>${name}</h3></div>
+    ${weaponFor(key)?'<small>'+inventory.honors.caption+'</small>':''}
     <p>${description}</p><div class="pack-actions">${action}</div>`;
 }
 
@@ -84,10 +89,11 @@ function fleetPage(fleet,model,paint,canSwitch,motion,train) {
   </section>`;
 }
 
-export function createPack({world,train,life,client,release,notice,book,act,audio}) {
+export function createPack({world,train,life,client,release,notice,book,act,audio,combat}) {
   const panel=$('pack'),body=$('pack-body'),message=$('pack-feedback'),status=$('gear-status');
   panel.insertAdjacentHTML('afterbegin',enamel);
   const canSwitch=life.canDrive;
+  let viewedWeapon;
   let page,filter=0,item,model,paint,lastControl,previousZoom,walkSeconds,runSeconds;
 
   function render(feedback='') {
@@ -98,6 +104,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     $('fleet-tab').setAttribute('aria-pressed',page==='fleet');
     $('fleet-count').textContent=vehicles.filter(fleet.owns).length+' / '+vehicles.length;
     $('pack-coins').textContent=state.coins+' 辉币';
+    viewedWeapon=inventory.weapon;
     body.className=page;
     body.innerHTML=page==='items'?itemsPage(adventure,filter,item):fleetPage(fleet,model,paint,canSwitch(),motion,train);
     if(page==='items')item=body.querySelector('[data-item][aria-pressed=true]')?.dataset.item;
@@ -122,6 +129,10 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
   }
   function use(key) {
     const {inventory}=world().adventure;
+    if(weaponFor(key)) {
+      const next=inventory.weapon===key?null:key;
+      return render(combat.equip(next));
+    }
     const result=inventory.use(key);
     if(!result?.ok) {
       render(result?.error||'物品暂不可用');
@@ -198,6 +209,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     }
     if(!panel.open)return;
     if(life.rest) {panel.close();return;}
+    if(viewedWeapon!==inventory.weapon && page==='items')render(inventory.weapon?'已装备「'+weaponFor(inventory.weapon).name+'」':'武器已卸下');
     if(page==='fleet') {
       const control=[pilot,train.paint,train.landed,motion.body.mode,motion.onFoot,motion.canBoard].join('/');
       if(lastControl!==control){lastControl=control;render(message.textContent);}

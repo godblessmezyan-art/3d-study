@@ -1,0 +1,66 @@
+#arena-view {
+  width:100%;margin:0 0 16px;padding:11px 15px;text-align:left;border:1px solid #eabb6775;
+  color:#ffe5ac;border-radius:9px;background:linear-gradient(105deg,#98563366,#68472320)
+}
+#train:not(.armed) #mana,#train.armed :is(.mast,.base,#jump,#errand-guide,#gear-status,#trail-guide),
+#train #combat [hidden],#train #combat[hidden] {display:none}
+#mana {--tone:#8bccff;margin-top:5px}
+#train.armed #vitals {
+  top:max(16px,env(safe-area-inset-top));left:var(--side);transform:none;
+  width:215px;display:grid;gap:3px;padding:10px 14px;
+}
+#train.armed #vitals [role=meter]{display:flex;margin:0}
+#train.armed #vitals svg {display:none}
+#combat {position:absolute;inset:0;color:#fff3d6;font-size:13px}
+#combat button {touch-action:manipulation;user-select:none;white-space:nowrap;position:relative}
+#duel-header {
+  position:absolute;right:var(--side);top:max(16px,env(safe-area-inset-top));border-radius:16px;
+  min-width:246px;padding:10px 13px 5px;background:linear-gradient(122deg,#142633ef,#0d181ddd);
+}
+#duel-header>div:first-child {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#duel-title {color:#ffdf9e;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:230px;letter-spacing:.06em}
+#duel-distance {font-size:11px;font-variant-numeric:tabular-nums}
+#duel-enemy {height:6px;background:#ffffff29;border-radius:6px;margin:8px 27px 4px 0;position:relative}
+#duel-enemy i {height:100%;border-radius:6px;display:block;background:linear-gradient(90deg,#cc5354,#ffad87)}
+#duel-enemy b {position:absolute;left:calc(100% + 7px);top:-4px;font-size:11px}
+#hunt-status {color:#ffc29d;padding:6px 0;font-size:12px}
+#combat.boss #duel-header {border:1px solid #e6b7739c;background:linear-gradient(114deg,#341d2af7,#151c27ea)}
+#combat.boss #duel-enemy i {background:linear-gradient(90deg,#c64429,#ffe295)}
+#combat #duel-options :is(#duel-rescue,#duel-hunt) {color:#98f2da;font-weight:bold}
+#duel-options {display:flex;justify-content:space-between;gap:10px}
+#duel-options button {flex:1;min-height:40px;color:#c4e6df}
+#duel-options :is(#duel-invite,#duel-accept) {color:#ffe6ad;font-weight:bold}
+#duel-call {position:absolute;white-space:pre-line;top:25%;width:100%;text-align:center;font:600 clamp(19px,3vw,36px) var(--serif);letter-spacing:.12em;color:#fff0bc;text-shadow:0 2px 4px #392119,0 2px 15px #542918}
+#duel-belt {position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:3px;padding:5px;border-radius:15px}
+#duel-belt button {width:44px;height:46px;min-height:0;border-radius:10px;border:1px solid transparent}
+#duel-belt button[aria-pressed=true] {border-color:#ffdf95;background:#b97c3977;box-shadow:inset 0 0 10px #ffc77345}
+#train #duel-belt svg {width:38px;height:38px}
+#combat kbd {font:11px system-ui;color:#ffe4ae}
+#duel-belt kbd {position:absolute;left:2px;bottom:0}
+#duel-actions {position:absolute;right:var(--side);bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,64px);gap:8px}
+#duel-actions button {width:64px;height:64px;gap:0;flex-direction:column;background:linear-gradient(145deg,#23515bef,#101d2bf7);border:1px solid #f5da9899;border-radius:50%;box-shadow:0 3px 10px #050d18aa,inset 0 0 0 3px #101d27,inset 0 0 0 4px #d9c08055}
+#duel-actions #duel-attack {background:linear-gradient(150deg,#b76842,#592235);border-color:#ffe5a6;grid-column:2;grid-row:2}
+#duel-actions button:active {transform:scale(.94)}
+#duel-actions button:disabled {opacity:.82;filter:saturate(.45)}
+#duel-actions small:not(:empty){position:absolute;inset:3px;background:#0e1624dd;border-radius:50%;display:grid;place-content:center;font:16px system-ui}
+@media(max-width:760px),(pointer:coarse) {
+  #duel-belt {bottom:max(7px,env(safe-area-inset-bottom));gap:0;padding:3px}
+  #duel-belt button {width:min(13vw,44px);height:41px}
+  #duel-actions {grid-template-columns:repeat(2,55px);bottom:max(67px,calc(57px + env(safe-area-inset-bottom)))}
+  #duel-actions button {width:55px;height:55px}
+  #train.armed #joystick {bottom:max(67px,calc(57px + env(safe-area-inset-bottom)))}
+  #combat kbd {display:none}
+}
+@media(max-width:580px) {
+  #duel-header {top:max(47px,calc(40px + env(safe-area-inset-top)));width:calc(100% - 2 * var(--side));padding-bottom:1px}
+  #duel-title {max-width:55%}
+  #train.armed #vitals {display:flex;width:calc(100% - 2 * var(--side));gap:9px;top:max(8px,env(safe-area-inset-top));padding:7px}
+  #train.armed #vitals [role=meter]{font-size:11px;gap:3px}
+  #duel-call {top:28%}
+}
+@media(max-height:460px) {
+  #duel-header,#train.armed #vitals {top:max(5px,env(safe-area-inset-top))}
+  #duel-actions,#train.armed #joystick {bottom:max(12px,env(safe-area-inset-bottom))}
+  #duel-belt button {width:38px}
+  #duel-call {top:30%}
+}

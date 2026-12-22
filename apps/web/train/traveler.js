@@ -166,5 +166,5 @@ export function createTraveler() {
     root.traverse(item=>item.geometry?.dispose());
     fabric.dispose();
   }
-  return {root,update,trigger,dispose};
+  return {root,model,limbs,update,trigger,dispose};
 }

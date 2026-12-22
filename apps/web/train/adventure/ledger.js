@@ -1,4 +1,5 @@
 import {createFleet} from './fleet.js';
+import {createHunts} from '../ecology/rewards.js';
 import {createInventory} from './inventory.js';
 import {WORLD_ID} from '../atlas.js';
 import {surface} from '../airspace.js';
@@ -98,14 +99,15 @@ export function createAdventure(network,storage) {
   if(venues.some(r=>r.key===saved?.tracking) || saved?.tracking===farmTarget.key)state.tracking=saved.tracking;
   if(state.steps.honey===1 && Number.isFinite(saved?.metres))state.metres=Math.max(0,Math.min(length-.001,saved.metres));
   else if(state.steps.honey>=2)state.metres=length;
-  const inventory=createInventory(saved?.inventory,state,economy,quests,save);
+  const hunts=createHunts(saved?.hunts,saved?.bag,state,save);
+  const inventory=createInventory(saved?.inventory,state,economy,quests,save,hunts);
   const fleet=createFleet(saved?.fleet,save);
   let checkpoint=state.metres,moving=false,savedAt=economy.data.elapsed,flown=fleet.data.metres;
   function save() {
     checkpoint=state.metres;
     savedAt=economy.data.elapsed;
     flown=fleet.data.metres;
-    try {storage?.setItem(saveKey,JSON.stringify({version:2,...state,inventory:inventory.data,fleet:fleet.data,economy:economy.data,encounters:events.records}));}
+    try {storage?.setItem(saveKey,JSON.stringify({version:2,...state,hunts:hunts.data,inventory:{...inventory.data,weapon:inventory.weapon,honors:inventory.honors.data},fleet:fleet.data,economy:economy.data,encounters:events.records}));}
     catch {sessionOnly=true;}
   }
   function track(key) {
@@ -188,7 +190,7 @@ export function createAdventure(network,storage) {
     if(economy.revision!==revision || economy.data.elapsed-savedAt>=15)save();
     return economy.data.road;
   }
-  return {state,length,escort,target,tick,act,trade,track,economy,events,contract,destination,advance,inventory,fleet,
+  return {state,length,escort,target,tick,act,trade,track,economy,events,contract,destination,advance,hunts,inventory,fleet,
     flush(){if(flown!==fleet.data.metres || checkpoint!==state.metres || savedAt!==economy.data.elapsed)save();},
     get sessionOnly(){return sessionOnly;}};
 }

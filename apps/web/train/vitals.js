@@ -14,8 +14,8 @@ export function createVitals(body) {
     healDelay=3;
   }
 
-  function update(dt) {
-    body.health=Math.min(100,body.health+2*Math.max(0,dt-healDelay));
+  function update(dt,heal=true) {
+    if(heal)body.health=Math.min(100,body.health+2*Math.max(0,dt-healDelay));
     healDelay=Math.max(0,healDelay-dt);
     if(body.running) {
       body.stamina=Math.max(0,body.stamina-12.5*dt);

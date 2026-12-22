@@ -2,7 +2,7 @@ import { gestures, hands, inviteSeconds } from './companions.js';
 import { createMultiplayer } from './multiplayer.js';
 
 const $=id=>document.getElementById(id);
-export function createOnline({scene,music,notice,releaseInput,meet,onLife}) {
+export function createOnline({scene,music,notice,releaseInput,meet,onLife,onCombat}) {
   const panel=$('online'),status=$('online-status'),hint=$('coop-hint'),game=$('game-hint');
   const invite=$('invitation'),name=$('online-name'),room=$('online-room');
   const highfive=panel.querySelector('[data-coop-action="highfive"]');
@@ -89,6 +89,8 @@ export function createOnline({scene,music,notice,releaseInput,meet,onLife}) {
   }
   function onEvent(event) {
     const world=scene();
+    if(['room','status','wild','combat','welcome','peer-name','peer-present','peer-joined'].includes(event.type))onCombat(event);
+    if(event.type==='combat'||event.type==='wild')return;
     switch(event.type) {
       case 'state': {
         world?.setRemote(event);

@@ -1,4 +1,5 @@
 import './style.css';
+import {createCombatClient} from './combat/client.js';
 import { gsap } from 'gsap';
 import { icon } from './icons.js';
 import { createReader } from './reader.js';
@@ -44,9 +45,10 @@ const music = createMusic({
   volume:+pref('musicVolume',.56), saveVolume:v=>save('musicVolume',v),
   send:state=>{if(multiplayer.connected) multiplayer.sendMusic(state);},notice,releaseInput,
 });
-const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge'),onLife:event=>life.handle(event)});
+const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge'),onLife:event=>life.handle(event),onCombat:event=>combat.handle(event)});
 const multiplayer=online.client;
 const life=createCabinLife({client:multiplayer,world:()=>world,move,drive,audio,pose,settings,notice,releaseInput});
+const combat=createCombatClient({world:()=>world,client:multiplayer,life,online,notice,audio});
 const touch = matchMedia('(pointer:coarse)');
 const fingers = new Map();
 let peeking=false, busy=false, feedback, menu='', pendingExit=false;
@@ -74,6 +76,8 @@ const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=
     if(mode==='view') motion.go('view',true);
     else go('view');
     motion.frameLandmark(region);
+    if(region.species)return notice(region.name+(region.species==='whale'?' · 跟随迁徙，拖动恢复自由视角':' · 降落并下车，靠近后点战斗或按 V 讨伐'));
+    if(region.key==='arena')return notice('日冕骑士竞技场 · 按 L 降落，从南门进入场心，按 V 比武');
     return notice(region.name+' · 按 L 降落，下车后可在巡礼手记开启引路');
   }
   if(view==='valley') {
@@ -107,7 +111,7 @@ const book=createBook({
   world:()=>world,chart,hour:()=>hour,release:releaseInput,notice,
   player:()=>motion.crossing?{...motion.location(),walking:false}:motion.location(),
 });
-const pack=createPack({world:()=>world,train,life,client:multiplayer,release:releaseInput,notice,book,act,audio});
+const pack=createPack({world:()=>world,train,life,client:multiplayer,release:releaseInput,notice,book,act,audio,combat});
 const landingDialog=$('landing-chart');
 const terrainChart=$('terrain-chart');
 const terrainContext=terrainChart.getContext('2d');
@@ -291,6 +295,7 @@ function move(next,instant=false,place,approach) {
   controls();
 }
 const actions = {
+  combat:['swords','战斗 V'],
   openRoom:['exit','开门'],shutRoom:['exit','关门'],restInn:['dawn','免费住到清晨'],
   innBoard:['book','酒馆告示'],guildBoard:['book','商会委托'],
   journal:['book','手记'],errand:['book','委托'],market:['book','市集'],relic:['book','探索'],
@@ -371,7 +376,7 @@ function controls() {
     bed:['sleep','quick','lamp','walk','curtains'],
     view:['back','cab','door',!stopped()?'map':null],
     door:['exit',!stopped() && life.canDrive()?'land':null,'walk','seat','cab','curtains'],
-    field:motion?.body.dropping?[]:[nearby,nearby==='restInn'?'quick':null,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
+    field:motion?.body.dropping?[]:[nearby,outside?'combat':null,nearby==='restInn'?'quick':null,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
   }[mode];
   const closed=world?.curtainsClosed;
   const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+stopped()+closed+world?.cabDoorOpen+world?.bedDoorOpen+world?.lampOn;
@@ -398,7 +403,8 @@ function controls() {
   $('library').style.display=$('library').hidden?'none':'';
 }
 function act(name) {
-  if (busy || life.rest) return;
+  if (busy || life.rest || combat.active) return;
+  if(name==='combat')return combat.command('draw');
   if(name==='resume') return resume();
   if(name==='read') return openBook();
   if (!motion) return notice('三维模式需要支持 WebGL 2 的浏览器');
@@ -647,6 +653,7 @@ function keyboard(e) {
   if(peeking) {if(e.key==='Escape') resume();return;}
   if(reader.active) return;
   const code=e.code;
+  if(combat.key(e))return;
   if((code==='KeyI'||code==='KeyK') && !e.repeat) {
     e.preventDefault();
     return pack.open(code==='KeyI'?'items':'fleet');
@@ -794,7 +801,7 @@ function hud() {
   const update=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
   const b=motion.body;
   $('vitals').hidden=!['walk','field','door'].includes(mode) && b.health===100 && b.stamina===100;
-  for(const id of ['health','stamina']) {
+  for(const id of ['health','stamina','mana']) {
     const gauge=$(id),value=String(Math.ceil(b[id]));
     if(gauge.getAttribute('aria-valuenow')===value)continue;
     gauge.setAttribute('aria-valuenow',value);
@@ -879,6 +886,7 @@ function tick(now) {
     if(arrival)notice(arrival);
     const freightTime=world.adventure.advance(dt,hour);
     pack.update();
+    combat.update();
     const {dropping,health}=motion.body;
     const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);
     if(motion.body.dropBlocked) {
@@ -917,7 +925,7 @@ async function boot() {
     prev=performance.now();
     frame=requestAnimationFrame(tick);
     if (multiplayer.room) multiplayer.connect();
-    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug,life,multiplayer,get hour(){return hour;}};
+    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug,life,multiplayer,combat,get hour(){return hour;}};
   } catch(error) {fallback(error);}
 }
 canvas.addEventListener('webglcontextlost',e=>{

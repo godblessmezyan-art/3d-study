@@ -1,5 +1,7 @@
 // Seeded landscape field shared by the worker and pedestrian controller.
 import { territory, PROVINCE } from './atlas.js';
+import {denGrade} from './ecology/sites.js';
+import {gradeArena} from './combat/grounds.js';
 import { inside, shape } from './mere/plan.js';
 import { insideFrost, shape as frostShape } from './frost/plan.js';
 import { mix, noise, smooth } from './geology/noise.js';
@@ -188,7 +190,7 @@ export function createLandscape(seed) {
 
 const landscape=createLandscape(seed);
 export const {landformsAt,caves,reliefChange,naturalGround,surveyGround}=landscape;
-const countryHeight=(x,z)=>country(x,z,landscape.settledHeight(x,z));
+const countryHeight=(x,z)=>denGrade(x,z,gradeArena(x,z,country(x,z,landscape.settledHeight(x,z))));
 export const ground=(x,z)=>interpolate(x,z,countryHeight);
 export function woodland(x,z) {
   return noise(x,z,59,82)*.48+noise(x,z,129,6)*.55;

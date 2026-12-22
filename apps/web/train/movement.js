@@ -6,6 +6,7 @@ import {terminals,ferry,deck} from './valley/plan.js';
 import {places} from './cabin.js';
 import {createVitals,sprintSpeed,cabinSprintSpeed,teaMultiplier} from './vitals.js';
 
+import {coachBlocks} from './combat/collision.js';
 const presets = {
   seat: places.desk.eye,
   look: [-1.17,2.64,.05,1.43,.06,63],
@@ -31,7 +32,7 @@ export function createMovement(t, coach, terrain) {
   const keys = new Set(), stick = {x:0,y:0};
   let second=false, paired=false;
   let step = 0, path = [], clock = 0, orbit = 1.06, elevation = .27, range = 32;
-  let framingYaw=0,framingPitch=0;
+  let framingYaw=0,framingPitch=0,observation;
   const blocked = [...coach.obstacles,[-1.77,-.57,-1.18,1.18]];
   const doors=[coach.cabDoor,coach.bedDoor].filter(Boolean);
   const crosses=(door,from,to)=>(from-door.z)*(to-door.z)<=0;
@@ -48,10 +49,7 @@ export function createMovement(t, coach, terrain) {
   let diversion=null, autoPitch=false;
   function hitsCoach(x,z) {
     if(!t.landed && body.y<-.5)return false;
-    const side=Math.abs(x);
-    return (side<2.08 && z>-13.89 && z<10.52) ||
-      (side<5.06 && z>5.24 && z<10.19) ||
-      (side<7.25 && z>6.27 && z<11 && side<4.3+.76*(z-6.27));
+    return coachBlocks(x,z);
   }
   // A door can open over a house or tree. Drift toward open ground instead
   // of dropping through the roof or teleporting into a locked room.
@@ -128,6 +126,7 @@ export function createMovement(t, coach, terrain) {
   Object.assign(eye,body);
   const clear = () => { keys.clear(); stick.x = stick.y = 0; stick.running=false; };
   function go(mode, instant=false, place, approach) {
+    observation=null;
     crossing=null;
     diversion=null;
     autoPitch=false;
@@ -180,7 +179,7 @@ export function createMovement(t, coach, terrain) {
       body.gliding=!body.gliding;
       return true;
     }
-    if (crossing || path.length || !body.grounded || !['walk','field'].includes(body.mode)) return false;
+    if (body.combat || crossing || path.length || !body.grounded || !['walk','field'].includes(body.mode)) return false;
     if(body.mode==='field') {
       const p=absolute(body.x,body.z);
       if(terrain.roomHeight?.(p.x,p.z)!=null)return false;
@@ -191,6 +190,7 @@ export function createMovement(t, coach, terrain) {
   }
 
   function drag(dx,dy) {
+    if(dx||dy)observation=null;
     if (body.mode==='view') {
       const keep=Math.exp(-2*Math.hypot(dx,dy));
       framingYaw*=keep;
@@ -202,11 +202,22 @@ export function createMovement(t, coach, terrain) {
       body.pitch = clamp(body.pitch-dy,-1.48,1.4);
     }
   }
-  function zoom(delta) { range = clamp(range+delta,17,79); }
+  function zoom(delta) { observation=null;range = clamp(range+delta,17,79); }
   // Leave room beside the coach for broad silhouettes. On a narrow screen
   // compose vertically, keeping both the roof and entrance above the HUD.
-  function frameLandmark({key,x,z,stop,country,radius}) {
+  function frameLandmark({key,x,y,z,stop,country,radius,species}) {
+    observation=species==='whale'?stop:null;
     const portrait=innerWidth<innerHeight,side=Math.sign(stop.x-x);
+    if(species) {
+      orbit=Math.atan2(stop.x-x,stop.z-z)-stop.yaw;
+      elevation=.18;
+      range=species==='whale'?34:portrait?46:40;
+      framingYaw=0;
+      const vertical=t.y-y+range*Math.sin(elevation);
+      const depth=Math.hypot(stop.x-x,stop.z-z)+range*Math.cos(elevation);
+      framingPitch=Math.atan2(vertical,depth)-elevation+(portrait?.036:0);
+      return;
+    }
     if(country){
       orbit=portrait?.14:.52;
       elevation=portrait?.28:.41;
@@ -242,6 +253,7 @@ export function createMovement(t, coach, terrain) {
       if (out) {
         if (hitsCoach(x,z))return false;
         const p = absolute(x,z);
+        if(b.combat && terrain.combatBlocked?.(absolute(b.x,b.z),p))return false;
         // Do not snap a walker to the valley floor past a cliff or a floating rim.
         const floor=height(x,z),rise=floor-b.floorY;
         if(!b.grounded && terrain.roomHeight?.(p.x,p.z)!=null)return false;
@@ -302,13 +314,13 @@ export function createMovement(t, coach, terrain) {
         b.y = b.floorY;
       }
     }
-    const moved=!pending && !inTransit && !diversion && walk(dt,boost);
+    const moved=!b.immobilized && !pending && !inTransit && !diversion && walk(dt,boost);
     b.walking=moved && b.grounded;
     if (!moved) {
       b.speed = 0;
       b.running = false;
     }
-    vitals.update(dt);
+    if(!b.combat)vitals.update(dt);
     if (!pending && !pose.close) drag((keys.has('ArrowRight')-keys.has('ArrowLeft'))*dt*1.7,
       (keys.has('ArrowDown')-keys.has('ArrowUp'))*dt*1.2);
     const target = path[0] || b;
@@ -319,6 +331,18 @@ export function createMovement(t, coach, terrain) {
       eye.x=dist*Math.sin(orbit); eye.z=dist*Math.cos(orbit);
       eye.y=Math.max(height(eye.x,eye.z)+.25, 2.1+range*Math.sin(elevation));
       eye.yaw=orbit+framingYaw; eye.pitch=-Math.atan2(eye.y-1.8,dist)-framingPitch; eye.fov=b.fov;
+      if(observation&&(t.landing||t.landed||Math.hypot(t.x-observation.x,t.z-observation.z)>1))observation=null;
+      const animal=observation&&terrain.migration?.();
+      if(animal) {
+        // Aim from the normal train orbit and keep the running offsets on manual release.
+        const {x,z}=absolute(eye.x,eye.z),d=Math.hypot(x-animal.x,z-animal.z);
+        eye.yaw=Math.atan2(x-animal.x,z-animal.z)-t.yaw;
+        eye.pitch=Math.atan2(animal.y-t.y-eye.y,d)-.022;
+        const extent=innerWidth<innerHeight?18:11;
+        eye.fov=clamp(2*Math.atan(extent/Math.hypot(d,animal.y-t.y-eye.y))*180/Math.PI,9,55);
+        framingYaw=wrap(eye.yaw-orbit);
+        framingPitch=-eye.pitch-Math.atan2(eye.y-1.8,dist);
+      }
     } else {
       const waitForDoor=pending && doors.some(d=>crosses(d,eye.z,target.z) && d.gap<.55);
       // Keep the natural camera on the traveller at sprint and free-fall speeds.
