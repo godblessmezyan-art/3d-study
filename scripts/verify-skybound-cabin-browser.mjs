@@ -216,6 +216,57 @@ try {
   await Promise.all(pages.map(p=>wait(p,()=>journey.world.coach.paint===0x0a3935)));
   assert.deepEqual(errors,[]);
   step('independent backpacks, passenger mileage, pilot-only livery and two-way switch OK, no page errors');
+
+  // A passenger can leave a moving train. The pilot then jumps too, on touch.
+  await Promise.all(pages.map(p=>p.locator('#pack .dismiss').click()));
+  await b.evaluate(()=>journey.drive.overlook({x:0,y:100,z:0,yaw:0}));
+  await b.locator('#power').tap();
+  await wait(a,()=>journey.train.speed>2 && journey.train.y===100);
+  await button(a,'door').click();
+  await mode(a,'door');
+  await wait(a,()=>journey.world.coach.door.position.z>1.2);
+  await a.keyboard.press('e');
+  await wait(a,()=>journey.motion.body.dropping && journey.life.me.field);
+  await wait(b,()=>journey.world.peer().pose?.dropping && !journey.life.canDrive());
+  const trains=await Promise.all(pages.map(p=>p.evaluate(()=>{
+    const {x,y,z,speed,landed}=journey.train;
+    return {x,y,z,speed,landed};
+  })));
+  assert.deepEqual(trains[0],trains[1]);
+  assert.equal(trains[0].speed,0);
+  assert.equal(trains[0].landed,false);
+  await b.locator('#pack-open').tap();
+  await b.locator('#fleet-tab').tap();
+  await b.locator('#pack-exit').tap();
+  await wait(b,()=>journey.motion.body.dropping);
+  await b.locator('#jump').tap();
+  await wait(b,()=>journey.motion.body.gliding && journey.motion.body.verticalVelocity<0);
+  await shot(b,'glide');
+  await wait(a,()=>journey.motion.onFoot && journey.motion.body.health<100);
+  assert.equal(await button(a,'board').count(),0);
+  await a.keyboard.down('Shift');
+  await a.keyboard.down('w');
+  await wait(a,()=>journey.motion.body.speed>11 && +document.querySelector('#stamina-value').textContent<95);
+  await wait(b,()=>journey.world.peer().pose?.speed>11);
+  await a.keyboard.up('w');
+  await a.keyboard.up('Shift');
+  await shot(a,'vitals');
+  await wait(a,()=>journey.motion.body.stamina===100 && journey.motion.body.health>40);
+  await button(a,'return').click();
+  await mode(a,'walk');
+  await wait(b,()=>journey.motion.onFoot);
+  assert.equal(await b.evaluate(()=>journey.motion.body.health),100);
+  const rect=await b.locator('#joystick').boundingBox();
+  await pushStick();
+  await touch('touchMove',{id:1,x:rect.x+rect.width/2,y:rect.y-12});
+  await wait(b,()=>journey.motion.body.running && journey.motion.body.stamina<98);
+  await touch('touchEnd');
+  await button(b,'return').tap();
+  await mode(b,'walk');
+  await wait(b,()=>journey.life.canDrive());
+  assert.ok(await b.evaluate(()=>journey.train.speed===0 && !journey.train.landed));
+  assert.deepEqual(errors,[]);
+  step('air exit, shared hover, impact, touch glide, sprint, recovery and return OK');
 } catch (error) {
   for(const page of pages) {
     console.log(await page.evaluate(()=>window.journey && ({mode:journey.motion.body,life:journey.life.cabin,

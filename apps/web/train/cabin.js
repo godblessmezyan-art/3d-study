@@ -109,7 +109,7 @@ export const innPillow={...at(inn,-7.18,-4.09),yaw:inn.lot.angle+Math.PI};
 innPillow.y+=.99*inn.lot.scale;
 function venueAction(cabin,me,body,{action,id,value},others) {
   const room=venues.find(v=>v.key===id);
-  if(!room || Math.abs(body.y-room.lot.y)>4)return '请靠近后操作';
+  if(!room || body.dropping || Math.abs(body.y-room.lot.y)>4)return '请靠近后操作';
   const gate=createEntrance(room);
   gate.open=cabin.entrances[id];
   const target=gate.action(body);

@@ -3,8 +3,10 @@ import {landmarks as east,settlements} from '../marches/plan.js';
 import {WORLD_ID} from '../atlas.js';
 import {WORLD_CONFIG,worldId,stableEntityId,chunkOf} from '../world-config.js';
 import {district} from '../valley/plan.js';
+import {settlements as country,seed} from '../country/plan.js';
+import {countryMap} from '../country/map.js';
 
-const chapters=[original,east,settlements],places=chapters.flat();
+const chapters=[original,east,settlements,country],places=chapters.flat();
 const pictures=import.meta.glob(['./*.jpg','../marches/*.jpg'],{query:'?url',import:'default',eager:true});
 const distance=(p,[x,z])=>Math.hypot(p.x-x,p.z-z);
 const directions=['北','东北','东','东南','南','西南','西','西北'];
@@ -13,12 +15,15 @@ const $=id=>document.getElementById(id);
 export function createJournal(chart,player,depart,notify,network) {
   const panel=$('saints'),cards=$('saints-cards'),go=$('saints-go'),guide=$('trail-guide');
   const key='skybound.saints.'+WORLD_ID,seen=new Set();
+  const countryKey='skybound.country.'+WORLD_ID+'.'+seed;
+  const atlas=$('country-map');
+  let showMap;
   const tabs=Array.from($('saints-sections').children);
   let selected=original[0],target=null,last=-Infinity,route=null;
   try {
     const saved=localStorage.getItem(key);
     const ids=JSON.parse(saved || '[]');
-    for(const p of places) if(ids.includes(p.id)) seen.add(p.id);
+    for(const p of places) if(!p.country&&ids.includes(p.id)) seen.add(p.id);
     if(saved===null && WORLD_CONFIG.generatorVersion===7) {
       // The six existing shrines kept their position, but versioned IDs changed.
       const config={...WORLD_CONFIG,generatorVersion:6};
@@ -31,25 +36,39 @@ export function createJournal(chart,player,depart,notify,network) {
       if(seen.size) localStorage.setItem(key,JSON.stringify([...seen]));
     }
   } catch { /* Private session. */ }
-  const progress=()=>seen.size+' / '+places.length;
+  try {
+    const ids=JSON.parse(localStorage.getItem(countryKey)||'[]');
+    for(const p of country)if(ids.includes(p.id))seen.add(p.id);
+  } catch { /* Private session. */ }
+  const progress=(outer=false)=>{
+    const list=outer?country:places.filter(p=>!p.country);
+    return list.filter(p=>seen.has(p.id)).length+' / '+list.length;
+  };
   function count() {
-    $('saints-count').textContent='已发现 '+progress();
+    $('saints-count').textContent='已发现 '+progress(!atlas.hidden);
     $('saints-open').textContent='✧　圣辉巡礼　'+progress()+'　›';
   }
   count();
   function select(p) {
     selected=p;
+    if(p.country)showMap(p);
     for(const button of cards.children) {
       button.setAttribute('aria-pressed',String(button.dataset.landmark===p.key));
     }
     const visitor=player(),d=Math.round(distance(visitor,p.entrance));
     $('saints-place').textContent=p.name+'　·　'+p.rarity+'　·　相距 '+d+' m';
-    $('saints-lore').textContent=p.lore;
+    $('saints-lore').textContent=p.country?p.lots.length+' 栋建筑　·　'+p.lore:p.lore;
     go.textContent=visitor.walking?(p===target?'取消引路':'步行引路'):'俯瞰此地';
   }
   function chapter(index,choice=chapters[index][0]) {
     tabs.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
     cards.replaceChildren();
+    atlas.hidden=chapters[index]!==country;
+    count();
+    if(!atlas.hidden){
+      showMap??=countryMap(atlas,player,seen,select);
+      return select(choice);
+    }
     cards.classList.toggle('towns',choice.town===true);
     for(const site of chapters[index]) {
       const button=document.createElement('button');
@@ -115,9 +134,10 @@ export function createJournal(chart,player,depart,notify,network) {
       if(d>27 || Math.abs(p.y-site.y)>site.height+18) continue;
       if(!seen.has(site.id)) {
         seen.add(site.id);
-        try {localStorage.setItem(key,JSON.stringify([...seen]));} catch { /* Private session. */ }
+        const ids=places.filter(p=>!!p.country===!!site.country&&seen.has(p.id)).map(p=>p.id);
+        try {localStorage.setItem(site.country?countryKey:key,JSON.stringify(ids));} catch { /* Private session. */ }
         count();
-        notify((site.town?'发现聚落':'发现地标')+'　✦　'+site.name+'　'+progress());
+        notify((site.town||site.country?'发现聚落':'发现地标')+'　✦　'+site.name+'　'+progress(site.country));
       }
       if(target===site && d<5) {
         cancel();

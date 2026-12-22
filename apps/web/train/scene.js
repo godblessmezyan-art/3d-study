@@ -9,6 +9,7 @@ import {createSaints} from './saints/district.js';
 import {createMarches} from './marches/district.js';
 import {createRooms} from './rooms/district.js';
 import {blocked as eastBlocked} from './marches/plan.js';
+import {blocked as countryBlocked} from './country/terrain.js';
 import {obstructed} from './saints/plan.js';
 import {createNetwork} from './valley/network.js';
 import {blocked as frostBlocked} from './frost/plan.js';
@@ -123,7 +124,7 @@ export function createScene(canvas, train, audio, options, music) {
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
   const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
     (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
-    eastBlocked(x,z,margin)||obstructed(x,z,margin)||valleyBlocked(x,z,margin)||(valleyDeck(x,z)===null && mereBlocked(x,z))||
+    countryBlocked(x,z,margin)||eastBlocked(x,z,margin)||obstructed(x,z,margin)||valleyBlocked(x,z,margin)||(valleyDeck(x,z)===null && mereBlocked(x,z))||
     frostBlocked(x,z)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
   const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor});
   const car=coach.group;
@@ -274,7 +275,7 @@ export function createScene(canvas, train, audio, options, music) {
     creatures.lightRoad(terrain.patrol,ox,oz);
     relics.update(p,ox,oz,dt,time,options.reduced);
     cabin.intensity = .5+1.28*night;
-    coach.update(elapsed,train,body.door,night,dist,!train.landed,options.reduced);
+    coach.update(elapsed,train,body.door || !!target?.door,night,dist,!train.landed,options.reduced);
     // The cab has its own uncovered windows. Fade back to daylight at the partition.
     shade.value = outside ? 0 : coach.curtainShade*T.MathUtils.smoothstep(motion.eye.z,-6.6,-5.5);
     bedside.intensity = coach.glow*(.7+1.68*night+1.05*coach.curtainShade*(1-night));
@@ -296,6 +297,7 @@ export function createScene(canvas, train, audio, options, music) {
   function hit(x,y) {
     ray.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
     if(motion.body.mode==='field') {
+      if(!motion.onFoot)return null;
       const door=rooms.hitDoor(ray,motion.location());
       if(door)return door;
     }
@@ -308,6 +310,8 @@ export function createScene(canvas, train, audio, options, music) {
     const first=inside && ray.intersectObjects(coach.curtains.parent.children,false)[0];
     const leaf=inside && ray.intersectObjects([coach.cabDoor.group,coach.bedDoor.group],true)[0];
     const doorDistance=leaf && (!first || leaf.distance<first.distance) ? leaf.distance : Infinity;
+    if(motion.body.mode==='walk' && inRange(motion.body,'door') &&
+      ray.intersectObject(coach.door,true).some(i=>i.distance<Math.min(2.5,doorDistance)))return 'door';
     if (motion.eye.z>-6 && ray.intersectObject(coach.radio.group,true).some(i=>i.distance<Math.min(3.6,doorDistance))) return 'music';
     if (avatar.visible && ray.intersectObject(avatar,true).some(i=>i.distance<Math.min(4,doorDistance))) return 'coop';
     if (ray.intersectObject(desk.book,true).some(i=>i.distance<Math.min(2.4,doorDistance))) return 'read';
@@ -378,6 +382,7 @@ export function createScene(canvas, train, audio, options, music) {
       target=travelerPose(remote);
       if(target) {
         target.passing=remote.passing;
+        target.door=remote.mode==='door' || (remote.outside && train.landed);
         lastArrival=performance.now();
         stream.push({...remote,...target},value.at,lastArrival);
       } else {

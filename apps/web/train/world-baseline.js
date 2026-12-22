@@ -5,7 +5,8 @@
 
 import {territory} from './atlas.js';
 import {zoneAt, zones, suitability} from './valley/regions.js';
-import {ground as liveGround, noise, region, WATER} from './land.js';
+import {ground as liveGround, noise, region, WATER, landformsAt} from './land.js';
+import {dominant} from './geology/landforms.js';
 import {WORLD_CONFIG, chunkOf, stableEntityId, worldId} from './world-config.js';
 
 const TAU = Math.PI * 2;
@@ -95,6 +96,7 @@ export function sampleTerrain(x, z, ground=liveGround) {
     regionDistance: r.d,
     regionId: capital.id,
     regionName: capital.name,
+    landform: dominant(landformsAt(x,z,r)),
     blended: !!weights,
   };
   sample.zone=zoneAt(x,z,r,height,sample.waterDistance);

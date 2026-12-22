@@ -2,17 +2,25 @@ import {roads,settlements as valley,terminals,structures,fields,stalls,currentSu
 import {fingerprint} from '../vertical-slice.js';
 import {paths,landmarks as shrines,currentSites,wheat} from '../saints/plan.js';
 import * as marches from '../marches/plan.js';
+import * as country from '../country/plan.js';
 
-const settlements=[...valley,...marches.settlements],landmarks=[...shrines,...marches.landmarks];
+const settlements=[...valley,...marches.settlements,...country.settlements],landmarks=[...shrines,...marches.landmarks];
 
 const key=([x,z])=>x+','+z;
 const distance=([x,z],[u,v])=>Math.hypot(u-x,v-z);
 
 // A frontage or side street may meet a longer road between its control points.
 // Split there, never join two corridors merely because their bounds overlap.
-export function createNetwork(lines=[...roads,...paths,...marches.roads]) {
+export function createNetwork(lines=[...roads,...paths,...marches.roads,...country.roads]) {
   const ends=new Map(),links=new Map(),walkways=[];
-  for(const r of lines) for(const p of [r.points[0],r.points.at(-1)]) ends.set(key(p),p);
+  // Test only endpoints in cells touched by this segment. A kingdom-wide
+  // scan per segment becomes quadratic when every doorstep is a junction.
+  const cell=x=>Math.floor(x/64);
+  for(const r of lines) for(const p of [r.points[0],r.points.at(-1)]) {
+    const bin=cell(p[0])+','+cell(p[1]);
+    if(!ends.has(bin))ends.set(bin,new Map());
+    ends.get(bin).set(key(p),p);
+  }
   const errors=[];
   let length=0, streetLength=0;
   function link(a,b,road) {
@@ -28,10 +36,13 @@ export function createNetwork(lines=[...roads,...paths,...marches.roads]) {
       if(kind!=='ferry') length+=d;
       if(kind==='street') streetLength+=d;
       const pointsOnEdge=[a,b];
-      for(const p of ends.values()) {
-        const u=p[0]-a[0],v=p[1]-a[1],t=(u*dx+v*dz)/(d*d);
-        if(t>0 && t<1 && Math.abs(u*dz-v*dx)<1e-6) pointsOnEdge.push(p);
-      }
+      for(let u=cell(Math.min(a[0],b[0]));u<=cell(Math.max(a[0],b[0]));u++)
+        for(let v=cell(Math.min(a[1],b[1]));v<=cell(Math.max(a[1],b[1]));v++){
+          for(const p of ends.get(u+','+v)?.values()??[]){
+            const x=p[0]-a[0],z=p[1]-a[1],t=(x*dx+z*dz)/(d*d);
+            if(t>0 && t<1 && Math.abs(x*dz-z*dx)<1e-6)pointsOnEdge.push(p);
+          }
+        }
       pointsOnEdge.sort((p,q)=>distance(a,p)-distance(a,q));
       for(let j=1;j<pointsOnEdge.length;j++) {
         const p=pointsOnEdge[j-1],q=pointsOnEdge[j];
@@ -52,7 +63,7 @@ export function createNetwork(lines=[...roads,...paths,...marches.roads]) {
   for(const r of lines) if(!reached.has(key(r.points[0])) || !reached.has(key(r.points.at(-1))))
     errors.push(r.key+' 未接入王都道路');
   for(const s of settlements) if(!reached.has(key([s.x,s.z]))) errors.push(s.name+' 中心未连通');
-  if(!currentSurvey || !currentSites || !marches.currentMarches) errors.push('勘测与世界版本不一致');
+  if(!currentSurvey || !currentSites || !marches.currentMarches || !country.current) errors.push('勘测与世界版本不一致');
   for(const p of landmarks) if(!reached.has(key(p.entrance))) errors.push(p.name+' 缺少陆路连接');
 
   function search(start,end,allowFerry) {

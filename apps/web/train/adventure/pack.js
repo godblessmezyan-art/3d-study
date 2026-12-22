@@ -46,11 +46,11 @@ function inspectItem(item,inventory) {
 
 function travelControls(motion,landed) {
   if(motion.body.mode==='field') {
-    const far=motion.distance>3.55 || !landed || motion.crossing;
-    return button('pack-board',far?'靠近车门后上车':'登上列车',far);
+    if(!landed)return button('pack-return',motion.body.dropping?'落地后可返回':'返回列车',!motion.onFoot);
+    return button('pack-board',motion.canBoard?'登上列车':'靠近车门后上车',!motion.canBoard);
   }
   return button('pack-view',motion.body.mode==='view'?'返回车内':'车外查看')+
-    (landed?button('pack-exit','下车步行'):'');
+    button('pack-exit',landed?'下车步行':'空中跳下');
 }
 
 function fleetPage(fleet,model,paint,canSwitch,motion,train) {
@@ -165,7 +165,8 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       if(id.startsWith('pack-market'))return book.open('market');
       if(id==='pack-view')return act(world().motion.body.mode==='view'?'back':'view');
       if(id==='pack-board' && train.landed)return act('board');
-      if(id==='pack-exit' && train.landed) {act('door');act('exit');}
+      if(id==='pack-return' && !train.landed)return act('return');
+      if(id==='pack-exit') {act('door');act('exit');}
       return;
     }
     render();
@@ -198,7 +199,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     if(!panel.open)return;
     if(life.rest) {panel.close();return;}
     if(page==='fleet') {
-      const control=[pilot,train.paint,train.landed,motion.body.mode,motion.crossing,motion.distance>3.55].join('/');
+      const control=[pilot,train.paint,train.landed,motion.body.mode,motion.onFoot,motion.canBoard].join('/');
       if(lastControl!==control){lastControl=control;render(message.textContent);}
       const log=$('flight-metres'),distance=formatDistance(fleet.data.metres);
       if(log.textContent!==distance) {

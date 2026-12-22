@@ -4,6 +4,7 @@ import { site, capitals, nearby, closest } from '../apps/web/train/atlas.js';
 import { ground, SIZE } from '../apps/web/train/land.js';
 import { createIslands } from '../apps/web/train/levitation.js';
 import { createMovement } from '../apps/web/train/movement.js';
+import { playerSnapshot } from '../apps/web/train/snapshots.js';
 const d=createFlightControl(()=>{}),t=d.train;
 Object.assign(globalThis,{innerWidth:1360,innerHeight:800});
 const m=createMovement(t,{obstacles:[]},{blocked:()=>false});
@@ -30,7 +31,7 @@ d.keys.add('KeyQ');run(25);d.clear();run(30);assert.ok(t.y>100);
 d.keys.add('KeyA');run(20);d.clear();assert.ok(t.yaw>.55);
 d.speed(55);run(52);assert.ok(t.x<-30);
 d.stop();run(110);assert.equal(t.speed,0);
-m.go('door',true);m.update(.01,{close:0},false);assert.ok(!m.body.door);
+m.go('door',true);m.update(.01,{close:0},false);assert.ok(m.body.door && !t.landed);
 for(const dest of capitals) visit(dest);
 d.approach(site(-2003,9001));visit(site(-2003,9001));
 // Breaking out of final approach cannot grant a landing in mid-air.
@@ -40,11 +41,90 @@ for(let i=0;i<1000 && !(distance(t,capitals[0].port)<.01 && t.climb<-3);i++) d.u
 assert.ok(distance(t,capitals[0].port)<.01 && t.altitude>20 && t.climb<-3);
 d.keys.add('KeyA');d.update(.05);d.clear();run(10);
 assert.ok(!t.destination && !t.landing && !t.landed && t.altitude>10);
-m.go('door',true);m.update(.02,{close:0},false);assert.ok(!m.body.door);
+m.go('door',true);m.update(.02,{close:0},false);assert.ok(m.body.door && !t.landed);
 
 // A level outer island is a deterministic wild landing pad. Obstructing
 // its centre exercises the search, sideways approach and final checks.
 const sky=capitals[1], island=islands(sky)[1];
+// A free fall is independent of camera transitions, including reduced motion.
+for(const reduced of [false,true]) {
+  const hover={x:island.x,y:island.y+60,z:island.z,yaw:0,landed:false,speed:0};
+  const drop=createMovement(hover,{obstacles:[]},{blocked:()=>false});
+  const b=drop.body;
+  const tick=(n=1)=>{for(let i=0;i<n;i++)drop.update(.05,{close:0},reduced);};
+  drop.go('door',true);
+  drop.go('field',reduced);
+  assert.equal(drop.location().y,hover.y+2.68);
+  assert.ok(!b.grounded && !drop.canBoard && !drop.location().walking);
+  tick(30);
+  assert.ok(drop.location().y>island.y+20 && drop.location().y<hover.y && b.verticalVelocity<0);
+  drop.keys.add('KeyW');
+  drop.keys.add('ShiftLeft');
+  tick(4);
+  assert.ok(b.x>4 && !b.running && b.stamina===100);
+  drop.clear();
+  if(reduced) {
+    assert.ok(drop.jump() && b.gliding);
+    drop.drag(.1,.18);
+    tick(3);
+    const snapshot=playerSnapshot(drop);
+    drop.go('field',true);
+    drop.restore(snapshot);
+    assert.deepEqual(playerSnapshot(drop),snapshot);
+  }
+  tick(200);
+  assert.ok(drop.onFoot && !drop.canBoard && !b.dropping && !b.gliding);
+  assert.equal(drop.location().y,island.y+1.65);
+  assert.equal(drop.eye.y,b.y);
+  if(reduced) {
+    assert.equal(b.health,100);
+    assert.ok(Math.abs(b.pitch+.83)<1e-6,'manual look survives landing');
+  } else {
+    assert.ok(b.health>40 && b.health<100);
+    assert.equal(b.pitch,-.05);
+  }
+  assert.ok(drop.jump() && !drop.jump());
+  const hp=b.health;
+  tick(20);
+  assert.ok(b.grounded && b.health>=hp);
+}
+const divert=createMovement({x:island.x,y:island.y+30,z:island.z,yaw:0,landed:false},
+  {obstacles:[]},{blocked:x=>x<island.x+6});
+divert.go('field',true);
+for(let i=0;i<120;i++)divert.update(.05,{close:0},true);
+assert.ok(divert.onFoot && divert.location().x>=island.x+6);
+
+// Fatigue follows real movement, not merely holding a key or pushing a wall.
+const runner=createMovement({x:0,y:80,z:0,yaw:0,speed:0,landed:false},{obstacles:[]},{blocked:()=>false});
+runner.go('field',true);
+const advanceRunner=n=>{for(let i=0;i<n;i++)runner.update(.05,{close:0},false);};
+advanceRunner(80);
+assert.ok(runner.onFoot && runner.body.health===40);
+runner.keys.add('ShiftRight');
+advanceRunner(5);
+assert.equal(runner.body.stamina,100);
+runner.keys.add('KeyW');
+advanceRunner(159);
+assert.ok(runner.body.running && Math.abs(runner.body.speed-12)<.01);
+assert.ok(Math.abs(runner.body.x-runner.eye.x)<1,'sprint camera keeps pace');
+advanceRunner(1);
+assert.ok(runner.body.stamina===0 && runner.body.exhausted);
+advanceRunner(15);
+assert.ok(!runner.body.running && runner.body.speed<4 && runner.body.stamina>0);
+advanceRunner(24);
+assert.ok(runner.body.running && !runner.body.exhausted);
+runner.go('walk',true);
+assert.ok(runner.body.stamina<30 && runner.body.health<100);
+runner.stick.y=-1;
+runner.stick.running=true;
+advanceRunner(1);
+assert.ok(runner.body.running && Math.abs(runner.body.speed-5)<.01);
+advanceRunner(155);
+assert.equal(runner.body.stamina,100);
+assert.ok(!runner.body.running && runner.body.health<100);
+advanceRunner(500);
+assert.equal(runner.body.health,100);
+console.log('steerable fall, glide, obstacle avoidance, landing damage, sprint, exhaustion and recovery OK');
 const graph=new Set();
 const floating=createIslands({add:o=>graph.add(o),remove:o=>graph.delete(o)});
 floating.update(sky.x,sky.z,0,0,0,0,true);
@@ -103,7 +183,7 @@ for(let i=0;i<300 && t.landing;i++) {
   d.update(.04);
   assert.ok(distance(p,t)<=.401 && distance(t,island)<=64,'wild landing approach');
   m.update(.04,{close:0},false);
-  if(!t.landed) assert.ok(!m.body.door);
+  assert.ok(m.body.door,'an open door stays open during approach');
 }
 assert.ok(t.landed && t.altitude===0 && t.speed===0 && t.drift===0 && m.body.door);
 assert.ok(distance(t,island)>=7 && t.y===island.y);
@@ -206,4 +286,4 @@ for(const cx of [-2,0,741]) for(let lod=0;lod<4;lod++){
   }
   assert.ok(tile.indices.every(i=>i<tile.positions.length/3));
 }
-console.log('flight, approach, landing, cabin lock, deterministic atlas and tile borders OK');
+console.log('flight, approach, landing, airborne door, deterministic atlas and tile borders OK');

@@ -15,7 +15,7 @@ assert.ok(currentSites);
 assert.deepEqual(planSaints(),data,'Refresh the survey with node scripts/plan-skybound-saints.mjs');
 const net=createNetwork(),gate=net.roads.find(r=>r.key==='highway').points[0];
 assert.ok(net.report.valid,net.report.errors.join(', '));
-assert.equal(net.report.bridgeCount,3);
+assert.equal(net.roads.filter(r=>!r.country && r.kind==='bridge').length,3);
 assert.equal(landmarks.length,6);
 assert.equal(new Set(landmarks.map(p=>p.key)).size,6);
 assert.equal(windmills.length,3);

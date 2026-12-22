@@ -14,6 +14,7 @@ import {createFreight,patrolLight} from './valley/freight.js';
 import {workday,additionalPeople} from './valley/workday.js';
 import {createFlock} from './valley/sheep.js';
 import {gestures} from './valley/gestures.js';
+import {countryLife} from './country/daily.js';
 
 const sin=Math.sin,cos=Math.cos,pi=Math.PI;
 // Bake the detailed static parts of each creature into a single draw. Moving
@@ -697,6 +698,7 @@ export function createLife(scene,network,adventure,rooms) {
         localHour=hour;elapsed=freightTime;
         local=daily.sample(hour,time,x,z,230,freightTime);
         workday(local,hour,time,x,z,rooms?.room);
+        if(s.id==='0,0')countryLife(local.people,x,z,hour,time);
         local.people.push(...visitors);
         if(!sheep && local.sheep.length)sheep=createFlock(root,artist,instances,upload,contactShadows);
         sheep?.(local.sheep,visible,ox,oz,low);
@@ -704,7 +706,7 @@ export function createLife(scene,network,adventure,rooms) {
       }
       const occupied=populated || local.people.length>0;
       if((occupied || (s.id==='0,0' && avenue.visible)) && !towns.has(s.kind)){
-        const town=residents(s.kind,s.kind===0 && daily?daily.capacity+1+additionalPeople+4:0);
+        const town=residents(s.kind,s.kind===0 && daily?daily.capacity+1+additionalPeople+4+20:0);
         root.add(town.root);towns.set(s.kind,town);
       }
       for(const town of towns.values()) town.root.visible=false;
