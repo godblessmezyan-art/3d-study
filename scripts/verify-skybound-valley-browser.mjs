@@ -1,3 +1,4 @@
+import {leaveTrain} from './skybound-controls.mjs';
 // Start pnpm dev, then set SKYBOUND_URL to the local Vite train entry.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -40,8 +41,7 @@ try {
   const site=await page.evaluate(()=>({x:journey.train.x,z:journey.train.z}));
   console.log('Landing',site);
   assert.ok(Math.hypot(site.x-clearing.x,site.z-clearing.z)<2);
-  await page.click('[data-action="door"]');
-  await page.click('[data-action="exit"]');
+  await leaveTrain(page);
   await page.waitForFunction(()=>journey.motion.body.mode==='field'&&!journey.motion.transitioning);
   const hits=await page.evaluate(()=>{
     const {world}=journey, blocked=[];

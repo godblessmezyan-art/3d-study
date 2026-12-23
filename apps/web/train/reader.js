@@ -22,6 +22,16 @@ const limit = value => Math.max(0, Math.min(100, Number(value) || 0));
 const latest = items => items.sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.item;
 const closeIcon = '<svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l12 12m0-12L4 16"/></svg>';
 const loading = '<p class="tr-message" role="status">正在翻开书页…</p>';
+// The pack can still be read when travelling without the bookshelf service.
+const pocketStory = `<article tabindex="0">
+  <h1>最后一张车票</h1>
+  <p>列车从南岭起飞时，检票员在空座上捡到一张车票。票根上写着明天的日期，背面有一行小字。</p>
+  <p>“过银镜湖时，请把窗帘拉开。”</p>
+  <p>他照做了。窗外漆黑一片，只有车厢里的灯映在湖上。倒影里，那个空座却坐着一个小姑娘。她踮着脚，正费劲地去够窗帘的拉绳。</p>
+  <p>看见他，她松开手，朝岸上指了指。芦苇深处，一盏小灯亮了三下。</p>
+  <p>检票员也把手里的提灯遮了三次。湖面的列车渐渐停稳，小姑娘背起书包，一步跳上岸。有人从芦苇里迎出来，牵住了她的手。</p>
+  <p>第二天早上，车票上的墨迹已经褪尽。他把它夹进书里。从那以后，每逢夜班经过银镜湖，他总会给那扇窗留一道缝。</p>
+</article>`;
 
 async function loadBooks() {
   try { return await refreshCatalogBooks(); }
@@ -219,7 +229,7 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
   message.className = 'tr-toast';
   message.setAttribute('role', 'status');
   document.body.append(root, dialog, message);
-  let selected, catalog, session, toastTimer, reading = false;
+  let selected, catalog, session, toastTimer, reading = false, portable = false;
   let resume, backdropPress = false, pendingLogin = false;
   function peek(outside) {
     if (outside === root.inert || !reading || root.hidden) return;
@@ -238,7 +248,7 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
     if (reading && (backdropPress || event.target.closest('header > [data-look]'))) event.preventDefault();
   });
   root.addEventListener('click', event => {
-    if (!reading || root.inert || dialog.open || document.querySelector('.epub-note-dialog')) return;
+    if (portable || !reading || root.inert || dialog.open || document.querySelector('.epub-note-dialog')) return;
     if (backdropPress && event.target === root && find('.tr-text[inert]')) return find('[data-return]').click();
     if ((backdropPress && event.target === root) || event.target.closest('header > [data-look]')) onLook?.();
   });
@@ -297,6 +307,7 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
   }
   function close() {
     if (root.hidden || dialog.open) return;
+    portable = false;
     dismiss();
     onClose?.();
   }
@@ -391,6 +402,7 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
         const book = matches[Number(button.dataset.index)];
         remember('book', book.slug);
         choose(book);
+        if (portable) return void open();
         dismiss();
         if (onSelect) onSelect();
         else void open();
@@ -443,6 +455,7 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
         <input type="range" min="0" max="100" step="0.01" data-position aria-label="阅读进度">
         <output></output><button data-size="-1" aria-label="缩小字号">A−</button><button data-size="1" aria-label="增大字号">A+</button></footer>`);
     find('[data-shelf]').onclick = shelf;
+    find('[data-look]').hidden = portable;
     // Phones keep a single continuous text viewport, even in landscape.
     // The notebook slides over it without resizing or replacing the EPUB.
     const narrow = matchMedia('(max-width: 880px), (max-height: 560px) and (any-pointer: coarse)');
@@ -451,9 +464,10 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
     const notes = find('.tr-notes');
     const scrim = find('.tr-scrim');
     const toggle = find('[data-notes]');
+    let localStory = false;
     function showNotes(open, focus = true) {
       const overlay = narrow.matches && open;
-      spread.classList.toggle('tr-compact', narrow.matches);
+      spread.classList.toggle('tr-compact', localStory || narrow.matches);
       text.toggleAttribute('inert', overlay);
       notes.toggleAttribute('inert', narrow.matches && !open);
       scrim.hidden = !overlay;
@@ -468,6 +482,16 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
     }, { signal });
     await catalog;
     if (signal.aborted) return;
+    if (!selected && portable) {
+      localStory = true;
+      notes.hidden = toggle.hidden = true;
+      showNotes(false, false);
+      const host = find('.tr-body');
+      host.innerHTML = pocketStory;
+      find('.tr-source').textContent = '随身书 · 离线短篇';
+      controls(host, {slug:'pocket-story'}, {id:'local',isLegacy:true}, signal);
+      return;
+    }
     if (!selected) return fail('暂时无法连接书库', () => { catalog = refresh(); void open(); });
     const { slug } = selected;
     bindNotebook(notes, {
@@ -549,5 +573,9 @@ export function createReader({ onBook, onClose, onSelect, onReading, onLook }) {
     if (cancel) cancel.click();
     else close();
   });
-  return { open, shelf, close, peek, get active() { return !root.hidden; } };
+  function openPortable(browse = false) {
+    portable = true;
+    return browse ? shelf() : open();
+  }
+  return { open, openPortable, shelf, close, peek, get active() { return !root.hidden; } };
 }

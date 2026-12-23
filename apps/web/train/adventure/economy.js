@@ -8,14 +8,14 @@ export const goods=[
   {key:'tea',name:'云港春茶',from:'city',town:[16,13],city:[7,5]},
   {key:'silk',name:'曦门彩绸',from:'city',town:[26,22],city:[13,10]},
 ];
-export const capacity=8,stockLimit=20,period=300;
+export const capacity=16,stockLimit=20,period=300;
 const turnover=75;
 const owners=Object.keys(markets);
 const ranks=[
   {title:'行脚商人',min:0,slots:capacity},
-  {title:'驿路行商',min:4,slots:10},
-  {title:'商会执事',min:10,slots:12},
-  {title:'王室供货商',min:20,slots:16},
+  {title:'驿路行商',min:4,slots:20},
+  {title:'商会执事',min:10,slots:24},
+  {title:'王室供货商',min:20,slots:32},
 ];
 // Honey is delivered to the vintner. The other carts carry produce,
 // tea or cloth directly. The ridge relay supplies the city on its return.

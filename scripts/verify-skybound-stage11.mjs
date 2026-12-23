@@ -86,7 +86,7 @@ assert.equal(game.economy.data.stock.town.pear,20);
 assert.equal(game.economy.data.latest.units,1);
 assert.equal(game.economy.data.rep.town,2);
 assert.equal(game.state.coins,50);
-game.state.bag.pear=8;
+game.state.bag.pear=game.economy.rank().slots;
 assert.ok(play('fair','buy').error);
 game.state.bag.pear=0;
 game.state.coins=0;
@@ -129,7 +129,7 @@ play('help','help');
 inspect(event('help').goal);
 assert.equal(ids.size,10);
 play('help','help');play('help','help');
-assert.equal(game.economy.rank().slots,10);
+assert.equal(game.economy.rank().slots,20);
 assert.equal(event('help').count,2);
 assert.deepEqual(game.state.steps,{honey:0,pear:0,ruin:0});
 

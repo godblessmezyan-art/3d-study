@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createNetwork} from '../apps/web/train/valley/network.js';
-import {saveKey,createAdventure,carried,quests} from '../apps/web/train/adventure/ledger.js';
+import {saveKey,createAdventure,carried,quests,capacity} from '../apps/web/train/adventure/ledger.js';
 import {createFleet,vehicles} from '../apps/web/train/adventure/fleet.js';
 import {createMovement} from '../apps/web/train/movement.js';
 import {createFlightControl,surface} from '../apps/web/train/navigation.js';
@@ -15,14 +15,19 @@ function start(saved) {
   return createAdventure(net,storage);
 }
 const items=g=>g.inventory.list();
+assert.equal(capacity,16);
 for(const version of [1,2]) {
-  let game=start({version,coins:123,bag:{silk:6},steps:{pear:1,ruin:2}});
+  const old=start({version,bag:{silk:8}});
+  assert.equal(carried(old.state),8);
+  assert.ok(old.inventory.use('parcel').ok);
+  assert.equal(carried(start().state),11);
+  let game=start({version,coins:123,bag:{silk:capacity-2},steps:{pear:1,ruin:2}});
   const held=items(game);
   assert.equal(held.find(i=>i.quest==='pear').type,'委托');
   assert.equal(held.find(i=>i.quest==='ruin').name,quests[2].seal);
   assert.match(game.inventory.use('parcel').error,/3 格/);
   assert.equal(game.inventory.data.claimed,false);
-  assert.equal(carried(game.state),6);
+  assert.equal(carried(game.state),capacity-2);
   assert.equal(game.state.coins,123);
   assert.equal(game.inventory.use('silk'),undefined);
   assert.equal(game.inventory.use('quest-pear'),undefined);
@@ -33,10 +38,15 @@ for(const version of [1,2]) {
   assert.ok(game.act('pear',1,{...stall,walking:true},10));
   game=start();
   assert.equal(items(game).find(i=>i.quest==='pear').name,quests[1].seal);
-  assert.equal(carried(game.state),6);
+  assert.equal(carried(game.state),capacity-2);
   assert.ok(game.trade('silk','sell',{...stall,walking:true},10));
   assert.ok(game.inventory.use('parcel').ok);
-  assert.equal(carried(game.state),8);
+  assert.equal(carried(game.state),capacity);
+  for(let i=0;i<2;i++) {
+    assert.equal(game.inventory.use('book').action,'read');
+    assert.equal(items(game).filter(i=>i.key==='book').length,1);
+    assert.equal(carried(game.state),capacity);
+  }
   assert.equal(game.inventory.use('parcel'),undefined);
   assert.equal(items(game).find(i=>i.key==='pear').count,2);
   for(const id of ['lantern','glass','pear','tea'])assert.ok(game.inventory.use(id).ok);
@@ -56,7 +66,7 @@ for(const version of [1,2]) {
   game.advance(120,10);
   assert.equal(game.inventory.data.tea,0);
   assert.equal(game.inventory.data.pear,0);
-  assert.equal(carried(game.state),5);
+  assert.equal(carried(game.state),capacity-3);
 }
 
 let game=start({version:2,inventory:{pear:-5,tea:400,lantern:'x'},fleet:{metres:987,active:'ufo',owned:['ufo'],paint:'indigo'}});

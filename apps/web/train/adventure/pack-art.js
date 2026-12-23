@@ -13,6 +13,15 @@ const blade=(scale=1,offset=0)=>`<g transform="translate(${offset} 0) rotate(38 
   <path d="M0 -49V1" stroke="#346386" stroke-width="3"/><path fill="url(#brass)" d="M-20 -10L0 0L20 -10L15 3L0 8L-15 3ZM-5 24L0 31L5 24L0 19Z"/><path d="M-5 0L0 -8L5 0L0 6Z" fill="url(#jade)"/></g>`;
 const crown=color=>'<path d="M19 64 10 26 34 43 48 13 62 43 86 26 77 64Z" fill="'+color+'" stroke="url(#brass)" stroke-width="4"/><path d="M19 66H77L74 77H22Z" fill="url(#brass)"/><g transform="translate(48 46) scale(1.25)">'+star+'</g>';
 const items={
+  book:`<g transform="rotate(-12 48 48)">
+    <path d="M20 17Q20 10 29 10H77V82H28Q20 82 20 75Z" fill="#123244"/>
+    <path d="M27 70H74V79H27Q18 74 27 70Z" fill="#ffe6af"/>
+    <path d="M20 17Q20 10 29 10H77V70H28Q20 70 20 76Z" fill="url(#jade)"/>
+    <path d="M30 11V69M21 22H30M21 57H30M37 18H70V62H37Z" fill="none" stroke="url(#brass)" stroke-width="2"/>
+    <circle cx="53.5" cy="40" r="12" fill="#153748" stroke="url(#brass)"/>
+    <g transform="translate(53.5 40)">${star}</g>
+    <path d="M56 73H66V88L61 84L56 88Z" fill="url(#oxblood)"/>
+  </g>`,
   山岳之冠:crown('#526b89'),烬翼之冠:crown('url(#oxblood)'),群星之冕:crown('url(#jade)'),
   泰坦岩芯:'<path d="M10 55 23 25 52 15 80 33 85 62 54 83 25 78Z" fill="#425b73"/><path d="M23 25 43 46 31 55 54 83 57 54 80 33 49 42Z" fill="#ff9157"/>',
   霜牙:'<path d="M21 15Q51 36 38 83Q71 58 73 17Q48 8 21 15" fill="#b5e2fa"/><path d="M28 22 69 25M35 30 65 33" stroke-width="4"/>',

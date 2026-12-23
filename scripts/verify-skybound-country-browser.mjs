@@ -1,3 +1,4 @@
+import {leaveTrain} from './skybound-controls.mjs';
 // Start the local train Vite server and set SKYBOUND_URL before running.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -69,8 +70,7 @@ try{
     return train.landed;
   });
   assert.ok(landed);
-  await page.click('[data-action="door"]');
-  await page.click('[data-action="exit"]');
+  await leaveTrain(page);
   await page.waitForFunction(()=>journey.motion.body.mode==='field'&&!journey.motion.transitioning);
   await shot('street');
   await journal();

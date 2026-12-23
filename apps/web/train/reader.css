@@ -13,6 +13,7 @@
 }
 .tr-reader *, .tr-dialog, .tr-dialog * { box-sizing: border-box }
 .tr-reader[hidden], .tr-reader [hidden], .tr-toast:empty { display: none }
+.tr-spread .tr-paper header button[hidden], .tr-spread .tr-notes[hidden] { display:none }
 .tr-reader {
   position: fixed;
   inset: 0;

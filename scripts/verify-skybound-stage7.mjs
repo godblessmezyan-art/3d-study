@@ -71,8 +71,8 @@ for(const g of goods) {
   const dest=g.from==='city'?'town':'city';
   assert.ok(g[g.from][0]<g[dest][1]);
 }
-// Buying a full pack now moves the market. Check each quote so the
-// original cargo and reward test also catches incorrect settlement.
+// Leave eight slots free for the repricing sequence.
+game.state.bag.silk=capacity-8;
 for(const cost of [4,4,4,4,5,5,5,6]) {
   const before=game.state.coins;
   assert.ok(game.trade('pear','buy',town,6.5));
@@ -83,7 +83,8 @@ assert.ok(!game.trade('pear','buy',town,10));
 assert.ok(game.act('pear',0,town,10));
 assert.ok(!game.act('pear',1,town,10));
 game=createAdventure(network,storage);
-assert.equal(game.state.bag.pear,capacity);
+assert.equal(game.state.bag.pear,8);
+assert.equal(carried(game.state),capacity);
 assert.equal(game.state.steps.pear,1);
 for(const price of [8,7,6,5,5,5,5,5]) {
   const before=game.state.coins;
@@ -109,7 +110,7 @@ const fallback=createAdventure(network,storage);
 assert.equal(fallback.state.coins,24);
 assert.ok(!fallback.trade('silk','buy',town,9));
 assert.equal(carried(fallback.state),0);
-save='{"version":1,"coins":-1,"bag":{"pear":7,"wine":4},"steps":{"ruin":22}}';
+save=JSON.stringify({version:1,coins:-1,bag:{pear:capacity,wine:1},steps:{ruin:22}});
 const clean=createAdventure(network,storage);
 assert.equal(clean.state.coins,24);
 assert.equal(carried(clean.state),0);

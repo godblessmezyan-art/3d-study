@@ -16,7 +16,7 @@ import { overlook } from './mere/plan.js';
 import { overlook as valleyView } from './valley/plan.js';
 import { createAmbience } from './ambience.js';
 import { createCabinLife } from './cabin-life.js';
-import { places, doors, fixtures, nearby, inRange } from './cabin.js';
+import { places, doors, fixtures, nearby } from './cabin.js';
 import { createOnline } from './online.js';
 import { createMusic } from './music.js';
 import { createWorldDebugPanel } from './world-debug.js';
@@ -88,7 +88,7 @@ const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=
     if(mode==='view') motion.go('view',true);
     else go('view');
     motion.frameLandmark(region);
-    if(region.species)return notice(region.name+(region.species==='whale'?' · 跟随迁徙，拖动恢复自由视角':' · 降落并下车，靠近后点战斗或按 V 讨伐'));
+    if(region.species)return notice(region.name+(region.species==='whale'?' · 跟随迁徙，拖动恢复自由视角':' · 降落后靠近目标，按 V 或从菜单拔剑讨伐'));
     if(region.key==='academy')return notice('苍穹魔法学院 · L 降落，朝北进入金色拱门，在导师旁按 V 再按 U');
     if(region.key==='arena')return notice('日冕骑士竞技场 · 按 L 降落，从南门进入场心，按 V 比武');
     return notice(region.name+' · 按 L 降落，下车后可在巡礼手记开启引路');
@@ -208,7 +208,7 @@ function chooseSurveyPoint(event) {
   updateSurveyReadout();
 }
 function openLandingChart() {
-  if(mode!=='cab') return notice('请在驾驶舱打开近地测绘');
+  if(!life.canDrive() || !['cab','view'].includes(mode))return;
   if(!drive.steady || train.landed) return notice('请先悬停，等列车稳定后再选择落点');
   surveyState.origin={x:train.x,z:train.z};
   surveyState.yaw=train.yaw;
@@ -229,7 +229,16 @@ function notice(text) {
   $('tip').textContent=text;
   feedback=setTimeout(()=>{$('tip').textContent='';},3000);
 }
-$('jump').onclick=()=>{ if (mode==='walk' || mode==='field') motion?.jump(); };
+function stepAtDoor() {
+  const direction=motion.doorDirection;
+  if(direction<-.4)go('walk');
+  else if((pendingExit || direction>.4) && motion.canExit)act('exit');
+}
+function jump() {
+  if(mode==='door') return act('exit');
+  if(mode==='walk' || mode==='field') motion?.jump();
+}
+$('jump').onclick=jump;
 function occupy(value) {
   root.classList.toggle('occupied',value);
   root.inert=value;
@@ -241,7 +250,6 @@ const reader = createReader({
   onBook(book) {
     title=book.title;
     world?.setTitle(title);
-    $('read').setAttribute('aria-label','翻开《'+title+'》');
   },
   onSelect:openBook,
   onLook() {
@@ -299,25 +307,26 @@ function go(next) {
 }
 function move(next,instant=false,place,approach) {
   pendingExit=false;drive.clear();fingers.clear();
+  clearTimeout(feedback);
+  $('tip').textContent='';
+  expandDrive(false);
   leverDrag=null;canvas.style.cursor='';
   if(next==='view') lastView=mode;
   mode=root.dataset.view=next;
-  root.classList.remove('turned');
   motion?.go(mode,instant || settings.reduced,place,approach);
   menu='';
   controls();
 }
 const actions = {
-  combat:['swords','战斗 V'],
+  combat:['swords','拔剑'],
   openRoom:['exit','开门'],shutRoom:['exit','关门'],restInn:['dawn','免费住到清晨'],
   innBoard:['book','酒馆告示'],guildBoard:['book','商会委托'],
-  journal:['book','手记'],errand:['book','委托'],market:['book','市集'],relic:['book','探索'],
+  journal:['book','冒险手记'],errand:['book','委托'],market:['book','市集'],relic:['book','探索'],
   encounter:['book','奇遇'],
   hours:['book','查看市牌'],
   ferry:['compass','乘渡船'],
-  seat:['seat','书桌'], look:['window','看窗外'], walk:['walk','漫步'],
-  cab:['cab','驾驶'], bed:['bed','休息'], door:['exit','车门'],
-  exit:['exit','下车'], stop:['stop','悬停'], land:['dawn','降落'],lounge:['window','观景厅'],music:['music','音箱'],coop:['users','互动'],map:['compass','航图'],talk:['book','交谈'], view:['view','车外'],
+  seat:['seat','回到书桌'], walk:['walk','起身'], door:['exit','开车门'],
+  music:['music','音箱'],coop:['users','互动'],map:['compass','世界航图'],talk:['book','交谈'], view:['view','车外视角'],
   back:['prev','返回'], board:['seat','上车'], return:['cab','回车旁'],
   quick:['bed','快速休息'],sleep:['dawn','睡到清晨'], resume:['book','继续阅读'], read:['book','阅读'],
 };
@@ -329,21 +338,23 @@ function near() {
     const p=motion.location();
     const action=world.rooms.action(p);
     if(action)return action;
-    if(world.rooms.inside(p))return world.creatures.near(p)?'talk':'journal';
+    if(world.rooms.inside(p))return world.creatures.near(p)?'talk':null;
     if(world.creatures.sign(p))return 'hours';
     const at=book.context(p);
     if(at?.key==='ruin')return 'relic';
     if(at && !currentMarket(p))return 'errand';
     if(world.adventure.events.near(p,hour))return 'encounter';
-    return world.creatures.near(p)?'talk':'return';
+    if(world.creatures.near(p))return 'talk';
+    return currentMarket(p)?'market':null;
   }
   if (mode!=='walk') return null;
   if(motion.transitioning || life.pending)return null;
   return nearby(motion.body) || (world?.peerClose()?'coop':null);
 }
 function label(id) {
-  if(id==='exit' && !stopped())return '跳下列车';
   if(id==='return' && !stopped())return '返回列车';
+  if(id==='walk' && mode==='bed')return '起床';
+  if(id==='walk' && mode==='cab')return '离座';
   return actions[id][1];
 }
 function prompt(id) {
@@ -355,8 +366,7 @@ function prompt(id) {
   return label(id);
 }
 function controls() {
-  const nearby=near();
-  const context=mode==='walk'?nearby:null;
+  const context=near();
   const action=$('context-action');
   const text=context?prompt(context):'';
   if(action.dataset.action!==(context||'') || action.dataset.label!==text) {
@@ -376,46 +386,56 @@ function controls() {
   $('ask-wake').hidden=!life.companionRest;
   root.classList.toggle('passenger',!life.canDrive());
   $('hour').disabled=$('cycle').disabled=life.shared;
-  const outside=mode==='field' && motion.onFoot;
-  const extra=outside && !['relic','errand','encounter'].includes(nearby)?
-    nearby!=='innBoard' && book.context(motion.location())?'errand':currentMarket(motion.location())?'market':'journal':null;
-  const buttons = {
-    seat:['look','curtains','walk','cab','view'],
-    look:peeking?['resume','curtains']:['seat','curtains','walk','cab'],
-    walk:['combat','seat','cab','lounge','bed','door','curtains',
-      ...Object.keys(doors).filter(id=>context!==id && motion && inRange(motion.body,id))],
-    lounge:['look',online.paired?'coop':'music','walk','seat','bed','curtains'],
-    cab:['seat','walk','view','cabDoor','door'],
-    bed:['sleep','quick','lamp','walk','curtains'],
-    view:['back','cab','door',!stopped()?'map':null],
-    door:['exit',!stopped() && life.canDrive()?'land':null,'walk','seat','cab','curtains'],
-    field:motion?.body.dropping?[]:[nearby,outside?'combat':null,nearby==='restInn'?'quick':null,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
-  }[mode];
-  const closed=world?.curtainsClosed;
-  if(online.paired&&!peeking&&!['walk','field','view'].includes(mode))buttons.unshift('combat');
-  const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+stopped()+closed+world?.cabDoorOpen+world?.bedDoorOpen+world?.lampOn;
+  const key=mode+peeking;
   if (menu===key) return;
   menu=key;
-  $('tour').replaceChildren(...names.map(name=>{
-    const b=document.createElement('button');
-    b.dataset.action=name;
-    if (name in doors || name==='lamp') {
-      b.title=b.ariaLabel=prompt(name);
-      b.innerHTML=icon(name==='lamp'?'dawn':'cabDoor')+b.title.replace('驾驶舱门','舱门');
-    } else if(name==='walk' && ['bed','lounge','seat'].includes(mode)){
-      b.innerHTML=icon('walk')+(mode==='bed'?'起床':'起身');
-    } else if (name==='curtains') {
-      const verb=closed?'拉开':'合上';
-      b.title=verb+'窗帘 (C)';
-      b.setAttribute('aria-label',verb+'窗帘');
-      b.innerHTML=icon(closed?'drawn':'curtains')+'<span><span class="verb">'+verb+'</span>窗帘</span>';
-    } else b.innerHTML=icon(actions[name][0])+label(name);
-    b.onclick=()=>act(name);
-    return b;
-  }));
-  $('library').hidden=mode==='field' || peeking;
-  $('library').style.display=$('library').hidden?'none':'';
+  const names={
+    seat:['walk'],look:[peeking?'resume':'seat'],lounge:['walk'],cab:['walk'],
+    bed:['sleep','quick','walk'],view:['back'],
+  }[mode]||[];
+  $('tour').replaceChildren(...names.map(actionButton));
 }
+function actionButton(name) {
+  const b=document.createElement('button');
+  b.dataset.action=name;
+  const symbol=name==='curtains'?(world.curtainsClosed?'drawn':'curtains'):name==='lamp'?'dawn':actions[name][0];
+  b.innerHTML=icon(symbol);
+  b.append(prompt(name));
+  b.onclick=()=>act(name);
+  return b;
+}
+const travelMenu=$('travel-menu');
+$('menu-open').onclick=()=>{
+  releaseInput();
+  const walking=mode==='walk',field=mode==='field',out=field && motion.onFoot;
+  const names=[];
+  if(motion) {
+    if((walking && !motion.transitioning && !life.pending && motion.body.grounded) || out)names.push('combat');
+    if(walking || field)names.push('map');
+    names.push('journal');
+    if(!field && mode!=='view')names.push('view');
+    if(!field && !['view','cab'].includes(mode) && motion.body.z>=doors.cabDoor)names.push('curtains');
+    if(mode==='bed')names.push('lamp');
+    if(out) {
+      const p=motion.location(),context=near();
+      if(context==='restInn')names.push('quick');
+      if(currentMarket(p) && context!=='market')names.push('market');
+      if(book.context(p) && !['errand','relic','innBoard'].includes(context))names.push('errand');
+      if(!motion.canBoard)names.push('return');
+    }
+  }
+  $('situational').replaceChildren(...names.map(actionButton));
+  $('library').disabled=!!motion && (!motion.body.grounded || motion.crossing || motion.transitioning || life.pending);
+  $('travel-hint').textContent=!motion?'三维场景暂不可用，仍可打开随行书架。':
+    field?'靠近人物或物品即可互动。使用背包里的随身书可以原地阅读。':
+    mode==='cab'?'点控制栏右端展开方向与速度控制。离座后可在车内走动。':
+    '车头是驾驶座，书桌与卧室之间有侧门。点门打开，向外走或跳跃即可离车。';
+  travelMenu.showModal();
+};
+// Close before a tool opens its own modal so focus returns to the menu trigger.
+travelMenu.addEventListener('click',e=>{
+  if(e.target.closest('nav button'))travelMenu.close();
+},true);
 let drawOnStand=false;
 function act(name) {
   if(name==='hangar')return air.open();
@@ -428,6 +448,10 @@ function act(name) {
     return;
   }
   if(name==='resume') return resume();
+  if(name==='portable') {
+    occupy(true);
+    return void reader.openPortable();
+  }
   if(name==='read') return openBook();
   if (!motion) return notice('三维模式需要支持 WebGL 2 的浏览器');
   if (name==='back') return go(lastView);
@@ -455,16 +479,7 @@ function act(name) {
     if(name in doors && !value)notice('门口无人后将自动关好');
     return;
   }
-  if(name==='look' && mode==='lounge') {
-    const b=motion.body;
-    b.yaw=-Math.sign(b.x)*Math.PI/2;
-    b.pitch=.05;
-    audio.effect('seat');
-    return;
-  }
   if(Object.hasOwn(places,name))return life.visit(name);
-  if(name==='stop') return drive.stop();
-  if(name==='land') return beginLanding();
   if(name==='sleep'||name==='quick')return life.command(name,mode==='field'?'inn':undefined);
   if(name==='return') {
     if(!motion.onFoot)return;
@@ -494,16 +509,24 @@ function act(name) {
     notice(touch.matches?'左下摇杆行走，靠近车门上车':'WASD 行走，靠近车门按 E 上车');
     return;
   }
-  if(name==='door' && !stopped()) notice(touch.matches?'跳下后列车会悬停，落地后可返回':'按 E 跳下，列车会悬停等你回来');
+  if(name==='door') {
+    if(mode==='door')return go('walk');
+    go('door');
+    return notice((touch.matches?'向外推摇杆或点跳跃':'向外走或按空格')+'离车，后退关门'+(stopped()?'':' · 离车后列车悬停'));
+  }
   go(name);
-  if(name==='walk') notice(touch.matches?'左下摇杆行走，拖动环顾':'WASD 行走，Shift 跑动，Space 跳跃，E 互动');
+  if(name==='walk') notice(touch.matches?'左下摇杆行走，拖动环顾，点物品互动':'WASD 行走，E 互动，V 拔剑');
   if(name==='view') notice(touch.matches?'拖动环绕列车，双指缩放':'拖动环绕列车，滚轮缩放');
 }
 function interact() {
-  if(mode==='field' && !motion.onFoot)return;
+  if(mode==='field' || mode==='walk') {
+    const action=near();
+    if(action)act(action);
+    return;
+  }
   if(mode==='seat') return openBook();
   if(mode==='cab') return beginLanding();
-  act(near() || ({lounge:'music',bed:'sleep',door:'exit',view:'back',look:'seat'})[mode] || 'walk');
+  act(({lounge:'music',bed:'sleep',door:'exit',view:'back',look:'seat'})[mode] || 'walk');
 }
 // Following a camera drag, touch browsers can suppress the synthetic click.
 // Commit on release inside the same prompt, and leave keyboard activation intact.
@@ -521,12 +544,15 @@ promptButton.onpointerup=e=>{
 };
 $('wake').onclick=()=>life.command('stand');
 $('ask-wake').onclick=()=>{life.command('request');notice('已轻声呼唤旅伴');};
-$('read').onclick=openBook;
-$('library').onclick=()=>{occupy(true);void reader.shelf();};
+$('library').onclick=()=>{
+  occupy(true);
+  if(motion && mode==='seat')void reader.shelf();
+  else void reader.openPortable(true);
+};
 async function toggleSound() {
   try {
     const on=await audio.toggle();
-    $('sound').innerHTML=icon(on?'sound':'mute');
+    $('sound').innerHTML=icon(on?'sound':'mute')+'环境音';
     $('sound').setAttribute('aria-pressed',String(on));
     return on;
   } catch {notice('此设备暂不支持环境音');}
@@ -534,6 +560,12 @@ async function toggleSound() {
 $('sound').onclick=toggleSound;
 $('clean').onclick=()=>root.classList.add('clean');
 $('reveal').onclick=()=>root.classList.remove('clean');
+
+function expandDrive(open) {
+  $('drive-extra').hidden=!open;
+  $('drive-more').setAttribute('aria-expanded',String(open));
+}
+$('drive-more').onclick=()=>expandDrive($('drive-extra').hidden);
 
 for(const button of document.querySelectorAll('#drive [data-key]')) {
   button.onpointerdown=e=>{
@@ -695,10 +727,14 @@ function keyboard(e) {
   if(code==='KeyB' && !e.repeat) {e.preventDefault();return book.open();}
   if(code==='KeyG' && !e.repeat) return online.respond();
   if(['KeyR','KeyM'].includes(code) && !e.repeat) return $('destination').click();
-  if(code==='KeyF' && !e.repeat && mode==='cab') return openLandingChart();
+  if(code==='KeyF' && !e.repeat && ['cab','view'].includes(mode)) return openLandingChart();
+  if(mode==='door' && ['KeyW','KeyA','KeyS','KeyD'].includes(code) && !e.repeat) {
+    motion.keys.add(code);
+    return stepAtDoor();
+  }
   if(code==='Space') {
     e.preventDefault();
-    if(mode==='walk' || mode==='field')return !e.repeat && motion.jump();
+    if(['walk','field','door'].includes(mode))return !e.repeat && jump();
     if(!e.repeat && !stopped() && life.canDrive()) drive.stop();
     return;
   }
@@ -715,13 +751,14 @@ function keyboard(e) {
   if(mode==='field') return;
   const keyAction={
     Digit1:'seat',Digit2:'walk',Digit3:'cab',Digit4:'bed',KeyV:mode==='view'?'back':'view',
-    Escape:mode==='view'?'back':'seat',
+    Escape:mode==='view'?'back':mode==='door'?'walk':'seat',
   }[code];
   if(keyAction) act(keyAction);
 }
 window.addEventListener('keydown',keyboard);
 window.addEventListener('keyup',e=>{motion?.keys.delete(e.code);drive.keys.delete(e.code);});
 function releaseInput() {
+  pendingExit=false;
   motion?.clear();
   drive.clear();
   fingers.clear();
@@ -755,12 +792,12 @@ canvas.onpointermove=e=>{
     }
     return;
   }
-  if(mode==='cab' && !fingers.size && world) {
+  if(!fingers.size && world && e.pointerType==='mouse' && !combat.active) {
     const now=performance.now();
     if(now-hoverAt>80) {
       hoverAt=now;
       const target=world.hit(e.clientX,e.clientY);
-      canvas.style.cursor=target==='master'||target==='helm'?'grab':'';
+      canvas.style.cursor=mode==='cab' && (target==='master'||target==='helm')?'grab':target?'pointer':'';
     }
   }
   const drag=fingers.get(e.pointerId);
@@ -828,7 +865,7 @@ function hud() {
   const signed=Math.round(train.speed*3.6), speed=Math.abs(signed), goal=Math.round(Math.abs(train.target)*3.6);
   const update=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
   const b=motion.body;
-  $('vitals').hidden=!['walk','field','door'].includes(mode) && b.health===100 && b.stamina===100;
+  $('vitals').hidden=!root.classList.contains('armed') && !b.dropping && b.health===100 && b.stamina===100;
   for(const id of ['health','stamina','mana']) {
     const stats=id!=='health'&&combat.practice||b;
     const gauge=$(id),value=String(Math.ceil(stats[id]));
@@ -872,8 +909,7 @@ function hud() {
     $('hour').value=hour;
     update('clock',String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour*60%60)).padStart(2,'0'));
   }
-  if(mode==='seat') root.classList.toggle('turned',Math.abs(motion.body.yaw-1.45)+Math.abs(motion.body.pitch+.177)>.13);
-  if(pendingExit && motion.canExit)act('exit');
+  if(mode==='door' && !busy && !root.inert && !document.querySelector('dialog[open]'))stepAtDoor();
   controls();
   worldDebug.update();
 
@@ -890,7 +926,6 @@ function fallback(error) {
   if(peeking) resume();
   $('message').textContent='三维场景暂不可用，请开启 WebGL 2。仍可打开随行书架。';
   mode=root.dataset.view='seat';
-  root.classList.remove('turned');
   $('pilot').hidden=true;
   controls();
 }

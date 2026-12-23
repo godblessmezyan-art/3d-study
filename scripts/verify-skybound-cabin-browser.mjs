@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import {saveKey} from '../apps/web/train/adventure/ledger.js';
 import {localBookFixture} from './skybound-fixture.mjs';
+import {menuTool,openSideDoor} from './skybound-controls.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const address=process.env.SKYBOUND_URL||'http://127.0.0.1:5188/train-3D-2/';
@@ -15,7 +16,7 @@ async function shot(page,id) {
   await page.waitForTimeout(process.env.SKYBOUND_GPU?520:1500);
   await page.screenshot({path:'.shots/cabin-'+id+'.jpg',quality:88});
 }
-const button=(page,id)=>page.locator('#tour [data-action="'+id+'"]');
+const button=(page,id)=>page.locator('.base [data-action="'+id+'"]');
 const mode=(page,id)=>page.waitForFunction(id=>journey.motion.body.mode===id && !journey.motion.transitioning && !journey.life.pending,id,{timeout:18000});
 const place=(page,id)=>wait(page,id=>journey.life.me.place===id,id);
 const step=msg=>console.log(new Date().toISOString(),msg);
@@ -119,7 +120,8 @@ try {
   await b.locator('#context-action').tap();
   await wait(a,()=>!journey.world.lampOn && journey.world.coach.glow<.05);
   step('touch bedroom door, passage and light OK');
-  await button(a,'cab').click();
+  await aisle(a,0,-7.3,0);
+  await button(a,'helm').click();
   await mode(a,'cab');
   await a.locator('#power').click();
   await wait(b,()=>journey.train.speed>2);
@@ -140,7 +142,7 @@ try {
   await wait(b,()=>document.querySelector('#context-action').dataset.action==='bed');
   await b.locator('#context-action').tap();
   await mode(b,'bed');
-  await b.locator('#sound').tap();
+  await menuTool(b,'#sound',true);
   assert.equal(await b.locator('#sound').getAttribute('aria-pressed'),'true');
   await button(b,'sleep').tap();
   await wait(b,()=>journey.pose.quiet>.99 && journey.life.rest==='sleep');
@@ -158,6 +160,7 @@ try {
   await b.locator('#wake').tap();
   await mode(b,'walk');
   step('moving train, turn, single sleep, local anchor, wake request and voluntary wake OK');
+  await aisle(b,.35,6.7,Math.PI/2);
   await button(b,'bed').tap();
   await mode(b,'bed');
   await button(b,'sleep').tap();
@@ -167,6 +170,7 @@ try {
   await wait(b,()=>testSocket!==dropped && journey.multiplayer.connected);
   assert.deepEqual(await b.evaluate(()=>[journey.multiplayer.id,journey.life.rest,journey.life.me.place,journey.world.lampOn]),[id,'sleep','inner',false]);
   step('socket reconnect, identity, berth, sleep and light restored');
+  await aisle(a,.35,6.7,Math.PI/2);
   await button(a,'bed').click();
   await mode(a,'bed');
   await place(a,'outer');
@@ -183,6 +187,7 @@ try {
     assert.ok(hour>=6.44 && hour<7,String(hour));
   }
   step('two sleepers, common dawn and automatic rise OK');
+  await aisle(b,.35,6.7,Math.PI/2);
   await button(b,'bed').tap();
   await mode(b,'bed');
   await button(b,'quick').tap();
@@ -191,7 +196,8 @@ try {
   assert.ok(await b.evaluate(()=>journey.hour<7.5));
   step('quick rest OK');
   // Transfer the helm to the touch client without losing the cruise.
-  await button(b,'cab').tap();
+  await aisle(b,0,-7.3,0);
+  await button(b,'helm').tap();
   await mode(b,'cab');
   await wait(a,id=>journey.life.cabin.pilot===id && !journey.life.canDrive(),id);
   assert.ok(await b.evaluate(()=>journey.life.canDrive() && journey.train.speed>2));
@@ -222,10 +228,10 @@ try {
   await b.evaluate(()=>journey.drive.overlook({x:0,y:100,z:0,yaw:0}));
   await b.locator('#power').tap();
   await wait(a,()=>journey.train.speed>2 && journey.train.y===100);
-  await button(a,'door').click();
+  await openSideDoor(a);
   await mode(a,'door');
   await wait(a,()=>journey.world.coach.door.position.z>1.2);
-  await a.keyboard.press('e');
+  await a.keyboard.press('Space');
   await wait(a,()=>journey.motion.body.dropping && journey.life.me.field);
   await wait(b,()=>journey.world.peer().pose?.dropping && !journey.life.canDrive());
   const trains=await Promise.all(pages.map(p=>p.evaluate(()=>{
@@ -235,10 +241,10 @@ try {
   assert.deepEqual(trains[0],trains[1]);
   assert.equal(trains[0].speed,0);
   assert.equal(trains[0].landed,false);
-  await b.locator('#pack-open').tap();
-  await b.locator('#fleet-tab').tap();
-  await b.locator('#pack-exit').tap();
+  await openSideDoor(b,true);
+  await pushStick();
   await wait(b,()=>journey.motion.body.dropping);
+  await touch('touchEnd');
   await b.locator('#jump').tap();
   await wait(b,()=>journey.motion.body.gliding && journey.motion.body.verticalVelocity<0);
   await shot(b,'glide');
@@ -252,7 +258,7 @@ try {
   await a.keyboard.up('Shift');
   await shot(a,'vitals');
   await wait(a,()=>journey.motion.body.stamina===100 && journey.motion.body.health>40);
-  await button(a,'return').click();
+  await menuTool(a,'[data-action=return]');
   await mode(a,'walk');
   await wait(b,()=>journey.motion.onFoot);
   assert.equal(await b.evaluate(()=>journey.motion.body.health),100);
@@ -261,7 +267,7 @@ try {
   await touch('touchMove',{id:1,x:rect.x+rect.width/2,y:rect.y-12});
   await wait(b,()=>journey.motion.body.running && journey.motion.body.stamina<98);
   await touch('touchEnd');
-  await button(b,'return').tap();
+  await menuTool(b,'[data-action=return]',true);
   await mode(b,'walk');
   await wait(b,()=>journey.life.canDrive());
   assert.ok(await b.evaluate(()=>journey.train.speed===0 && !journey.train.landed));

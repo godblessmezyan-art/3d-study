@@ -1,3 +1,4 @@
+import {leaveTrain} from './skybound-controls.mjs';
 // Run with the local Vite server, Playwright and the optional library fixture.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -62,8 +63,7 @@ try{
     for(let i=0;i<850&&!train.landed;i++)drive.update(.04);
     return train.landed;
   }));
-  await page.click('[data-action="door"]');
-  await page.click('[data-action="exit"]');
+  await leaveTrain(page);
   await page.waitForFunction(()=>journey.motion.onFoot);
   const cave=destinations(capitals[0]).find(p=>p.key==='cave');
   async function walk(z){

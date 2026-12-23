@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { localBookFixture } from './skybound-fixture.mjs';
+import { leaveTrain,menuTool } from './skybound-controls.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
@@ -40,6 +41,7 @@ try{
   }
   const click=s=>mobile?p.locator(s).first().tap():p.locator(s).first().click();
   const act=name=>click('[data-action="'+name+'"]');
+  const menu=selector=>menuTool(p,selector,mobile);
   const until=condition=>p.waitForFunction(condition);
   async function settle(){
     if(local) await until(()=>{
@@ -69,6 +71,8 @@ try{
     assert.equal(loaded,12);
   }
   await shot('desk');
+  assert.equal(await p.locator('.hud button:visible').count(),4);
+  assert.equal(await p.locator('.hud [data-action=cab],.hud [data-action=exit],.hud [data-action=combat]').count(),0);
   if(local && !process.argv.includes('--realms')){
     // Check rendered cloth and the sunlit part of the desk independently.
     async function deskBrightness(){
@@ -83,7 +87,7 @@ try{
       },patch.toString('base64'));
     }
     const light=mobile?null:await deskBrightness();
-    await act('curtains');
+    await menu('[data-action=curtains]');
     await until(()=>journey.world.curtainsClosed && journey.world.hit(innerWidth*.5,innerHeight*.35)==='curtains');
     await shot('curtains');
     if(!mobile) assert.ok(await deskBrightness()<light*.8,'daylight should fade under closed curtains');
@@ -93,7 +97,7 @@ try{
     await until(()=>!journey.world.curtainsClosed && journey.world.hit(innerWidth*.5,innerHeight*.35)!=='curtains');
 
     // Face the closed partition from the cab, then cross it on foot.
-    await act('cab');await settle();await act('walk');await settle();
+    await p.keyboard.press('3');await settle();await act('walk');await settle();
     await until(()=>journey.world.hit(innerWidth/2,innerHeight/2)==='cabDoor');
     await shot('cab-door');
     if(mobile) await p.touchscreen.tap(width/2,height/2);
@@ -103,9 +107,10 @@ try{
     try {
       await p.waitForFunction(()=>journey.motion.body.z>-5.5,null,{timeout:10000});
     } finally {await p.keyboard.up('w');}
+    await p.evaluate(()=>journey.motion.drag(Math.PI,0));
     await act('cabDoor');
     await until(()=>!journey.world.cabDoorOpen);
-    await act('seat');await settle();
+    await p.keyboard.press('1');await settle();
   }
   if(process.argv.includes('--realms')){
     for(const [index,id] of ['0,-1','-1,0','-1,-1','1,0','1,1','0,1','-1,1'].entries()){
@@ -114,10 +119,12 @@ try{
     }
   }else{
     await click('#destination');await shot('map');await click('#route .dismiss');
-    await act('view');await settle();await shot('exterior');
+    await menu('[data-action=view]');await settle();await shot('exterior');
     if(mobile){
       const controls=await p.locator('#drive [data-key]').count();
       assert.equal(controls,6);
+      assert.ok(await p.isHidden('#drive-extra'));
+      await click('#drive-more');
       if(local){
         const input=await p.context().newCDPSession(p);
         const finger=(id,x,y=365)=>({x,y,id});
@@ -132,22 +139,29 @@ try{
         await until(()=>journey.train.drift<-.5);
         await touch('touchEnd');await until(()=>journey.train.drift===0);
       }
-      await act('cab');await settle();await shot('cab');
+      await p.keyboard.press('3');await settle();await shot('cab');
+      await click('#drive-more');
+      await click('#power');
       for(const [width,height] of [[320,640],[844,390],[667,375]]){
         await p.setViewportSize({width,height});await p.waitForTimeout(450);
-        const bad=await p.evaluate(()=>Array.from(document.querySelectorAll('#drive button,#tour button,#settings,#destination')).filter(b=>{
+        assert.ok(await p.evaluate(()=>{
+          const r=document.querySelector('#bearing').getBoundingClientRect();
+          return r.x>=0 && r.right<=innerWidth;
+        }),'flight readings outside viewport');
+        const bad=await p.evaluate(()=>Array.from(document.querySelectorAll('#drive button,#tour button,.mast button,#destination')).filter(b=>{
           const r=b.getBoundingClientRect();
           return r.width && (r.left<0||r.right>innerWidth||r.bottom>innerHeight||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)));
         }).map(b=>b.outerHTML.slice(0,75)));
         await shot('width'+width);assert.deepEqual(bad,[]);
       }
+      await click('#brake');
       if(local && process.argv.includes('--arcades')){
         await p.setViewportSize({width:390,height:844});
         await click('#destination');await click('#home');await click('[data-id="0,0"]');await click('#depart');
         await p.evaluate(()=>{const d=journey.drive;for(let i=0;i<600&&!d.train.landed;i++) d.update(.08);});
         await until(()=>journey.train.landed);
-        await act('door');await settle();await act('exit');await settle();
-        await act('map');await until(()=>document.querySelector('#route.local[open]'));
+        await leaveTrain(p,true);await settle();
+        await menu('[data-action=map]');await until(()=>document.querySelector('#route.local[open]'));
         for(const [width,height] of [[390,844],[320,640],[667,375]]){
           await p.setViewportSize({width,height});
           await p.getByRole('button',{name:'金穹宫',exact:true}).tap();
@@ -163,17 +177,17 @@ try{
         await click('#route .dismiss');
       }
     }else{
-      await act('cab');await settle();await shot('cab');
+      await p.keyboard.press('3');await settle();await shot('cab');
       await click('#power'); await until(()=>document.querySelector('#airspeed').textContent!=='0 km/h');
       await click('#brake');
       await click('#destination');await click('#home');await click('[data-id="0,0"]');await click('#depart');
       if(local) await p.evaluate(()=>{const d=journey.drive;for(let i=0;i<600&&!d.train.landed;i++) d.update(.08);});
       await p.waitForFunction(()=>document.querySelector('#land').textContent==='起飞',null,{timeout:180000});
       await settle();await shot('port');
-      await act('door');await settle();await act('exit');await until(()=>document.querySelector('#train').dataset.view==='field');
+      await leaveTrain(p);
       await settle();await shot('field');
       if(local && process.argv.includes('--arcades')){
-        await act('map');
+        await click('#destination');
         await until(()=>document.querySelector('#route.local[open]'));
         assert.equal(await p.locator('#plane button').count(),8);
         await p.getByRole('button',{name:'金穹宫',exact:true}).click();
@@ -225,13 +239,17 @@ try{
         }
         assert.equal(greetings.size,6,'each stall has its own greeting');
       }
-      await act('board');await settle();await act('lounge');await settle();await shot('lounge');
-      await act('bed');await settle();await shot('bed');
+      await act('board');await settle();
+      if(local){
+        await p.evaluate(()=>Object.assign(journey.motion.body,{x:0,z:-4.2,yaw:-Math.PI/2}));
+        await act('starboard');await settle();await shot('lounge');
+      }
+      await p.keyboard.press('4');await settle();await shot('bed');
       if(local){
         await act('sleep');await until(()=>journey.pose.quiet>.99);
         await click('#wake');await settle();
         await p.evaluate(()=>journey.motion.drag(-Math.PI,0));
-        await act('curtains');
+        await menu('[data-action=curtains]');
         await until(()=>journey.world.hit(innerWidth/2,innerHeight/2)==='curtains');
         await shot('rear-curtains');
         await p.keyboard.press('c');
@@ -249,13 +267,14 @@ try{
         } finally {await p.keyboard.up('w');}
         await shot('walk-from-bed');
       }
-      await act('seat');await settle();await click('#read');
+      await p.keyboard.press('1');await settle();
+      await p.mouse.click(p.viewportSize().width*.49,p.viewportSize().height*.78);
       await until(()=>document.querySelector('.tr-reader.tr-reading:not([hidden])'));await p.waitForTimeout(1600);
       if(process.env.SKYBOUND_FIXTURE) await p.locator('.tr-body article h1').waitFor();
       await shot('reader');
       await click('[data-look]');await act('resume');await click('[data-leave]:visible');
       await until(()=>!document.querySelector('#train').inert);
-      await click('#settings');await p.selectOption('#weather','aurora');await click('#options .dismiss');
+      await menu('#settings');await p.selectOption('#weather','aurora');await click('#options .dismiss');
       await settle();await shot('aurora');
       if(local){
         losing=true;
@@ -264,7 +283,14 @@ try{
           window.lose.loseContext();
         });
         await until(()=>document.querySelector('#train.limited'));
+        await click('#menu-open');
         assert.ok(await p.locator('#library').isVisible());
+        if(process.env.SKYBOUND_FIXTURE) {
+          await click('#library');
+          await click('.tr-titles [data-index]');
+          await p.locator('.tr-body article h1').waitFor();
+          await click('[data-leave]:visible');
+        } else await click('#travel-menu .dismiss');
         await p.waitForTimeout(900);await p.evaluate(()=>window.lose.restoreContext());
         await until(()=>document.querySelector('#train.rendered'));losing=false;await settle();await shot('restored');
       }

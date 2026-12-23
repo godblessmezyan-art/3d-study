@@ -25,8 +25,8 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
         <button id="duel-free" data-command="free" aria-pressed="false" title="自由对战 (P)">自由对战</button>
         <span id="free-status" role="status"></span>
       </div>
-      <button id="duel-door" data-command="door" hidden>开门 E</button>
-      <div id="duel-options">${button('hunt','讨伐')}${button('rescue','救援')}${button('invite','邀请决斗')}${button('accept','应战')}${button('decline','谢绝')}${button('lock','锁定 T')}${button('yield','认输')}${button('draw','收起 V')}</div>
+      <button id="duel-door" data-command="door" hidden>开门<kbd>E</kbd></button>
+      <div id="duel-options">${button('hunt','讨伐')}${button('rescue','救援')}${button('invite','邀请决斗')}${button('accept','应战')}${button('decline','谢绝')}${button('lock','锁定')}${button('yield','认输')}${button('draw','收起<kbd>V</kbd>')}</div>
     </section>
     <div id="duel-call" role="status"></div>
     <div id="duel-belt" class="glass">${weapons.map((w,i)=>`<button data-weapon="${w.key}" aria-label="${w.name}" title="${w.name}">${itemArt(w.key).replaceAll('url(#brass)','#e9ba6c').replaceAll('url(#jade)','#258b8a').replaceAll('url(#oxblood)','#93334d')}<kbd>${i+1}</kbd></button>`).join('')}</div>
@@ -393,7 +393,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     label('duel-invite',!client.connected||!online.paired?'联机比武':area==='arena'?'邀请竞技':'邀请决斗');
     $('duel-lock').hidden=!active||phase==='result';
     $('duel-yield').hidden=free||$('duel-lock').hidden;
-    label('duel-lock',locked?'已锁定 T':'锁定 T');
+    label('duel-lock',locked?'已锁定':'锁定');
     label('duel-yield',(performance.now()<confirmUntil?'确认':'')+(hunt?'撤离':'认输'));
     $('duel-belt').hidden=waiting||phase==='result';
     for(const el of $('duel-belt').children) {

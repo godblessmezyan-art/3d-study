@@ -326,7 +326,7 @@ export function createScene(canvas, train, audio, options, music) {
     const first=inside && ray.intersectObjects(coach.curtains.parent.children,false)[0];
     const leaf=inside && ray.intersectObjects([coach.cabDoor.group,coach.bedDoor.group],true)[0];
     const doorDistance=leaf && (!first || leaf.distance<first.distance) ? leaf.distance : Infinity;
-    if(motion.body.mode==='walk' && inRange(motion.body,'door') &&
+    if(['walk','door'].includes(motion.body.mode) && inRange(motion.body,'door') &&
       ray.intersectObject(coach.door,true).some(i=>i.distance<Math.min(2.5,doorDistance)))return 'door';
     if (motion.eye.z>-6 && ray.intersectObject(coach.radio.group,true).some(i=>i.distance<Math.min(3.6,doorDistance))) return 'music';
     if (avatar.visible && ray.intersectObject(avatar,true).some(i=>i.distance<Math.min(4,doorDistance))) return 'coop';
@@ -338,6 +338,7 @@ export function createScene(canvas, train, audio, options, music) {
     if(first && first.distance<3 && motion.body.mode==='walk') {
       const {x,z}=car.worldToLocal(first.point.clone());
       const id=first.object.name==='Coach / bedside'?'lamp':
+        z < -7.65 && Math.abs(x)<1.2?'helm':
         z>5.87 && z<8.8 && x<.1?'bed':
         z>5.8 && z<8.25 && x>.6?'sofa':
         z> -5.48 && z< -3 && Math.abs(x)>.62?(x<0?'port':'starboard'):null;

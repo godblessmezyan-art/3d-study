@@ -121,7 +121,7 @@ function setup(store) {
   assert.equal(restored.e.order('city').pay,first.pay);
   assert.equal(restored.e.order('city').item,first.item);
   assert.ok(restored.e.order('city').done);
-  assert.equal(restored.e.rank().slots,10);
+  assert.equal(restored.e.rank().slots,20);
   assert.ok(!g.contract('deliver',first.id,city,10));
   assert.ok(!g.contract('accept',first.id));
   assert.deepEqual(setup(storage).data,restored.data);
@@ -141,7 +141,7 @@ function setup(store) {
     g.advance(period,22);
   }
   assert.equal(restored.e.order('city').extra,5);
-  assert.equal(restored.e.rank().slots,16);
+  assert.equal(restored.e.rank().slots,32);
   assert.equal(restored.e.rank().level,4);
   assert.equal(restored.data.rep.town,1);
   assert.deepEqual(setup(storage).data,restored.data);

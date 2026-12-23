@@ -33,10 +33,10 @@
 #combat #duel-free[aria-pressed=true] {background:#81342f;color:#ffebbc}
 #duel-free[aria-pressed=true]::before {background:radial-gradient(circle at 18px 50%,#fff4cf 4px,transparent 5px),#c85837}
 @media(pointer:fine) {
-  #combat #duel-free::after {content:"P";font:11px system-ui;opacity:.85}
+  #combat #duel-free::after,#combat #duel-lock::after {content:"P";font:11px system-ui;opacity:.85}
+  #combat #duel-lock::after {content:"T"}
 }
 #combat #duel-door {width:100%;color:#ffdf9e}
-#train.armed #read {display:none}
 #combat #duel-options button:disabled {opacity:.52}
 #combat.boss #duel-header {border:1px solid #e6b7739c;background:linear-gradient(114deg,#341d2af7,#151c27ea)}
 #combat.boss #duel-enemy i {background:linear-gradient(90deg,#c64429,#ffe295)}

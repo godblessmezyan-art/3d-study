@@ -1,3 +1,4 @@
+import {leaveTrain,menuTool} from './skybound-controls.mjs';
 // Follow the same routes and use the same controls as the player. For long
 // walks, run the ordinary movement and escort clocks at fixed time steps.
 import assert from 'node:assert/strict';
@@ -39,13 +40,12 @@ export async function runWalk(dir,test) {
       for(let i=0;i<650 && !train.landed;i++)drive.update(.04);
       if(!train.landed)throw Error('Landing failed');
     });
-    await click('[data-action="door"]');
-    await click('[data-action="exit"]');
+    await leaveTrain(page);
     await page.waitForFunction(()=>journey.motion.body.mode==='field'&&!journey.motion.transitioning);
     await page.waitForSelector('#errand-guide:not([hidden])');
   }
   async function board() {
-    await click('[data-action="return"]');
+    await menuTool(page,'[data-action=return]');
     await click('[data-action="board"]');
     await page.waitForFunction(()=>journey.motion.body.mode!=='field');
   }

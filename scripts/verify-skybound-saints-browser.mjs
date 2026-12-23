@@ -1,3 +1,4 @@
+import {leaveTrain,menuTool} from './skybound-controls.mjs';
 // Vite-only browser regression. Use the real camera and walk from every set
 // of coach steps with the game's collision solver, advancing its normal clock.
 import assert from 'node:assert/strict';
@@ -71,8 +72,7 @@ try {
     });
     console.log('Stop',p.key,landing);
     assert.ok(landing.landed && Math.hypot(landing.x-p.stop.x,landing.z-p.stop.z)<.1);
-    await page.click('[data-action="door"]');
-    await page.click('[data-action="exit"]');
+    await leaveTrain(page);
     await page.waitForFunction(()=>journey.motion.body.mode==='field'&&!journey.motion.transitioning);
     await openJournal();
     await page.click('#saints-go');
@@ -110,7 +110,7 @@ try {
     },{key:p.key,entrance:p.entrance});
     await page.waitForSelector('#trail-guide[hidden]',{state:'attached'});
     await page.waitForFunction(n=>document.querySelector('#saints-count').textContent.includes(n+' / 14'),i+1);
-    await page.click('[data-action="return"]');
+    await menuTool(page,'[data-action=return]');
     await page.click('[data-action="board"]');
     await page.waitForFunction(()=>journey.motion.body.mode!=='field');
   }

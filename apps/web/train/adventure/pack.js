@@ -35,7 +35,7 @@ function itemsPage(adventure,filter,item) {
 
 function inspectItem(item,inventory) {
   const {key,name,type,count,quest,description}=item;
-  const labels={parcel:'拆开补给',lantern:inventory.data.lantern?'熄灭提灯':'点亮提灯',
+  const labels={book:'翻开阅读',parcel:'拆开补给',lantern:inventory.data.lantern?'熄灭提灯':'点亮提灯',
     glass:inventory.zoom?'收起远望镜':'使用远望镜',pear:'吃一枚青梨',tea:'饮用春茶'};
   if(item.relic)labels[key]=inventory.crown===key?'摘下头饰':'佩戴头饰';
   if(key==='神器碎片')labels[key]='合成星冕';
@@ -54,8 +54,7 @@ function travelControls(motion,landed) {
     if(!landed)return button('pack-return',motion.body.dropping?'落地后可返回':'返回列车',!motion.onFoot);
     return button('pack-board',motion.canBoard?'登上列车':'靠近车门后上车',!motion.canBoard);
   }
-  return button('pack-view',motion.body.mode==='view'?'返回车内':'车外查看')+
-    button('pack-exit',landed?'下车步行':'空中跳下');
+  return button('pack-view',motion.body.mode==='view'?'返回车内':'车外查看');
 }
 
 function fleetPage(fleet,model,paint,canSwitch,motion,train) {
@@ -101,6 +100,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     const {adventure,motion}=world();
     const {inventory,state,fleet}=adventure;
     const focus=document.activeElement.id;
+    const gridTop=body.querySelector('.pack-grid')?.scrollTop;
     $('items-tab').setAttribute('aria-pressed',page==='items');
     $('fleet-tab').setAttribute('aria-pressed',page==='fleet');
     $('fleet-count').textContent=vehicles.filter(fleet.owns).length+' / '+vehicles.length;
@@ -108,7 +108,10 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     viewedWeapon=inventory.weapon;
     body.className=page;
     body.innerHTML=page==='items'?itemsPage(adventure,filter,item):fleetPage(fleet,model,paint,canSwitch(),motion,train);
-    if(page==='items')item=body.querySelector('[data-item][aria-pressed=true]')?.dataset.item;
+    if(page==='items') {
+      item=body.querySelector('[data-item][aria-pressed=true]')?.dataset.item;
+      if(panel.open && gridTop && !focus.startsWith('group-'))body.querySelector('.pack-grid').scrollTop=gridTop;
+    }
     message.textContent=feedback || (adventure.sessionOnly?'当前旅程无法保存到此设备。':'');
     if(panel.open && focus) {
       const next=$(focus);
@@ -138,6 +141,13 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     if(!result?.ok) {
       render(result?.error||'物品暂不可用');
       return;
+    }
+    if(result.action==='read') {
+      const {motion}=world();
+      if(combat.active || life.pending || motion.transitioning || motion.crossing || !motion.body.grounded)
+        return render('请在安全站稳后阅读。');
+      panel.close();
+      return act('portable');
     }
     audio.effect('lamp',true);
     if(key==='glass') {
@@ -179,7 +189,6 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       if(id==='pack-view')return act(world().motion.body.mode==='view'?'back':'view');
       if(id==='pack-board' && train.landed)return act('board');
       if(id==='pack-return' && !train.landed)return act('return');
-      if(id==='pack-exit') {act('door');act('exit');}
       return;
     }
     render();

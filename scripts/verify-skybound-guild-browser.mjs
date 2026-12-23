@@ -95,7 +95,7 @@ try {
   assert.equal(finish.e.rep.city,3);
   assert.equal(finish.e.active,null);
   await shot('promoted');
-  assert.ok((await page.textContent('.rank')).includes('10 格'));
+  assert.ok((await page.textContent('.rank')).includes('20 格'));
   assert.equal(await page.locator('[data-do="deliver"]').count(),0);
   assert.ok(await page.evaluate(()=>{const el=document.querySelector('#adventure');return el.scrollWidth<=el.clientWidth;}));
   // Cross a whole order period without changing the local sun or reloading.

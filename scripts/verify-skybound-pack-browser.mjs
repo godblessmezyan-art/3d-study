@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import {localBookFixture} from './skybound-fixture.mjs';
+import {openSideDoor} from './skybound-controls.mjs';
 import {saveKey} from '../apps/web/train/adventure/ledger.js';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
@@ -30,6 +31,26 @@ async function shot(p,id) {
     .filter(n=>n.scrollWidth>n.clientWidth+2 || n.getBoundingClientRect().right>innerWidth+1)
     .map(n=>n.id||n.className));
   assert.deepEqual(overflow,[],id+' width');
+}
+async function readHere(p,touch=false) {
+  const press=s=>touch?p.tap(s):p.click(s);
+  const position=()=>p.evaluate(()=>{
+    const {motion,life,world}=journey;
+    const {mode,x,z}=motion.body;
+    return [mode,x,z,life.me.place,world.adventure.state.bag.pear];
+  });
+  const before=await position();
+  await press('#item-book');
+  await shot(p,touch?'touch-book':'field-book');
+  await press('#use-item');
+  await p.waitForSelector('.tr-reader.tr-reading:not([hidden])');
+  if(process.env.SKYBOUND_FIXTURE)await p.waitForSelector('.tr-body article h1');
+  assert.equal(await p.isVisible('#pack'),false);
+  assert.equal(await p.isVisible('.tr-reader [data-look]'),false);
+  assert.equal(await p.evaluate(()=>document.querySelector('#train').inert),true);
+  await press('.tr-reader [data-leave]:visible');
+  await p.waitForFunction(()=>!document.querySelector('#train').inert);
+  assert.deepEqual(await position(),before);
 }
 try {
   await mkdir('.shots',{recursive:true});
@@ -96,9 +117,16 @@ try {
     for(let i=0;i<650 && !journey.train.landed;i++)journey.drive.update(.08);
     return journey.train.landed;
   }));
-  await key('k');
-  await click('pack-exit');
+  await openSideDoor(p);
+  await key('s');
+  await p.waitForFunction(()=>journey.motion.body.mode==='walk');
+  await openSideDoor(p);
+  await p.keyboard.down('w');
+  try {await p.waitForSelector('#train[data-view=field]');}
+  finally {await p.keyboard.up('w');}
   await p.waitForFunction(()=>journey.motion.body.mode==='field' && !journey.motion.transitioning);
+  await key('i');
+  await readHere(p);
   await key('k');
   await click('pack-board');
   await p.waitForFunction(()=>journey.motion.body.mode==='walk' && !journey.motion.transitioning);
@@ -135,6 +163,16 @@ try {
   await shot(m,'narrow');
   await tap('items-tab');
   await shot(m,'narrow-items');
+  await readHere(m,true);
+  await m.route('**/digital-study/api/books',route=>route.fulfill({json:[]}));
+  await m.reload({waitUntil:'domcontentloaded'});
+  await tap('pack-open');
+  await tap('item-book');
+  await tap('use-item');
+  await m.waitForSelector('.tr-body article h1');
+  assert.equal(await m.innerText('.tr-body article h1'),'最后一张车票');
+  await m.tap('.tr-reader [data-leave]:visible');
+  assert.ok(!await m.evaluate(()=>document.querySelector('#train').inert));
   assert.deepEqual(errors,[]);
   console.log('Mobile touch controls, tea, zoom, locked livery and UFO preview, 320px layout OK');
 } finally {await browser.close();}

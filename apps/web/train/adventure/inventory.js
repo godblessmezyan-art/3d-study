@@ -10,6 +10,7 @@ const descriptions={
 };
 const supply={key:'parcel',name:'启程补给',type:'物资',description:'车长留给你的旅行包，装有两枚河谷青梨和一份云港春茶。需要 3 格空位，每份存档仅可领取一次。'};
 const tools=[
+  {key:'book',name:'随身书',type:'装备',description:'翻到上次读过的那一页，也可以从书架换一本。合上书后，继续原地的旅程。'},
   {key:'lantern',name:'星火提灯',type:'装备',description:'用黄铜与琥珀玻璃制成。点亮后，暖光随你移动，照亮车厢和夜间的小径。'},
   {key:'glass',name:'远望镜',type:'装备',description:'拉近远处的山脊与城楼。使用后可拖动视角观察，再次点击镜筒或按 Esc 收起。'},
 ];
@@ -39,6 +40,7 @@ export function createInventory(saved,state,economy,quests,save,hunts) {
     return [...(data.claimed?[]:[supply]),...tools,...held,...questItems(quests,state.steps),...weapons,...(hunts?.list()||[])];
   }
   function use(key) {
+    if(key==='book')return {ok:true,action:'read'};
     if(key==='parcel') {
       if(data.claimed)return;
       if(carried(state)+3>economy.rank().slots)return {error:'需要 3 格空位，可先去市集出售货物。'};

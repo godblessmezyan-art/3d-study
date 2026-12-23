@@ -1,3 +1,4 @@
+import {menuTool} from './skybound-controls.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
@@ -86,7 +87,7 @@ try {
   await mkdir('.shots',{recursive:true});
   const a=await open(false),b=await open(true);
   await wait(a,()=>journey.combat.state.fighters.length===2);
-  await a.locator('#sound').click();
+  await menuTool(a,'#sound');
   await a.keyboard.press('m');
   await a.locator('#academy-view').click();
   await wait(a,()=>journey.world.magic.stats().campus&&journey.train.x===496.25);
@@ -105,7 +106,7 @@ try {
   finally{await a.keyboard.up('w');}
   await shot(a,'hall');
   await a.keyboard.press('v');
-  await b.locator('#tour [data-action=combat]').tap();
+  await menuTool(b,'[data-action=combat]',true);
   await Promise.all(pages.map(p=>ready(p)));
   for(const [width,height] of [[320,568],[667,375],[390,844]]){
     await b.setViewportSize({width,height});await b.waitForTimeout(180);
@@ -204,7 +205,7 @@ try {
   await a.locator('#duel-yield').click();await a.locator('#duel-yield').click();
   await wait(a,()=>journey.combat.state.phase==='peace');
   await position(a,160,45);await position(b,160,40,Math.PI);
-  await a.keyboard.press('v');await b.locator('#tour [data-action=combat]').tap();
+  await a.keyboard.press('v');await menuTool(b,'[data-action=combat]',true);
   await ready(a);await ready(b);
   await a.locator('#duel-invite').click();await b.locator('#duel-accept').tap();
   await wait(a,()=>journey.combat.state?.phase==='fight');

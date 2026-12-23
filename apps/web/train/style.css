@@ -14,16 +14,14 @@
   min-height:46px;padding:0 20px;border:1px solid var(--edge);border-radius:28px;gap:10px;
   display:flex;align-items:center;justify-content:center;color:var(--gold);white-space:nowrap;
 }
-#train #context-action{position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);background:#122c2ee8}
+#train #context-action{position:absolute;bottom:0;left:50%;transform:translateX(-50%);background:#122c2ee8}
 #train #context-action kbd{font:600 13px system-ui;border:1px solid #dfbd80aa;padding:2px 6px;border-radius:5px}
 @media(pointer:coarse){#context-action kbd{display:none}}
 #train #wake{background:#171d24ba;min-width:128px;font-size:16px}
 #train.resting #scene{pointer-events:none}
 #train.passenger #drive{display:none}
-@media(max-width:720px){#train:not([data-view=walk],[data-view=field]) .tour{max-width:100%;flex-wrap:wrap;justify-content:center}}
-@media(max-width:455px){
-  #train:is([data-view=cab],[data-view=view]) #destination .station{display:none}
-  #train:is([data-view=cab],[data-view=view]) #destination .station-emblem{display:grid}
+@media(max-width:540px){
+  #train[data-view=bed] #destination .station{display:none}
 }
 html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscroll-behavior:none }
 #train,.panel {
@@ -58,7 +56,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 .mast {top:max(3.6vh,env(safe-area-inset-top))}
 .base {bottom:max(4.5vh,env(safe-area-inset-bottom));flex-wrap:wrap;row-gap:6px}
 #train:not(.glancing) .tour {margin-left:auto}
-.brand,.mast nav,.tour,#drive {display:flex;align-items:center}
+.brand,.mast nav,.tour,.drive-main {display:flex;align-items:center}
 .brand { gap:10px; color:#ffe2ac; filter:drop-shadow(0 2px 6px #04102066) }
 .brand > div { text-align:center; white-space:nowrap }
 .brand h1 { margin:0 -.19em 0 0; font:600 25px/1.24 var(--serif); letter-spacing:.19em; color:#fff3d5 }
@@ -70,9 +68,23 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   box-shadow:0 4px 20px #04121538,inset 0 1px #ffffff12;
   backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border-radius:32px;
 }
-#library,#read {padding:0 17px;font-size:14px;letter-spacing:.085em}
-#pack-open,#multiplayer,#music {padding:0 14px;font-size:14px;letter-spacing:.085em}
-.mast .lit {background:linear-gradient(140deg,#305d57ee,#132f37ee);border-color:#eac88c}
+#pack-open {padding:0 16px;font-size:14px;letter-spacing:.085em}
+#travel-menu {width:min(92vw,424px);max-height:min(90dvh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px));background:linear-gradient(145deg,#193741fa,#0c1824fc)}
+#travel-menu header {margin-bottom:12px;color:var(--gold)}
+#travel-menu nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#travel-menu #situational:not(:empty) {padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #f2ce9030}
+#travel-menu nav button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:74px;font-size:14px;border-radius:12px;background:#ffffff08;border:1px solid #f2ce9024}
+#travel-menu nav svg {color:var(--gold);width:22px;height:22px}
+#travel-menu nav .lit,#travel-menu nav [aria-pressed=true] {background:#315d57;border-color:var(--gold)}
+#travel-menu nav button:is(:hover,:focus-visible),#travel-menu button:active,.hud .glass button:active,.hud button.glass:active {background-color:#36515b;border-color:#f5cc86}
+#travel-menu #travel-hint {margin:14px 0 0;color:#c6d7d8;line-height:1.6}
+#travel-menu .dismiss {width:44px;height:44px}
+#train.limited ~ #travel-menu :is(#clean,#sound,#multiplayer,#music) {display:none}
+@media(max-height:510px) and (min-width:560px){
+  #travel-menu {width:min(94vw,720px);padding:12px 18px}
+  #travel-menu nav {grid-template-columns:repeat(6,minmax(0,1fr))}
+  #travel-menu nav button {min-height:64px;font-size:13px}
+}
 #invitation {padding:0 18px;color:var(--gold)}
 #invitation[hidden],body:has(#online[open]) #invitation {display:none}
 #train:is([data-view=cab],[data-view=view]) .telemetry {top:calc(max(3vh,env(safe-area-inset-top)) + 68px)}
@@ -85,29 +97,42 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 .station small {display:block;font:13px/1.4 Georgia,serif;letter-spacing:.12em;color:#fff7dd}
 .station strong {display:block;margin-top:3px;font:600 22px/1.16 var(--serif);color:#ffedce;letter-spacing:.15em}
 #destination > span:last-child svg {width:17px;margin:15px 0 0 -10px}
-#read {position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);min-height:36px;font:15px var(--serif);letter-spacing:.12em}
-#read:after {content:'';position:absolute;top:100%;width:1px;height:2.7vh;background:linear-gradient(var(--gold),#ffebc666)}
-#read:before {content:'';position:absolute;top:calc(100% + 2.7vh);background:var(--gold);transform:rotate(45deg);width:6px;height:6px;box-shadow:0 0 8px #ffca6a}
-#train:not([data-view=seat]) #read,#train.turned #read,#train:not([data-view=cab],[data-view=view]) #drive {display:none}
+#train:not([data-view=cab],[data-view=view]) #drive,.tour:empty {display:none}
 #train button:disabled {opacity:.45;cursor:default}
-.tour,#drive {padding:4px;gap:2px}
-.tour button,#drive button {border-radius:26px;padding:0 16px;min-height:43px;letter-spacing:.055em;font-size:14px}
+.tour,.drive-main {padding:4px;gap:4px}
+.tour button,#drive button {border-radius:26px;padding:0 16px;min-height:44px;letter-spacing:.055em;font-size:14px}
 .tour button+button {position:relative}
 .tour button {white-space:nowrap}
 .tour button+button:before {content:'';position:absolute;left:-2px;height:14px;width:1px;background:#ffd99840}
-.tour button:only-child {padding-inline:21px}
+.tour:has(:only-child) {padding:0}
+.tour button:only-child {padding-inline:18px}
 .glancing .base {justify-content:center}
 #drive {
-  position:absolute; bottom:calc(max(4.5vh,env(safe-area-inset-bottom)) + 64px);
+  display:grid;justify-items:center;gap:8px;position:absolute;bottom:calc(max(4.5vh,env(safe-area-inset-bottom)) + 64px);
   left:50%; transform:translateX(-50%); white-space:nowrap; width:max-content;
 }
-#drive button {padding:0 11px}
-#drive #power {min-width:89px;display:grid;gap:0;line-height:1.2;background:#185551;color:#fff5d6}
-#target {font-size:11px}
-#drive #brake {background:#843b26}
-#drive [data-key] {color:var(--gold);font:22px Georgia,serif;min-width:43px;touch-action:none}
+#drive button {padding:0 11px;min-width:44px;touch-action:none}
+#drive #power {min-width:84px;display:grid;gap:0;line-height:1.2;background:#185551;color:#fff5d6}
+#drive-extra:not([hidden]) {display:grid;grid-template-columns:repeat(10,1fr);gap:8px;padding:5px}
+#drive-extra button {padding:0}
+#drive #drive-more[aria-expanded=true] {background:#315d57}
+#target {font-size:12px}
+#drive #brake {color:#ffceae}
+#drive [data-key] {color:var(--gold);font:22px Georgia,serif}
 #drive [data-key]:active,#drive #slow.held,#drive #fast.held {background:#487579;color:#fff}
-#drive #land {background:#af7934;color:white}
+#drive #land {color:#ffe1a6}
+#train[data-view=view] #drive-extra[hidden] + .drive-main button:not(#drive-more) {display:none}
+#train[data-view=view] #drive-extra[hidden] + .drive-main #drive-more::after {content:'飞行控制'}
+@media(min-width:960px) and (min-height:551px){
+  #drive {bottom:max(4.5vh,env(safe-area-inset-bottom))}
+}
+@media(max-width:600px){
+  #drive-extra:not([hidden]) {grid-template-columns:repeat(6,44px);gap:8px clamp(3px,calc(18vw - 56px),8px);border-radius:20px}
+  #drive-extra #slow {grid-column:2}
+  #drive button {font-size:13px;padding-inline:8px}
+  #drive-extra button {padding:0}
+  #drive #power {min-width:74px}
+}
 .telemetry {
   position:absolute;top:calc(max(3.6vh,env(safe-area-inset-top)) + 69px);left:50%;transform:translateX(-50%);
   display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:88vw;
@@ -115,6 +140,9 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #bearing,#pilot {display:flex;align-items:center;gap:14px;letter-spacing:.06em;white-space:nowrap;color:var(--gold);padding:8px 17px}
 #bearing {font:14px Georgia,serif}
 #bearing span {display:inline-block}
+@media(max-width:540px) {
+  #bearing :is(#effort,#stopping) {display:none}
+}
 #pilot {min-height:38px;font-size:13px}
 #train:not([data-view=cab],[data-view=view]) #bearing,#pilot[hidden],.glancing #pilot,.limited .telemetry {display:none}
 #tip {font-size:14px;background:#10202bdc;padding:10px 20px;border-radius:24px;text-align:center;max-width:82vw}
@@ -244,61 +272,48 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 .panel label { border-bottom:1px solid #fff2; min-height:60px }
 .panel select { color:var(--gold); padding:8px; background:#132030 }
 #hour {accent-color:var(--gold);width:39%}
-@media (pointer:coarse),(max-width:900px) {
-  [data-view=walk] #joystick,[data-view=field] #joystick {display:grid}
-  [data-view=walk] #jump,[data-view=field] #jump {display:block}
-  [data-view=walk] #destination,[data-view=field] #destination {display:none}
-  :is([data-view=walk],[data-view=field]) .base {justify-content:flex-end;bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 60px)}
-  :is([data-view=walk],[data-view=field]) .tour {max-width:calc(93vw - 115px);justify-content:center;flex-wrap:wrap}
+@media (pointer:coarse) {
+  :is([data-view=walk],[data-view=field],[data-view=door]) #joystick {display:grid}
+  :is([data-view=walk],[data-view=field],[data-view=door]) #jump {display:block}
+  :is([data-view=walk],[data-view=field],[data-view=door]) #destination {display:none}
+  :is([data-view=walk],[data-view=field]) .base {bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 56px)}
+  #train #context-action {left:auto;right:0;transform:none;font-size:14px;padding-inline:16px}
+}
+@media(max-width:740px) and (pointer:fine) {
+  #train #context-action {bottom:calc(100% + 8px)}
 }
 @media (max-width:760px),(max-height:550px) {
-  .tour .verb {display:none}
   .brand {gap:4px}
   .brand svg {width:41px;height:41px}
   .brand h1 {font-size:18px}
   .brand span {font-size:9px;letter-spacing:.05em}
   .brand span:before,.brand span:after {width:8px;margin:0 4px}
-  .mast nav {gap:6px}
+  .mast nav {gap:8px}
   .mast {top:max(2.5vh,env(safe-area-inset-top))}
-  .hud .circle,#pack-open,#library,#multiplayer,#music {font-size:0;gap:0;padding:0;width:38px;height:38px;min-height:38px;border-radius:50%}
-  .hud .glass svg {width:18px;height:18px}
-  .station-emblem {width:38px;height:38px}
+  #pack-open {font-size:0;gap:0;padding:0;width:44px;height:44px;border-radius:50%}
+  .station-emblem {width:44px;height:44px}
   .station-emblem svg {width:26px;height:26px}
   .station small {font-size:11px}
   .station strong {font-size:17px}
   #destination {gap:7px}
   .base {bottom:max(3vh,env(safe-area-inset-bottom))}
-  .tour button {flex-direction:column;gap:4px;min-width:48px;font-size:12px;padding:3px 8px;min-height:47px}
-  #read {min-height:34px;font-size:13px;padding:0 14px;gap:7px}
+  .tour button {gap:6px;min-width:48px;font-size:14px;padding:0 10px}
   #tip {font-size:12px;padding:7px 12px}
   .panel {padding:18px}
   #drive {bottom:calc(max(3vh,env(safe-area-inset-bottom)) + 64px)}
 }
 @media (max-width:510px) {
-  .tour {gap:0}
-  .tour button {min-width:45px;padding-inline:6px}
-  :is([data-view=walk],[data-view=field]) .tour {max-width:calc(94vw - 110px);justify-content:center;flex-wrap:wrap;border-radius:16px}
+  [data-view=bed] .tour button {font-size:13px;padding-inline:8px}
+  [data-view=bed] .tour svg {display:none}
   #destination > span:last-child {display:none}
   #joystick {width:89px;height:89px}
-  #read {top:57%}
-}
-@media(max-width:435px) {
-  [data-view=walk] .base {bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 102px)}
-  [data-view=walk] .base .tour {max-width:100%;margin-inline:auto}
-  #train .brand svg {display:none}
-  .mast nav {gap:4px}
-  #train .mast nav button.glass {min-height:35px;height:35px;width:35px}
-}
-@media(max-width:355px) {
-  .brand>div {display:none}
-  #train .brand svg {display:block}
 }
 @media (max-width:400px) {
-  .station-emblem {display:none}
-  .tour button {min-width:42px;padding-inline:4px}
+  #train .brand svg {display:none}
+  #travel-menu {padding:14px}
+  #travel-menu nav button {font-size:13px}
 }
-.limited :is(.tour,#destination,#clean,#sound,#joystick,#jump) {display:none}
-.limited #read {top:65%}
+.limited :is(.tour,#destination,#joystick,#jump) {display:none}
 #train.limited ~ .tr-reader [data-look] {display:none}
 @media (max-width:760px) {
   .tour button+button:before {left:0}
@@ -424,33 +439,17 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   .telemetry {gap:5px}
   #bearing {padding:5px 10px;gap:8px;font-size:12px}
   #pilot {font-size:12px;padding:6px 12px}
-  #drive {padding:3px}
-  #drive button,#drive [data-key] {font-size:13px;padding:0 6px;min-height:41px;min-width:40px}
-  #drive [data-key] {font-size:20px}
-  #drive #power {min-width:74px}
-  .tour button {padding-inline:10px}
 }
 @media (max-width:760px),(max-height:550px) {
   .telemetry {top:calc(max(2.5vh,env(safe-area-inset-top)) + 50px)}
 }
 @media (max-height:420px) {
   #pilot:not([hidden]) + #tip {display:none}
-  .tour button {min-height:42px;padding-inline:6px}
-  #drive {bottom:calc(max(3vh,env(safe-area-inset-bottom)) + 56px)}
   #route {padding:10px 16px}
   #plane {height:230px}
   #plane button {font-size:13px;padding:4px;gap:1px}
   #route header {margin-bottom:6px}
   #route footer {padding-block:6px;position:sticky;bottom:0;background:#10212c;flex-wrap:wrap}
-}
-@media (max-width:600px) {
-  #drive {
-    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:min(340px,calc(100vw - 2 * var(--side)));
-    gap:2px;padding:4px;border-radius:24px;
-  }
-  #drive button,#drive [data-key] {min-width:0;padding:0;min-height:42px}
-  #drive #power {grid-column:span 2;min-width:0}
-  #drive #horn {display:none}
 }
 @media(max-width:540px){
   #route {padding:15px 12px}
@@ -467,13 +466,11 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   #port>div {gap:6px}
   #port h2 {font-size:17px}
   #wonder {font-size:10px}
-  .tour button {padding-inline:5px}
   .station strong {font-size:15px;letter-spacing:.07em}
   .station small {font-size:10px;letter-spacing:0}
 }
 
 @media (max-width:365px) {
-  .tour button {min-width:41px;padding-inline:3px}
   .station small {font-size:9px}
   .station strong {font-size:14px}
   #route footer {flex-wrap:wrap}

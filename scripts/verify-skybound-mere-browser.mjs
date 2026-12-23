@@ -39,7 +39,7 @@ async function arrive(quality){
 }
 try {
   const a=await arrive('high'),b=await arrive('low');
-  for(const p of [a,b]) await p.waitForSelector('#multiplayer.lit');
+  for(const p of [a,b]) await p.waitForSelector('#multiplayer.lit',{state:'attached'});
   const trace=p=>p.evaluate(async r=>{
     const {parts,routes}=await import('./'+r+'/plan.js'),{ground}=await import('./land.js');
     const {train:t}=journey;

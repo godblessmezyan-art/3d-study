@@ -31,7 +31,10 @@
 #pack .pack-filter {margin-bottom:14px}
 #pack .pack-filter button {font-size:14px;flex:1;white-space:nowrap;color:var(--muted)}
 #pack .pack-filter button:last-child {flex:1.55}
-.pack-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pack-grid {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;
+  max-height:clamp(158px,calc(90dvh - 230px),482px);overflow-y:auto;scrollbar-width:thin;padding:3px;
+}
 .pack-grid>span,.pack-grid button {
   display:grid;justify-items:center;align-content:center;position:relative;min-height:113px;
   font-size:13px;background:radial-gradient(ellipse at center,#22464a66,#0918278f);
@@ -88,7 +91,6 @@
 #pack #vehicle-locked svg {width:18px;height:18px}
 #pack .mystery p {max-width:25em;text-align:center;margin:16px auto;color:#c4e6e2}
 @media(max-width:850px) {
-  #train .brand svg {display:none}
   #pack {padding:16px}
   #pack-body {gap:14px}
   .pack-grid {gap:8px}
@@ -106,8 +108,9 @@
   #pack-body,#pack-body.fleet {display:flex;flex-direction:column;gap:10px}
   #pack .pack-filter {margin-bottom:9px}
   #pack .pack-filter button {font-size:13px}
+  .pack-grid {max-height:clamp(140px,calc(90dvh - 410px),360px)}
   #pack .pack-grid button,.pack-grid>span {min-height:88px;font-size:12px;padding:3px 0 6px}
-  .pack-grid svg {width:58px}
+  .pack-grid svg {width:min(100%,58px)}
   .pack-capacity {margin:3px 0 -8px}
   .pack-detail {display:grid;grid-template-columns:74px 1fr;gap:0 14px;align-items:center;text-align:left;padding:12px}
   .item-portrait {width:74px;height:74px;margin:0}
@@ -124,16 +127,8 @@
   .fleet-paints {margin:12px 0}
   .fleet-paints button,.pack-actions button {font-size:13px}
 }
-@media(max-width:445px) {
-  #train .mast nav {gap:4px}
-  #train .mast nav #pack-open {width:44px;min-height:44px}
-  #train .brand h1 {font-size:16px}
-  #train .brand span {font-size:8px}
-}
 @media(max-width:385px) {
-  #train .brand,#pack nav button svg,#pack-coins:before {display:none}
-  #train .mast {justify-content:center}
-  #train .mast nav {width:100%;justify-content:space-between}
+  #pack nav button svg,#pack-coins:before {display:none}
   #pack {padding:12px}
   #pack nav {gap:10px}
   #pack nav button {font-size:16px}

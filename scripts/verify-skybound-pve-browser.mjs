@@ -1,3 +1,4 @@
+import {menuTool} from './skybound-controls.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
@@ -86,7 +87,7 @@ try {
   const a=await open(false),b=await open(true);
   assert.notEqual(a.context(),b.context());
   await wait(a,()=>journey.combat.state?.fighters.length===2);
-  await a.locator('#sound').click();
+  await menuTool(a,'#sound');
   await a.keyboard.press('b');
   await a.locator('#hunts-tab').click();
   await shot(a,'journal');

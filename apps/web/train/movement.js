@@ -383,6 +383,12 @@ export function createMovement(t, coach, terrain) {
     embark,
     get atPier(){return pier()>=0;},
     get onFoot(){return body.mode==='field' && body.grounded && !crossing && !path.length;},
+    // The side door faces local +X. Turning around reverses which way is out.
+    get doorDirection(){
+      const dx=+keys.has('KeyD')-keys.has('KeyA')+stick.x;
+      const dz=+keys.has('KeyS')-keys.has('KeyW')+stick.y;
+      return dx*Math.cos(body.yaw)+dz*Math.sin(body.yaw);
+    },
     get canExit(){return body.mode==='door' && !path.length && Math.abs(eye.z-3)<.5 && coach.entranceOpen;},
     get canBoard(){return this.onFoot && t.landed && this.distance<3.55;},
     get crossing(){return !!crossing;},

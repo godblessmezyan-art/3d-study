@@ -1,3 +1,4 @@
+import {menuTool} from './skybound-controls.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
@@ -138,10 +139,10 @@ try {
   const a=await open(false),b=await open(true);
   assert.notEqual(a.context(),b.context());
   await wait(a,()=>journey.combat.state?.fighters.length===2);
-  await a.locator('#sound').click();
+  await menuTool(a,'#sound');
   // The guest swings at the seated host in a flying train. Only the guest
   // switches on damage. The host never opens a battle menu before being hit.
-  await b.locator('#tour [data-action=combat]').tap();
+  await menuTool(b,'[data-action=combat]',true);
   await wait(b,()=>journey.motion.body.mode==='walk'&&!document.querySelector('#duel-attack').disabled);
   await b.locator('#duel-attack').tap();
   await wait(a,()=>journey.combat.state.fighters.some(f=>f.action?.kind==='attack'));
@@ -287,7 +288,7 @@ try {
   assert.equal(await b.evaluate(()=>journey.world.adventure.inventory.honors.data.wins),0);
   step('Arena melee KO and persistent honors confirmed on both clients');
   await position(a,48,0);await position(b,40,Math.PI);
-  await b.locator('#tour [data-action=combat]').tap();
+  await menuTool(b,'[data-action=combat]',true);
   await b.locator('[data-weapon=staff]').tap();
   await wait(a,()=>journey.world.battle.stats().peer==='GEO-staff');
   await b.locator('#duel-invite').tap();
@@ -321,7 +322,7 @@ try {
     }));
   }
   await a.keyboard.press('v');
-  await b.locator('#tour [data-action=combat]').tap();
+  await menuTool(b,'[data-action=combat]',true);
   await ready(a,'attack');
   await ready(b,'attack');
   assert.ok(await a.locator('#duel-invite').isHidden());
