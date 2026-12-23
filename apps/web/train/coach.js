@@ -1,4 +1,4 @@
-import { doors } from './cabin.js';
+import { doors,cabinObstacles } from './cabin.js';
 import { flightEngine } from './flight-engine.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -825,15 +825,7 @@ export function createCoach(daylight) {
   sliding.finish();
   stairs.finish();
 
-  const obstacles = [
-    [-1.67,1.67,-10,-8.67], [-1.73,-.66,-1.15,1.15], [.998,1.74,-2.023,1.21],
-    [-1.68,-.646,-5.487,-3], [.646,1.68,-5.487,-3], [.655,1.68,5.764,8.28],
-    [-1.68,.05,5.938,8.75], [-1.68,-.71,4.893,5.709], [-1.68,-.71,8.857,9.68],
-    [-1.61,-.66,-5.96,-5.42],
-  ];
-  for (const z of [cabZ,bedZ]) {
-    obstacles.push([-1.68,-.69,z-.132,z+.132],[.69,1.68,z-.132,z+.132]);
-  }
+  const obstacles=cabinObstacles;
 
   let lamp=true,glow=1;
   let open = 0, previous, curtainsClosed = false, draw = 0;

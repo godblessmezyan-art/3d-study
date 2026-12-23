@@ -2,8 +2,9 @@
   width:100%;margin:0 0 16px;padding:11px 15px;text-align:left;border:1px solid #eabb6775;
   color:#ffe5ac;border-radius:9px;background:linear-gradient(105deg,#98563366,#68472320)
 }
-#train:not(.armed) #mana,#train.armed :is(.mast,.base,#jump,#errand-guide,#gear-status,#trail-guide),
+#train:not(.armed) #mana,#train.armed :is(.mast,.base,#jump,#errand-guide,#gear-status,#trail-guide,#pilot),
 #train #combat [hidden],#train #combat[hidden] {display:none}
+#train.armed #vitals ~ .telemetry {top:auto;bottom:25%;margin-top:0;pointer-events:none}
 #mana {--tone:#8bccff;margin-top:5px}
 #train.armed #vitals {
   top:max(16px,env(safe-area-inset-top));left:var(--side);transform:none;
@@ -25,6 +26,17 @@
 #duel-enemy b {position:absolute;left:calc(100% + 7px);top:-4px;font-size:11px}
 #hunt-status {color:#ffc29d;padding:6px 0;font-size:12px}
 #duel-loading {color:#d6e6e4;padding:6px 0;font-size:12px}
+#free-row {display:flex;align-items:center;gap:10px;border-bottom:1px solid #edcd902b;padding:4px 0}
+#free-status {font-size:12px;color:#d8eae4}
+#combat #duel-free {gap:7px;min-height:40px;padding:0 8px;border-radius:9px;color:#a9eedb;background:#27665a55}
+#duel-free::before {content:"";width:25px;height:14px;border-radius:12px;background:radial-gradient(circle at 7px 50%,#bdf4e4 4px,transparent 5px),#152d32}
+#combat #duel-free[aria-pressed=true] {background:#81342f;color:#ffebbc}
+#duel-free[aria-pressed=true]::before {background:radial-gradient(circle at 18px 50%,#fff4cf 4px,transparent 5px),#c85837}
+@media(pointer:fine) {
+  #combat #duel-free::after {content:"P";font:11px system-ui;opacity:.85}
+}
+#combat #duel-door {width:100%;color:#ffdf9e}
+#train.armed #read {display:none}
 #combat #duel-options button:disabled {opacity:.52}
 #combat.boss #duel-header {border:1px solid #e6b7739c;background:linear-gradient(114deg,#341d2af7,#151c27ea)}
 #combat.boss #duel-enemy i {background:linear-gradient(90deg,#c64429,#ffe295)}
@@ -58,7 +70,7 @@
   #duel-title {max-width:55%}
   #train.armed #vitals {display:flex;width:calc(100% - 2 * var(--side));gap:9px;top:max(8px,env(safe-area-inset-top));padding:7px}
   #train.armed #vitals [role=meter]{font-size:11px;gap:3px}
-  #duel-call {top:28%}
+  #duel-call {top:max(28%,195px)}
 }
 @media(max-height:460px) {
   #duel-header,#train.armed #vitals {top:max(5px,env(safe-area-inset-top))}

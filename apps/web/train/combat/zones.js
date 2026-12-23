@@ -2,7 +2,7 @@ import {closest} from '../atlas.js';
 import {venues} from '../rooms/plan.js';
 import {arena,arenaDistance} from './grounds.js';
 
-// Travel, island capitals and indoor interaction areas always take precedence.
+// Invitation duels and hunts respect travel zones. Free damage is per attacker.
 export function zone(p) {
   if(!p || p.mode!=='field' || p.dropping || p.rest || p.place || !p.grounded)return 'safe';
   const {x,z}=p,city=closest(x,z);
@@ -12,6 +12,7 @@ export function zone(p) {
 }
 
 export function inBounds(p,mode,center) {
+  if(mode==='free')return true;
   return mode==='arena'?arenaDistance(p.x,p.z)<=arena.radius:
     Math.hypot(p.x-center.x,p.z-center.z)<=(modes[mode]||modes.field).leash && zone(p)==='field';
 }
@@ -27,6 +28,7 @@ export function crossesFighter(a,b,foe) {
 }
 
 export const modes={
+  free:{label:'自由对战'},
   hunt:{label:'协力讨伐',invite:30,leash:36,duration:240000},
   field:{label:'野外决斗',invite:12,leash:32,duration:180000},
   arena:{label:'骑士竞技',invite:arena.radius*2,leash:arena.radius,duration:90000}

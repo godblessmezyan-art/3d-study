@@ -7,14 +7,15 @@ import {surveySite} from '../apps/web/train/landing.js';
 import {settlementsBlock} from '../apps/web/train/combat/collision.js';
 import {createAdventure} from '../apps/web/train/adventure/ledger.js';
 import {createNetwork} from '../apps/web/train/valley/network.js';
+import {inn,at} from '../apps/web/train/rooms/plan.js';
 
 const pose=(x,z,yaw=0)=>({mode:'field',x,z,y:surface(x,z)+1.65,yaw,pitch:0,grounded:true});
 const a={id:'a',rider:{}},b={id:'b',rider:{}};
 let t,s,last,log,seq;
-function setup(z=45,gap=2) {
+function setup(z=45,gap=2,room={at:0}) {
   t=0;seq={a:0,b:0};log=[];
   a.state=pose(160,z);b.state=pose(160,z-gap,Math.PI);
-  s=createCombat({at:0},e=>log.push(last=structuredClone(e)),(p,state)=>p.state=state);
+  s=createCombat(room,e=>{if(e.type==='combat')log.push(last=structuredClone(e));},(p,state)=>p.state=state);
   s.join(a);s.join(b);
 }
 const step=dt=>s.advance(t+=dt);
@@ -107,12 +108,134 @@ setup();start();step(90500);assert.equal(last.phase,'result');assert.equal(last.
 setup();start();send(a,'yield');assert.equal(last.winner,'b');
 s.leave(b,true);assert.equal(last.phase,'peace');
 
+const aisle=(z,yaw=0)=>({mode:'walk',x:0,z,y:2.73,yaw,pitch:0,grounded:true});
+function armBoth() {
+  for(const peer of [a,b])send(peer,'draw');
+  step(510);
+}
+const toggle=(peer,enabled=true)=>send(peer,'free',{enabled});
+setup();
+armBoth();toggle(a);
+const waitingMatch=last.match;
+send(a,'attack');
+send(b,'free',{enabled:true,match:waitingMatch});
+assert.ok(fighter(b).free,'second switch can cross the first attack');
+toggle(b,false);
+assert.ok(fighter(a).free);
+step(650);
+assert.equal(fighter(b).health,77,'disabling as defender does not cancel an incoming hit');
+s.leave(b,false);toggle(a,false);
+assert.equal(last.phase,'peace','can turn off while the partner is disconnected');
+s.join(b);step(2501);armBoth();toggle(a);send(a,'attack');
+send(a,'free',{enabled:false,match:waitingMatch});
+assert.equal(last.phase,'fight','old withdrawal cannot cancel another fight');
+
+setup();
+a.state=aisle(1.7);b.state=aisle(.35,Math.PI);
+armBoth();
+send(a,'attack',{damage:999,enabled:true});
+step(660);
+assert.equal(last.phase,'peace');
+assert.equal(fighter(b).health,100);
+assert.ok(fighter(a).stamina<100);
+toggle(a);
+send(a,'attack');step(660);
+assert.equal(last.mode,'free');assert.equal(last.phase,'fight');assert.equal(last.space,'walk');
+assert.equal(s.move(a,pose(160,45),0),false);
+assert.equal(fighter(b).free,false);
+assert.equal(fighter(b).health,77);
+assert.equal(b.state.y,2.73);
+send(b,'attack',{enabled:true,damage:999});step(660);
+assert.equal(fighter(a).health,100,'off means no outgoing damage, even on a counter');
+s.leave(b,false);step(5000);s.join(b);
+assert.equal(last.mode,'free');assert.equal(fighter(b).health,77);
+assert.ok(!fighter(b).free&&fighter(a).free);
+toggle(b);
+send(a,'heavy');step(150);
+const beforeOff=last.match;
+toggle(a,false);step(1000);
+assert.equal(fighter(b).health,77,'cancel only own pending hit');
+assert.ok(fighter(b).free);
+send(b,'attack');step(660);
+assert.equal(fighter(a).health,77,'the other attacker can still deal damage');
+toggle(b,false);
+assert.equal(last.phase,'peace');
+assert.ok(last.fighters.every(f=>!f.free&&f.health===100));
+send(a,'attack',{match:beforeOff});step(1700);
+assert.equal(fighter(b).health,100);
+
+setup();
+send(b,'equip',{weapon:null});send(a,'draw');step(550);toggle(a);send(a,'attack');step(660);
+assert.equal(fighter(b).health,77,'unarmed traveller takes damage');
+step(12000);
+assert.equal(last.phase,'peace');
+assert.ok(fighter(a).free&&!fighter(b).free,'after inactivity the traveller is free to leave');
+setup();
+a.state=aisle(1.7);
+b.state={...aisle(.35),mode:'seat',place:'desk'};
+b.rider.place='desk';
+send(a,'draw');step(550);toggle(a);send(a,'attack');step(660);
+assert.equal(b.rider.place,null);
+assert.equal(fighter(b).health,77,'sitting passenger steps into the aisle');
+
+const car={at:0,cabin:{fixtures:{bedDoor:false},hour:10},flight:{x:160,y:230,z:80,yaw:1.3}};
+setup(45,2,car);
+a.state=aisle(5);b.state=aisle(3,Math.PI);
+armBoth();toggle(a);toggle(b);
+send(a,'attack');step(680);
+assert.equal(fighter(b).health,100,'closed cabin door blocks melee');
+send(a,'equip',{weapon:'bow'});step(480);
+send(a,'attack');step(1100);
+assert.equal(fighter(b).health,100,'closed cabin door blocks arrows');
+assert.equal(s.move(a,aisle(3.9),fighter(a).revision),false,'cannot cross closed door');
+car.cabin.fixtures.bedDoor=true;
+car.flight.x+=130;
+send(a,'attack');step(1100);
+assert.equal(fighter(b).health,80,'local aim follows the moving train');
+send(a,'attack');step(380);
+assert.equal(last.shots.length,1);
+toggle(a,false);
+assert.equal(last.shots.length,0);
+step(1000);assert.equal(fighter(b).health,80);
+assert.ok(fighter(b).free);
+
+setup();
+a.state=aisle(1);armBoth();toggle(a);toggle(b);send(a,'attack');step(900);
+assert.equal(last.phase,'peace','no mixing local and world coordinates');
+setup();
+assert.ok(!world.footing(pose(-395,-48),'field'),'no fighting inside the solid cathedral');
+const west=pose(-351.1,-61.4),east=pose(-348.7,-61.4);
+assert.ok(world.footing(west,'field')&&world.footing(east,'field'));
+assert.ok(!world.clear(west,east,false,'field'),'a loggia column blocks an otherwise reachable hit');
+a.state=pose(-335,-48);b.state=pose(-335,-50,Math.PI);
+assert.equal(zone(a.state),'safe');
+challenge();assert.equal(last.phase,'peace');
+armBoth();toggle(a);toggle(b);send(a,'attack');step(185000);
+assert.equal(last.phase,'fight','no arena timer');
+for(let i=0;i<4;i++){send(a,'attack');step(660);}
+assert.equal(last.winner,a.id);
+assert.equal(fighter(a).score,0);
+step(4300);assert.equal(last.phase,'peace');
+assert.ok(last.fighters.every(f=>!f.free&&f.health===100));
+setup();
+function insideInn(v,yaw) {
+  const {x,y,z}=at(inn,0,v);
+  return {...pose(x,z,yaw+inn.lot.angle),y:y+1.65};
+}
+a.state=insideInn(3,0);b.state=insideInn(1,Math.PI);
+armBoth();toggle(a);toggle(b);
+send(a,'attack');step(290);
+assert.equal(fighter(b).health,77,'free combat on a venue floor');
+console.log('Independent attacker permissions, practice, cabins, partitions, cities, venue floors, recovery and cancellation OK');
+
 const store={setItem(k,v){this.data=v;},getItem(){return this.data;}};
 const pack=()=>createAdventure(createNetwork(),store).inventory;
 {
   pack().equip('great');assert.equal(pack().weapon,'great');
   pack().equip(null);assert.equal(pack().weapon,null);
   const result={phase:'result',winner:'a',match:1};
+  pack().honors.record({...result,mode:'free'},'a');
+  assert.equal(pack().honors.data.wins,0);
   pack().honors.record(result,'b');
   assert.equal(pack().honors.data.wins,0);
   for(let i=0;i<3;i++)pack().honors.record(result,'a');

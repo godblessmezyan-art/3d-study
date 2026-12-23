@@ -9,7 +9,7 @@ export const weapons=[
   ['dual','流萤双刃','双刃',2.36,16,12,440,145,'交替斩击，攻击迅捷，距离较短。'],
 ].map(([key,name,short,range,damage,cost,period,windup,lore,velocity])=>({
   key,name,short,range,damage,cost,period,windup,velocity,type:'装备',
-  description:lore+' 攻击 '+damage+' · 射程 '+range+' 米 · 精力 '+cost+'。户外按 V 拔出，决斗须双方同意。',
+  description:lore+' 攻击 '+damage+' · 射程 '+range+' 米 · 精力 '+cost+'。步行时按 V 拔出，按 P 切换对玩家的伤害。',
 }));
 export const weaponFor=key=>weapons.find(w=>w.key===key);
 

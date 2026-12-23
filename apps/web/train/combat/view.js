@@ -5,6 +5,7 @@ import {createTraveler} from '../traveler.js';
 import {inBounds,crossesFighter} from './zones.js';
 import {skill,weaponFor} from './armory.js';
 import {creature} from '../ecology/registry.js';
+import {cabinClear} from '../cabin.js';
 
 const smooth=t=>T.MathUtils.smoothstep(t,0,1);
 const pi=Math.PI,tau=2*pi;
@@ -117,7 +118,7 @@ function rig(scene,traveler,asset) {
     for(const {holder,trail} of grips){holder.removeFromParent();trail.mesh.removeFromParent();dispose(trail.mesh);}
   }};
 }
-export function createBattleView(scene,remote,blocked,options) {
+export function createBattleView(scene,remote,blocked,options,car) {
   const local=createTraveler(),fx=new T.Group();
   scene.add(local.root,fx);
   local.root.visible=false;
@@ -164,20 +165,28 @@ export function createBattleView(scene,remote,blocked,options) {
     const yaw=p.yaw,s=Math.sin(yaw),c=Math.cos(yaw);
     // Sweep the shoulder camera back until the first wall or tree.
     let range=0;
-    const side=innerWidth<innerHeight?1.24:1.38;
+    const side=frame.cabin?.65:innerWidth<innerHeight?1.24:1.38;
+    const eye=motion.eye,localSin=Math.sin(eye.yaw),localCos=Math.cos(eye.yaw);
+    const maxRange=frame.cabin?1.62:3;
     for(let i=1;i<=12;i++) {
-      const d=.25*i;
-      if(blocked(p.x+d*s+side*c*i/12,p.z+d*c-side*s*i/12))break;
+      const d=maxRange*i/12;
+      if(frame.cabin) {
+        if(!cabinClear(eye.x+d*localSin+side*localCos*i/12,
+          eye.z+d*localCos-side*localSin*i/12,frame.fixtures,false))break;
+      } else if(blocked(p.x+d*s+side*c*i/12,p.z+d*c-side*s*i/12))break;
       range=d;
     }
-    const slide=side*range/3;
+    const slide=side*range/maxRange;
     p.x+=range*s+slide*c;
     p.z+=range*c-slide*s;
-    p.y+=range*.22+(fall?.48:0);
+    p.y+=range*.22+(fall&&!frame.cabin?.48:0);
+    if(frame.cabin)p.fov+=9;
     const target=frame.target||frame.foe;
-    const distance=target?.pose?Math.hypot(target.pose.x-p.x,target.pose.z-p.z):5;
-    p.yaw+=Math.atan2(slide,distance)*1.11;
-    p.pitch=clamp(p.pitch,-.8,.46)-.15;
+    const origin=frame.cabin?eye:p;
+    const distance=target?.pose?Math.hypot(target.pose.x-origin.x,target.pose.z-origin.z)+
+      (frame.cabin?range:0):5;
+    p.yaw+=Math.atan2(slide,distance)*(frame.cabin?.79:1.11);
+    p.pitch=clamp(p.pitch,-.8,.46)-(frame.cabin?.11:.15);
     if(active && frame.mode==='hunt') {
       const tall=['dragon','titan','elder'].includes(target?.species);
       const portrait=innerWidth<innerHeight;
@@ -193,10 +202,13 @@ export function createBattleView(scene,remote,blocked,options) {
   }
   function draw(dt,motion,ox,oz) {
     const {mine:f,foe,field,now,shots=[],locked,active}=frame;
-    const p=motion.location(),b=motion.body;
+    const b=motion.body,parent=frame.cabin?car:scene;
+    if(local.root.parent!==parent)parent.add(local.root,fx);
+    const p=frame.cabin?b:motion.location();
+    if(frame.cabin)ox=oz=0;
     if(field && (f?.drawn||foe?.drawn))load();
     if(local.root.visible) {
-      local.root.position.set(p.x-ox,p.y-1.65,p.z-oz);
+      local.root.position.set(p.x-ox,p.y-(frame.cabin?1.61:1.65),p.z-oz);
       local.root.rotation.y=p.yaw;
       local.update(dt,b);
     }

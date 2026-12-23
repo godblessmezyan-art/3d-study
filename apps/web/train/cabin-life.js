@@ -168,6 +168,10 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
       wakePending=false;
       sendState(true);
     }
+    if(event.actor===me.id && event.action==='combatStand') {
+      pending=null;
+      move('walk',true);
+    }
     if(event.actor===me.id && event.action==='take') {
       if(pending?.id===me.place)arrive();
       else if(!pending)command('stand');

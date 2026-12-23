@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {farms} from '../heritage/farmland.js';
+import {farms} from '../heritage/farms.js';
 import {ground} from '../land.js';
 import {crops} from './wheat.js';
 import {countryInstances} from '../country/instances.js';

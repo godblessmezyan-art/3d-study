@@ -1,9 +1,9 @@
 import {planFor,bazaar as stalls} from './plan.js';
-import {farms} from './farmland.js';
+import {farms} from './farms.js';
 import {piazza,townhouse} from './quarter.js';
 import {riseAt,hill} from './hill.js';
 import {dressPortal} from './portal.js';
-import {festoon} from './market.js';
+import {festoon} from './garland.js';
 import {buildWards} from './borough.js';
 
 const {PI,sin,cos,atan2}=Math;
@@ -521,4 +521,3 @@ export function buildDawn(s,emit,block,far) {
   rampart();sunGate();bazaar();
   if(royal) buildWards(plan,frame,block,far,banner,light,belfry);
 }
-

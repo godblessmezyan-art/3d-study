@@ -86,6 +86,41 @@ try {
   assert.notEqual(a.context(),b.context());
   await wait(a,()=>journey.combat.state?.fighters.length===2);
   await a.locator('#sound').click();
+  // The guest swings at the seated host in a flying train. Only the guest
+  // switches on damage. The host never opens a battle menu before being hit.
+  await b.locator('#tour [data-action=combat]').tap();
+  await wait(b,()=>journey.motion.body.mode==='walk'&&!document.querySelector('#duel-attack').disabled);
+  await b.locator('#duel-attack').tap();
+  await wait(a,()=>journey.combat.state.fighters.some(f=>f.action?.kind==='attack'));
+  await ready(b,'attack');
+  assert.ok(await a.evaluate(()=>journey.motion.body.health===100&&journey.motion.body.mode==='seat'));
+  await b.locator('#duel-free').tap();
+  await wait(b,()=>document.querySelector('#duel-free').getAttribute('aria-pressed')==='true');
+  await b.locator('#duel-attack').tap();
+  await Promise.all(pages.map(p=>phase(p,'fight')));
+  await health(a,77);
+  assert.equal(await a.evaluate(()=>journey.combat.state.space),'walk');
+  await Promise.all(pages.map(p=>wait(p,()=>journey.motion.body.mode==='walk'&&
+    journey.world.battle.stats().peer==='GEO-sword'&&journey.world.battle.stats().locked)));
+  await ready(a,'attack');
+  await a.keyboard.press('f');
+  await wait(b,()=>journey.combat.state.fighters.some(f=>f.action?.kind==='attack'));
+  await ready(a,'attack');
+  assert.equal(await b.evaluate(()=>journey.motion.body.health),100);
+  await shot(a,'carriage');
+  await shot(b,'carriage-touch');
+  await a.keyboard.press('p');
+  await wait(b,()=>journey.combat.state.fighters.every(f=>f.free));
+  await b.locator('#duel-free').tap();
+  await wait(a,()=>journey.combat.state.fighters.filter(f=>f.free).length===1);
+  assert.equal(await a.evaluate(()=>journey.motion.body.health),77);
+  await a.keyboard.press('f');
+  await health(b,77);
+  await a.keyboard.press('p');
+  await Promise.all(pages.map(p=>phase(p,'peace')));
+  for(const p of pages)assert.ok(await p.evaluate(()=>journey.motion.body.mode==='walk'&&
+    journey.motion.body.health===100&&journey.combat.state.fighters.every(f=>!f.free)));
+  step('Carriage practice, seated target, independent damage switches and peace OK');
   await a.keyboard.press('m');
   await a.locator('#arena-view').click();
   await wait(a,()=>journey.train.z===82);
@@ -214,6 +249,45 @@ try {
   assert.equal(await a.evaluate(()=>journey.combat.state.reason),'认输');
   assert.deepEqual(errors,[]);
   step('Mobile invitation, mana, spell, paired blades, greatsword and concession OK');
+  await Promise.all(pages.map(p=>phase(p,'peace')));
+  // Both travellers stand in a capital's protected district. Use the regular
+  // controls from this point, including a real socket drop during free combat.
+  for(const p of pages) {
+    await p.evaluate(first=>{
+      journey.motion.restore({x:-335,y:26.25,z:first?-48:-50,yaw:first?0:Math.PI,pitch:-.14});
+      journey.life.sendState(true);
+    },p===a);
+    await wait(p,()=>journey.world.blocked(-395,-48));
+    assert.ok(await p.evaluate(()=>{
+      const {x,z}=journey.motion.location();
+      return !journey.world.blocked(x,z);
+    }));
+  }
+  await a.keyboard.press('v');
+  await b.locator('#tour [data-action=combat]').tap();
+  await ready(a,'attack');
+  await ready(b,'attack');
+  assert.ok(await a.locator('#duel-invite').isHidden());
+  await b.locator('#duel-free').tap();
+  await wait(b,()=>document.querySelector('#duel-free').getAttribute('aria-pressed')==='true');
+  await b.locator('#duel-attack').tap();
+  await Promise.all(pages.map(p=>phase(p,'fight')));
+  assert.equal(await b.evaluate(()=>journey.combat.state.space),'field');
+  await health(a,66);
+  const prior=await a.evaluate(()=>journey.motion.body.health);
+  await b.evaluate(()=>testSocket.close());
+  await wait(a,()=>journey.combat.state.paused);
+  await wait(b,()=>journey.multiplayer.connected&&journey.combat.active);
+  await wait(a,()=>!journey.combat.state.paused);
+  assert.equal(await a.evaluate(()=>journey.motion.body.health),prior);
+  await ready(b,'attack');
+  assert.equal(await b.evaluate(()=>journey.combat.state.fighters.find(f=>f.id!==journey.multiplayer.id).health),prior);
+  await shot(b,'capital');
+  assert.equal(await a.locator('#duel-free').getAttribute('aria-pressed'),'false');
+  await b.locator('#duel-free').tap();
+  await Promise.all(pages.map(p=>phase(p,'peace')));
+  assert.deepEqual(errors,[]);
+  step('Capital free combat and socket recovery OK');
 } catch(error) {
   for(const p of pages) {
     console.log(await p.evaluate(()=>JSON.stringify({message:document.querySelector('#message')?.textContent,

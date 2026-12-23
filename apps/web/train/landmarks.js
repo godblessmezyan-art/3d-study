@@ -56,52 +56,12 @@ export function landmarkGeometry() {
   };
 }
 
-function rod(part,key,tint,from,to,r1,r2=r1){
+export function rod(part,key,tint,from,to,r1,r2=r1){
   const a=new T.Vector3(...from), b=new T.Vector3(...to);
   const mid=a.clone().lerp(b,.5), axis=b.clone().sub(a);
   const rot=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(
     new T.Vector3(0,1,0),axis.clone().normalize()),'YXZ');
   part(key,tint,mid.x,mid.y,mid.z,r1,axis.length(),r2,rot.y,rot.x,rot.z);
-}
-
-export function guardian(part,block,far) {
-  const ash=0x898c82, basalt=0x4d565d, inlay=0xe2c48a, crystal=0xc39aff;
-  part('tower',basalt,0,8,0,27,16,27);
-  for(const y of [2,14,17]) part('gold',inlay,0,y,0,28,1.1,28);
-  block(0,0,27);
-  part('robe',ash,0,0,0,1,1,1);
-  part('hood',basalt,0,0,0,1,1,1);
-  // A recessed ceremonial mask, with a crown that follows the hood.
-  part('ball',0x242834,12,101,0,5,12.6,9.7);
-  part('gem',inlay,16,102,0,2.2,9.5,6.4);
-  for(const side of [-1,1]) {
-    rod(part,'rope',inlay,[16,103,0],[15,106,side*8],.72);
-    rod(part,'rope',inlay,[16,104,side*2],[16,101,side*4.8],.47);
-    rod(part,'sleeve',ash,[11,66,side*24],[0,84,side*18],7.8);
-    rod(part,'sleeve',basalt,[12,67,side*23],[26,78,side*7],7.4);
-    rod(part,'gold',inlay,[23,75,side*10],[24,76,side*9],6.4);
-    rod(part,'sleeve',ash,[24,76,side*9],[27,79,side*3],3.9);
-    rod(part,'rope',inlay,[11,87,side*13],[17,75,0],.7);
-    for(let j=0;j<4;j++) {
-      const z=side*(5+j*2.9);
-      part('gem',j%2?inlay:ash,8-j*2,117+1.2*j,z,1.8,10+j*1.9,2.6,0,side*(.12+j*.09));
-    }
-  }
-  part('gem',crystal,27,85,0,5,8,5);
-  for(const [r,y] of [[36,98],[33,98],[11,85]]) part('ring',r===33?inlay:crystal,r===11?27:-14,y,0,r,r,19,PI/2);
-  for(let j=0;j<32;j++){
-    const a=TAU*j/32;
-    part('gem',j%2?crystal:inlay,-14,98+39*cos(a),39*sin(a),1.6,j%4===0?10:4,1.4,0,a);
-    if(!far) part('ball',crystal,-14,98+33*cos(a),33*sin(a),1,1,1);
-  }
-  // Remnants of a second sanctuary, behind the ring of broken pillars.
-  for(const side of [-1,1]) for(let i=0;i<9;i++){
-    const x=10-i*13,z=side*(109+i*4), h=31+27*sin(i*1.74)**2;
-    part('tower',ash,x,h/2,z,3,h,3);
-    part('gold',basalt,x,h-1,z,4.5,2,4.5);
-    if(i%3===1) rod(part,'sleeve',ash,[x,h,z],[x+12,33+27*sin((i-1)*1.74)**2,z-side*4],2.3);
-    block(x,z,3);
-  }
 }
 
 export function harbour(part,far) {

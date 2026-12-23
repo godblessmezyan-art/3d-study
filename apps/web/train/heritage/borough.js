@@ -1,5 +1,5 @@
 import { localPoint } from './wards.js';
-import { garland } from './market.js';
+import { garland } from './garland.js';
 
 const {PI,cos,sin,hypot,atan2}=Math;
 const ivory=0xffedd0,stone=0xdfcbb0,ochre=0xc59660,brass=0xbb8039,gold=0xf1b74d;

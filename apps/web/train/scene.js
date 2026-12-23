@@ -129,7 +129,7 @@ export function createScene(canvas, train, audio, options, music) {
   const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
   const remoteTraveler = createTraveler();
   const wild=createWildView(scene,audio,blocked);
-  const battle=createBattleView(scene,remoteTraveler,blocked,options),arena=createArena(scene);
+  const battle=createBattleView(scene,remoteTraveler,blocked,options,car),arena=createArena(scene);
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
   const stream=snapshotBuffer(['x','y','z','yaw','pitch','speed']);

@@ -56,7 +56,7 @@ let time=0, prev=performance.now(), lastDraw=0, costly=0, firstFrame=false;
 let leverDrag=null, surveyPointer=null, surveyTimer=0, hoverAt=0, surveyBackdrop=null, surveyBackdropKey='';
 const stopped = () => train.landed;
 const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
-  if(!motion || mode==='field' || peeking) return;
+  if(!motion || mode==='field' || peeking || combat.active) return;
   if(!life.canDrive())return notice('请先坐到驾驶座，并等旅伴上车');
   if(view==='landform'){
     drive.overlook(region);
@@ -252,7 +252,7 @@ const reader = createReader({
   },
 });
 function openBook() {
-  if (busy || mode==='field' || life.rest) return;
+  if (busy || mode==='field' || life.rest || combat.active) return;
   if(motion && mode!=='seat' && mode!=='look')return life.visit('desk','seat',openBook);
   busy=true;
   occupy(true);
@@ -278,7 +278,7 @@ function resume() {
   gsap.to(pose,{close:1,desk:1,duration:duration(.56)});
 }
 function go(next) {
-  if(life.rest)return;
+  if(life.rest||combat.active)return;
   const id=life.choose(next);
   if(motion && id)return life.visit(id,next);
   life.leave();
@@ -369,7 +369,7 @@ function controls() {
   const buttons = {
     seat:['look','curtains','walk','cab','view'],
     look:peeking?['resume','curtains']:['seat','curtains','walk','cab'],
-    walk:['seat','cab','lounge','bed','door','curtains',
+    walk:['combat','seat','cab','lounge','bed','door','curtains',
       ...Object.keys(doors).filter(id=>context!==id && motion && inRange(motion.body,id))],
     lounge:['look',online.paired?'coop':'music','walk','seat','bed','curtains'],
     cab:['seat','walk','view','cabDoor','door'],
@@ -379,6 +379,7 @@ function controls() {
     field:motion?.body.dropping?[]:[nearby,outside?'combat':null,nearby==='restInn'?'quick':null,extra,world?.peerClose()?'coop':null,'map',nearby && !['return','board'].includes(nearby)?'return':null],
   }[mode];
   const closed=world?.curtainsClosed;
+  if(online.paired&&!peeking&&!['walk','field','view'].includes(mode))buttons.unshift('combat');
   const names=[...new Set(buttons.filter(Boolean))], key=mode+names.join('-')+stopped()+closed+world?.cabDoorOpen+world?.bedDoorOpen+world?.lampOn;
   if (menu===key) return;
   menu=key;
@@ -402,9 +403,16 @@ function controls() {
   $('library').hidden=mode==='field' || peeking;
   $('library').style.display=$('library').hidden?'none':'';
 }
+let drawOnStand=false;
 function act(name) {
   if (busy || life.rest || combat.active) return;
-  if(name==='combat')return combat.command('draw');
+  if(name==='combat') {
+    if(!motion)return;
+    if(mode==='field'||mode==='walk')return combat.command('draw');
+    go('walk');
+    drawOnStand=true;
+    return;
+  }
   if(name==='resume') return resume();
   if(name==='read') return openBook();
   if (!motion) return notice('三维模式需要支持 WebGL 2 的浏览器');
@@ -653,6 +661,10 @@ function keyboard(e) {
   if(peeking) {if(e.key==='Escape') resume();return;}
   if(reader.active) return;
   const code=e.code;
+  if(code==='KeyP'&&!e.repeat&&!root.classList.contains('armed')&&mode!=='view') {
+    e.preventDefault();
+    return act('combat');
+  }
   if(combat.key(e))return;
   if((code==='KeyI'||code==='KeyK') && !e.repeat) {
     e.preventDefault();
@@ -802,7 +814,8 @@ function hud() {
   const b=motion.body;
   $('vitals').hidden=!['walk','field','door'].includes(mode) && b.health===100 && b.stamina===100;
   for(const id of ['health','stamina','mana']) {
-    const gauge=$(id),value=String(Math.ceil(b[id]));
+    const stats=id!=='health'&&combat.practice||b;
+    const gauge=$(id),value=String(Math.ceil(stats[id]));
     if(gauge.getAttribute('aria-valuenow')===value)continue;
     gauge.setAttribute('aria-valuenow',value);
     gauge.style.setProperty('--fill',value/100);
@@ -886,6 +899,10 @@ function tick(now) {
     if(arrival)notice(arrival);
     const freightTime=world.adventure.advance(dt,hour);
     pack.update();
+    if(drawOnStand&&!motion.transitioning) {
+      drawOnStand=false;
+      if(mode==='walk'&&!life.pending)combat.command('draw');
+    }
     combat.update();
     const {dropping,health}=motion.body;
     const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);

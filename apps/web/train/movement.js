@@ -3,7 +3,7 @@ import { WATER, caves } from './land.js';
 import { surface } from './navigation.js';
 import {terminals,ferry,deck} from './valley/plan.js';
 
-import {places} from './cabin.js';
+import {places,cabinFloor,aislePoint} from './cabin.js';
 import {createVitals,sprintSpeed,cabinSprintSpeed,teaMultiplier} from './vitals.js';
 
 import {coachBlocks} from './combat/collision.js';
@@ -33,7 +33,6 @@ export function createMovement(t, coach, terrain) {
   let second=false, paired=false;
   let step = 0, path = [], clock = 0, orbit = 1.06, elevation = .27, range = 32;
   let framingYaw=0,framingPitch=0,observation;
-  const blocked = [...coach.obstacles,[-1.77,-.57,-1.18,1.18]];
   const doors=[coach.cabDoor,coach.bedDoor].filter(Boolean);
   const crosses=(door,from,to)=>(from-door.z)*(to-door.z)<=0;
   const inDoor=(door,z)=>Math.abs(z-door.z)<.32;
@@ -135,10 +134,8 @@ export function createMovement(t, coach, terrain) {
     clear();
     path = [];
     if (mode === 'walk') {
-      const z = approach?.z ?? (prev==='lounge' ? body.z : prev === 'cab' ? -7.14 : prev === 'bed' ? 6.7 : prev === 'door' || prev === 'field' ? 3 : .35);
-      // The bed extends past the centre line. Stand in the aisle between it and the sofa.
-      const x = z>5.6 ? .35 : 0;
-      set('walk',[x,2.73,z,approach?.yaw ?? (prev==='cab'?Math.PI:prev==='field'?Math.PI/2:0),-.085,75]);
+      const {x,y,z,yaw}=aislePoint(prev,body.z,approach);
+      set('walk',[x,y,z,yaw,-.085,75]);
     } else {
       place ??= {bed:second?'outer':'inner',lounge:second?'port':'starboard',cab:'helm',seat:'desk',look:'desk'}[mode];
       set(mode,mode==='look'?presets.look:places[place]?.eye,place);
@@ -261,8 +258,8 @@ export function createMovement(t, coach, terrain) {
         return rise<=.38+speed*dt*1.3 && rise>=-1.15-speed*dt*1.3 && !terrain.blocked(p.x,p.z);
       }
       if (doors.some(d=>(inDoor(d,z)||crosses(d,b.z,z)) && Math.abs(x)+.15>d.gap))return false;
-      return Math.abs(x)<1.46 && z>-8.24 && z<9.32 &&
-        !blocked.some(([l,r,f,k])=> x>l-.15 && x<r+.15 && z>f-.15 && z<k+.15);
+      if(b.combat&&terrain.combatBlocked?.(b,{x,z}))return false;
+      return cabinFloor(x,z,coach.obstacles);
     }
     const ox=b.x, oz=b.z;
     // A boosted sprint can cover 2.07 m in a slow frame, farther than a closed

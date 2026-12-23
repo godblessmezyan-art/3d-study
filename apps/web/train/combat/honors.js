@@ -7,7 +7,7 @@ export function createHonors(saved,save) {
   const recent=Array.isArray(saved?.recent)?saved.recent.filter(id=>typeof id==='string'&&id.length<=64).slice(-16):[];
   const data={wins,recent};
   function record(result,id) {
-    if(result.phase!=='result' || !id || result.winner!==id)return;
+    if(result.phase!=='result' || result.mode==='free' || !id || result.winner!==id)return;
     // A result remains in several snapshots and may be re-sent on resume.
     const key=id+'/'+result.match;
     if(recent.includes(key))return;

@@ -124,7 +124,7 @@ function receive(room,peer,message) {
       break;
     }
     case 'interact': {
-      if(room.combat.engaged(peer))return;
+      if(room.combat.engaged(peer)&&!room.combat.canOpen(peer,message))return;
       const now=performance.now();
       let error;
       if(message.action==='request' && now-peer.lastWake<4000)error='已发送唤醒请求';
@@ -205,6 +205,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     }
     const {players,cabin}=room;
     room.combat??=createCombat(room,event=>broadcast(room,event),(actor,state)=>{
+      if(actor.state?.place&&!actor.rider.place&&state.mode==='walk')sync(room,{actor:actor.id,action:'combatStand'});
       actor.state=state;
       actor.pose=travelerPose(state);
       for(const player of players)if(player!==actor)send(player,remote(actor));

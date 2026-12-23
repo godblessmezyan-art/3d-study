@@ -1,10 +1,41 @@
 import * as T from 'three';
 import {pastureKit,pastureMaterials,fieldGeometry,cordon} from './farmland.js';
 import {loggiaKit} from './loggia.js';
-import {promenade} from './quarter.js';
+import {hill} from './hill.js';
+import {spokes} from './plan.js';
 import {balcony,casement} from './joinery.js';
 import {windowRooms,windowView} from './windows.js';
 import {flowerBox,flowers,standard,embroidery,cooperage,barrel} from './market.js';
+
+// A continuous sloping pavement. Deterministic radial strips meet without
+// the overlapping, coplanar road boxes of the level city.
+export function promenade() {
+  const g=new T.BufferGeometry(), positions=[], uv=[], colors=[], indices=[];
+  const steps=144, rings=[0,12,25,35,42,46,51,56,59];
+  for(let r=61;r<133;r+=2) rings.push(r);
+  rings.push(134);
+  for(const [j,r] of rings.entries()) for(let i=0;i<=steps;i++){
+    const a=2*Math.PI*i/steps, x=r*Math.cos(a), z=r*Math.sin(a);
+    const lane=spokes.some(b=>Math.abs(Math.sin(a-b))*r<4);
+    const major=x>0 && Math.abs(z)<6;
+    const court=r<66 || Math.abs(r-97)<4 || r>128;
+    const v=major?1:court?.89:lane?.78:.55;
+    positions.push(x,hill(r)+.139,z);
+    colors.push(v,v*(court?.945:.88),v*(court?.84:.74));
+    uv.push(x/3.3,z/3.3);
+    if(i && j) {
+      const k=j*(steps+1)+i;
+      if(j>1) indices.push(k-steps-2,k-steps-1,k-1);
+      indices.push(k-steps-1,k,k-1);
+    }
+  }
+  g.setIndex(indices);
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.computeVertexNormals();
+  return g;
+}
 
 // Geometry axes on the houses: local +X faces the street, +Z follows
 // the lot frontage. Each pitched roof has a ridge and two closed ends.

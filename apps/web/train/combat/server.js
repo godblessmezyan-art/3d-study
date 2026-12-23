@@ -1,9 +1,10 @@
-import {createVitals,sprintSpeed,teaMultiplier} from '../vitals.js';
+import {createVitals,sprintSpeed,cabinSprintSpeed,teaMultiplier} from '../vitals.js';
 import {weaponFor,skill} from './armory.js';
 import {modes,zone,inBounds,crossesFighter} from './zones.js';
 import {createEcology} from '../ecology/simulation.js';
 import {sanctuary} from '../ecology/habitat.js';
 import {battlefield} from './world-server.js';
+import {aislePoint,places,stand} from '../cabin.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const faces=(a,b,cos)=>-(b.x-a.x)*Math.sin(a.yaw)-(b.z-a.z)*Math.cos(a.yaw)>=distance(a,b)*cos;
@@ -35,11 +36,15 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
   }
   let now=0,last=room.at,sent=-Infinity,match=0,phase='peace',mode,until,center,winner,reason;
   let members=[],shots=[],paused=false,serial=0,dirty=false;
+  // Only free combat has an explicit space. Never mix train and world poses.
+  let space,lastAttack=0;
   const active=()=>['countdown','fight','result'].includes(phase);
   const engaged=p=>active() && members.includes(p.id);
   const group=()=>members.map(id=>roster.get(id));
   const crowded=(f,p)=>group().some(g=>g!==f && crossesFighter(f.peer.state,p,g.peer.state));
-  const valid=(p,area)=>zone(p)===(area==='hunt'?'field':area) && world.footing(p);
+  const valid=(p,area)=>area==='free'?world.footing(p,space):
+    zone(p)===(area==='hunt'?'field':area) && world.footing(p);
+  const clear=(a,b,walking=false)=>world.clear(a,b,walking,space);
   const inside=p=>inBounds(p,mode,center) && (mode!=='hunt'||!sanctuary(p.x,p.z));
   const enemies=f=>mode==='hunt'?wild.pack.filter(g=>g.health).sort((a,b)=>
     distance(f.peer.state,a.peer.state)-distance(f.peer.state,b.peer.state)):group();
@@ -47,12 +52,12 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     sent=now;
     dirty=false;
     const fighters=Array.from(roster.values(),f=>({
-      id:f.id,seq:f.seq,weapon:f.weapon,drawn:f.drawn,action:f.action,revision:f.revision,
+      id:f.id,seq:f.seq,weapon:f.weapon,drawn:f.drawn,action:f.action,revision:f.revision,free:f.free,
       health:f.health,stamina:f.stamina,exhausted:f.exhausted,mana:f.mana,cd:f.cd,ready:f.ready,
       score:f.score,rootUntil:f.rootUntil,receipts:f.receipts.length?f.receipts:undefined,
       pose:engaged(f.peer)?f.peer.state:undefined
     }));
-    emit({type:'combat',at:now,match,phase,mode,members,center,until,paused,winner,reason,fighters,shots,event,
+    emit({type:'combat',at:now,match,phase,mode,space,members,center,until,paused,winner,reason,fighters,shots,event,
       targets:mode==='hunt'?wild.pack.map(wild.packet):undefined});
   }
   function animate(f,kind,duration) {
@@ -60,21 +65,24 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     f.ready=Math.max(f.ready,now+duration);
     dirty=true;
   }
-  function peace() {
+  function peace(disengage=false) {
     if(mode==='hunt')wild.stop(now);
     for(const f of group()) {
       reset(f);
-      f.drawn=false;
+      if(!disengage) {
+        f.drawn=f.free=false;
+        if(mode==='free')f.nextFree=now+2500;
+      } else f.drawn=f.free;
     }
     members=[];shots=[];paused=false;
-    mode=center=until=winner=reason=undefined;
+    mode=space=center=until=winner=reason=undefined;
     phase='peace';
     dirty=true;
   }
   function finish(victor,why) {
     if(phase==='result')return;
     phase='result';winner=victor?.id;reason=why;until=now+4200;shots=[];
-    if(victor)victor.score++;
+    if(victor&&mode!=='free')victor.score++;
     for(const f of group()){
       f.windup=null;
       animate(f,f.health<=0?'down':'sheathe',f.health<=0?2600:520);
@@ -87,12 +95,13 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       if(permanent || phase==='invite')peace();
       else paused=true;
     }
+    if(phase==='peace')for(const f of roster.values())f.free=false;
     if(permanent)roster.delete(peer.id);
     publish();
   }
   function join(peer) {
     if(!roster.has(peer.id)) {
-      const f={peer,id:peer.id,seq:0,receipts:[],revision:0,score:0,weapon:'sword',drawn:false,nextInvite:0};
+      const f={peer,id:peer.id,seq:0,receipts:[],revision:0,score:0,weapon:'sword',drawn:false,nextInvite:0,free:false,nextFree:0};
       reset(f);
       roster.set(peer.id,f);
     }
@@ -107,8 +116,8 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     let dest=p;
     for(let d=amount;d>.05;d-=.12) {
       const x=p.x+dx*d,z=p.z+dz*d;
-      const next={...p,x,z,y:world.height(x,z)};
-      if(inside(next) && !crowded(f,next) && world.clear(p,next,true)){dest=next;break;}
+      const next={...p,x,z,y:world.height(x,z,space)};
+      if(inside(next) && !crowded(f,next) && clear(p,next,true)){dest=next;break;}
     }
     if(dest===p)return;
     f.revision++;
@@ -118,21 +127,23 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
   function move(peer,p,revision) {
     const f=roster.get(peer.id);
     if(!engaged(peer)) {
-      if(p.mode!=='field' && f.drawn){f.drawn=false;f.action=null;dirty=true;}
+      if(f.drawn && (p.mode!==peer.state?.mode||p.passing||p.place||p.rest||p.dropping)){
+        f.drawn=f.free=false;f.action=null;dirty=true;
+      }
       if(phase==='invite' && members.includes(peer.id) && zone(p)!==mode)peace();
       return true;
     }
     if(paused || revision!==f.revision)return false;
     const a=peer.state,d=distance(p,a);
     const frozen=phase!=='fight' || now<f.rootUntil || ['hit','dodge','down','revive'].includes(f.action?.kind);
-    if(p.mode!=='field'||!p.grounded||d>(frozen?.001:f.credit+.001)||
-       !inside(p) || (d>0 && (crowded(f,p)||!world.footing(p)||!world.clear(a,p,true))) ||
+    if(p.mode!==(space||'field')||!p.grounded||p.passing||d>(frozen?.001:f.credit+.001)||
+       !inside(p) || (d>0 && (crowded(f,p)||!world.footing(p,space)||!clear(a,p,true))) ||
        (!d && Math.abs(p.y-a.y)>.02)) {
       f.revision++;
       dirty=true;
       return false;
     }
-    p.y=d?world.height(p.x,p.z):a.y;
+    p.y=d?world.height(p.x,p.z,space):a.y;
     f.credit=Math.max(0,f.credit-d);
     // Sprint consumption depends on accepted displacement, not the running bit.
     f.travel+=d;
@@ -151,7 +162,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     }
   }
   function strike(f,target,attack,source) {
-    if(phase!=='fight'||!target.health)return;
+    if(phase!=='fight'||!target.health||(mode==='free'&&!f.free))return;
     if(target.action?.kind==='dodge' && now-target.action.start<390) {
       publish({kind:'miss',id:target.id});
       return;
@@ -192,7 +203,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     const attack=f.windup;
     f.windup=null;
     const a=f.peer.state;
-    if(!f.drawn || !inside(a) || !valid(a,mode))return;
+    if(!f.drawn || (mode==='free'&&!f.free) || !inside(a) || !valid(a,mode))return;
     if(attack.velocity) {
       const target=(mode==='hunt'?wild.get(attack.target):roster.get(attack.target))?.peer.state;
       const slope=target?Math.max(-.5,Math.min(.5,(target.y-a.y)/Math.max(.5,distance(target,a)))):0;
@@ -204,7 +215,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     for(const foe of enemies(f)) {
       const b=foe.peer.state;
       if(foe===f || (!foe.beast&&!valid(b,mode)) || Math.abs(a.y-b.y)>1.45 || distance(a,b)>attack.range+(foe.def?.radius||0) ||
-        !faces({...a,yaw:attack.yaw},b,attack.cos) || !world.clear(a,b))continue;
+        !faces({...a,yaw:attack.yaw},b,attack.cos) || !clear(a,b))continue;
       strike(f,foe,attack,a);
       break;
     }
@@ -214,11 +225,12 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     const n=Math.ceil(step/.13);
     for(let i=0;i<n;i++) {
       const next={x:s.x+s.dx*step/n,z:s.z+s.dz*step/n,y:s.y+s.slope*step/n};
-      if(!world.clear(s,next))return false;
+      if(!clear(s,next))return false;
       Object.assign(s,next);
       for(const foe of enemies(roster.get(s.owner))) {
         const b=foe.peer.state;
-        if(foe.id!==s.owner && distance(s,b)<.48+(foe.def?.radius||0) && Math.abs(s.y-b.y)<1 && (foe.beast?world.clear(s,b):valid(b,mode))) {
+        if(foe.id!==s.owner && distance(s,b)<.48+(foe.def?.radius||0) && Math.abs(s.y-b.y)<1 &&
+          (foe.beast||valid(b,mode)) && clear(s,b)) {
           strike(roster.get(s.owner),foe,s.attack,{x:s.x-s.dx,z:s.z-s.dz});
           return false;
         }
@@ -232,12 +244,18 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     if(phase==='countdown' && now>=until) {
       phase='fight';until=now+modes[mode].duration;dirty=true;
     }
-    if(phase==='fight' && now>=until) {
+    if(phase==='fight' && mode!=='free' && now>=until) {
       const best=Math.max(...group().map(f=>f.health));
       const leaders=group().filter(f=>f.health===best);
       finish(mode!=='hunt'&&leaders.length===1?leaders[0]:null,'时间到');
     }
     if(phase==='result' && now>=until)peace();
+    // One player leaving their switch on must not keep an idle traveller
+    // locked out of the rest of the game. Both armed players may spar indefinitely.
+    if(mode==='free'&&phase==='fight'&&now-lastAttack>=12000&&group().some(f=>!f.free)){
+      peace(true);
+      match++;
+    }
     ecology();
     for(const f of roster.values()) {
       if(f.action && now>=f.action.end) {
@@ -247,16 +265,20 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
         } else f.action=null;
         dirty=true;
       }
-      if(phase!=='fight'||!members.includes(f.id))continue;
+      const practice=phase==='peace'&&f.drawn;
+      if(!practice&&(phase!=='fight'||!members.includes(f.id)))continue;
       if(!f.health)continue;
       const capped=f.exhausted||!f.stamina;
-      f.credit=Math.min(2.25,f.credit+dt*(capped?4.75:sprintSpeed*teaMultiplier));
+      const sprint=space==='walk'?cabinSprintSpeed:sprintSpeed;
+      f.credit=Math.min(2.25,f.credit+dt*(capped?4.75:sprint*teaMultiplier));
       f.window+=dt;
       if(f.window>=.15){
-        f.running=f.travel>4.8*f.window;
+        f.running=f.travel>(space==='walk'?2.6:4.8)*f.window;
+        if(practice&&f.stamina<100)dirty=true;
         if(f.running || now>=f.breath)f.vitals.update(f.window,false);
         f.window=f.travel=0;
       }
+      if(practice&&f.mana<100&&now-sent>=150)dirty=true;
       f.mana=Math.min(100,f.mana+dt*6);
       if(f.windup && now>=f.windup.due)release(f);
     }
@@ -279,12 +301,74 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     }
     if(dirty || (active() && now-sent>=(shots.length?45:150)))publish();
   }
+  function canDraw({state:p,rider}) {
+    return p && (p.mode==='walk'||p.mode==='field') && !p.passing && !p.dropping &&
+      p.grounded && !p.place && !p.rest && !rider.place && !rider.rest;
+  }
+  function toggleFree(f,enabled) {
+    if(typeof enabled!=='boolean'||enabled===f.free)return;
+    const fighting=mode==='free'&&phase==='fight'&&engaged(f.peer);
+    if(phase!=='peace'&&!fighting)return;
+    if(!enabled) {
+      f.free=false;
+      f.windup=null;
+      shots=shots.filter(s=>s.owner!==f.id);
+      if(fighting&&!group().some(g=>g.free)) {
+        peace();
+        match++;
+      }
+      return publish();
+    }
+    const p=f.peer.state;
+    if(!f.weapon||!f.drawn||!canDraw(f.peer))return '请先站稳并拔出武器';
+    if(now<f.nextFree)return '刚结束对战，请稍后再开启';
+    if(!world.footing(p,p.mode))return '请移到可站立的空地';
+    f.free=true;
+    publish();
+  }
+  // Toggling damage does not seize another player's camera. Only a nearby
+  // attack starts a shared encounter. Targets need neither a weapon nor PvP enabled.
+  function beginFree(f,ability) {
+    const p=f.peer.state;
+    if(!world.footing(p,p.mode))return false;
+    const others=[];
+    for(const g of roster.values()) {
+      const {peer}=g,{state,rider}=peer;
+      if(g===f||rider.away||!state||state.passing||rider.rest||state.rest)continue;
+      const seat=p.mode==='walk'&&places[rider.place];
+      const next=seat?{...state,...aislePoint(seat.mode,seat.eye[2]),mode:'walk',place:null,grounded:true,speed:0}:state;
+      if(next.mode!==p.mode||distance(p,next)>ability.range+1||!world.footing(next,p.mode))continue;
+      if(seat) {
+        if(distance(p,next)>ability.range||!faces(p,next,ability.cos)||!world.clear(p,next,false,'walk'))continue;
+        stand(rider);
+        g.revision++;
+        relocate(peer,next);
+      }
+      others.push(g);
+    }
+    if(!others.length)return false;
+    space=p.mode;
+    mode='free';
+    phase='fight';
+    match++;
+    members=[f,...others].map(g=>g.id);
+    for(const member of group()) {
+      member.drawn=!!member.weapon;
+      member.credit=member.travel=member.window=0;
+    }
+    return true;
+  }
   function intent(peer,m) {
     const f=roster.get(peer.id);
-    if(!f || paused || peer.rider.away || !Number.isSafeInteger(m.seq) || m.seq<=f.seq ||
-      m.seq>f.seq+1024 || m.match!==match)return;
+    const stopFree=mode==='free'&&phase==='fight'&&engaged(peer)&&m.action==='free'&&m.enabled===false;
+    // Independent switches can cross the first attack in transit. Never
+    // carry an attack or other action over a match boundary.
+    const switching=mode==='free'&&phase==='fight'&&engaged(peer)&&m.action==='free'&&m.match===match-1;
+    if(!f || (paused&&!stopFree) || peer.rider.away || !Number.isSafeInteger(m.seq) || m.seq<=f.seq ||
+      m.seq>f.seq+1024 || (m.match!==match&&!switching))return;
     f.seq=m.seq;
     const action=m.action,a=peer.state;
+    if(action==='free')return toggleFree(f,m.enabled);
     const joining=mode==='hunt'&&phase==='fight'&&!engaged(peer);
     if(action==='hunt' && wild && (phase==='peace'||joining)) {
       const target=wild.get(m.target),b=target?.peer.state;
@@ -296,6 +380,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
         match++;phase='fight';mode='hunt';until=now+modes.hunt.duration;
         center={x:target.home.x,z:target.home.z};wild.start(target,f,now);
       }
+      for(const fighter of roster.values())fighter.free=false;
       members.push(f.id);
       reset(f);f.rescued=false;animate(f,'draw',440);
       return publish();
@@ -306,6 +391,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       if(!foe || foe===f || foe.peer.rider.away || !modes[area] || zone(b)!==area ||
         !f.weapon || !foe.weapon || distance(a,b)<1 || distance(a,b)>modes[area].invite ||
         !valid(a,area)||!valid(b,area)||!world.clear(a,b))return '请双方装备武器，在同一片空地相距 1 至 '+(modes[area]?.invite||12)+' 米站好';
+      f.free=foe.free=false;
       phase='invite';mode=area;members=[f.id,foe.id];match++;until=now+15000;
       return publish();
     }
@@ -328,6 +414,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       }
     }
     if(action==='yield' && engaged(peer) && phase!=='result') {
+      if(mode==='free')return toggleFree(f,false);
       if(mode==='hunt')return finish(null,'撤离战场');
       const remaining=group().filter(g=>g!==f);
       return finish(remaining.length===1?remaining[0]:null,'认输');
@@ -338,16 +425,19 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       if(!weaponFor(m.weapon) && !(phase==='peace' && m.weapon===null))return;
       if(m.weapon===f.weapon)return;
       f.weapon=m.weapon;
-      f.drawn=!!f.weapon && a?.mode==='field';
+      f.drawn=!!f.weapon && (a?.mode==='field'||a?.mode==='walk'&&(f.drawn||engaged(peer)));
+      if(!f.drawn)f.free=false;
       animate(f,f.drawn?'draw':'sheathe',450);
       return publish();
     }
-    if((phase==='peace'||joining) && action==='draw' && f.weapon && a?.mode==='field') {
+    if((phase==='peace'||joining) && action==='draw' && f.weapon && canDraw(peer)) {
       f.drawn=!f.drawn;
+      if(!f.drawn)f.free=false;
       animate(f,f.drawn?'draw':'sheathe',490);
       return publish();
     }
-    if(!engaged(peer)||!f.health||phase!=='fight' || !f.drawn || !inside(a) || !valid(a,mode))return;
+    let practice=phase==='peace'&&f.drawn&&canDraw(peer);
+    if(!practice&&(!engaged(peer)||!f.health||phase!=='fight' || !f.drawn || !inside(a) || !valid(a,mode)))return;
     if(action==='dodge'&&now<f.rootUntil)return;
     if(mode==='hunt' && action==='rescue') {
       const down=group().find(g=>!g.health&&distance(a,g.peer.state)<4.5&&world.clear(a,g.peer.state));
@@ -358,12 +448,19 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     }
     const weapon=weaponFor(f.weapon),ability=skill(weapon,action);
     if(!ability || now<f.cd[action] || f.stamina<ability.cost || f.mana<(ability.mana||0))return;
+    if(ability.damage&&f.free&&practice&&beginFree(f,ability))practice=false;
+    if(mode==='free'&&ability.damage) {
+      if(f.free)lastAttack=now;
+      else practice=true;
+    }
     f.cd[action]=now+ability.cooldown;
     f.stamina-=ability.cost;
     if(f.stamina<=0)f.exhausted=true;
     f.breath=now+740;
     f.mana-=ability.mana||0;
     animate(f,action,ability.period);
+    // Practice sends animations and consumes resources, never queues a hit.
+    if(practice)return publish();
     if(action==='dodge') {
       shift(f,Math.sin(a.yaw),Math.cos(a.yaw),1.52);
     } else if(ability.windup) {
@@ -372,5 +469,10 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     }
     publish();
   }
-  return {advance,intent,join,leave,engaged,move,time:()=>now};
+  function canOpen(peer,message) {
+    if(mode!=='free'||phase!=='fight'||paused||!engaged(peer)||!message.value)return false;
+    return space==='walk'?message.action==='switch'&&['cabDoor','bedDoor'].includes(message.id):
+      message.action==='entrance';
+  }
+  return {advance,intent,join,leave,engaged,canOpen,move,time:()=>now};
 }

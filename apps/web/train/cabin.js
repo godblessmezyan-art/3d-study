@@ -12,6 +12,32 @@ export const places={
   outer: {mode:'bed',eye:[-.46,2.24,8.03,.34,.04,73],label:'外侧床铺'},
 };
 export const doors={cabDoor:-6.074,bedDoor:4.045};
+// Stepping away from a seat must land in the same aisle on the relay and client.
+export function aislePoint(mode,z,approach) {
+  z=approach?.z??(mode==='lounge'?z:mode==='cab'?-7.14:mode==='bed'?6.7:
+    mode==='door'||mode==='field'?3:.35);
+  return {x:z>5.6?.35:0,y:2.73,z,yaw:approach?.yaw??(mode==='cab'?Math.PI:mode==='field'?Math.PI/2:0)};
+}
+// Furniture and partition footprints in the moving coach's local frame.
+export const cabinObstacles=[
+  [-1.67,1.67,-10,-8.67], [-1.73,-.66,-1.15,1.15], [.998,1.74,-2.023,1.21],
+  [-1.68,-.646,-5.487,-3], [.646,1.68,-5.487,-3], [.655,1.68,5.764,8.28],
+  [-1.68,.05,5.938,8.75], [-1.68,-.71,4.893,5.709], [-1.68,-.71,8.857,9.68],
+  [-1.61,-.66,-5.96,-5.42],[-1.77,-.57,-1.18,1.18],
+  ...Object.values(doors).flatMap(z=>[[-1.68,-.69,z-.132,z+.132],[.69,1.68,z-.132,z+.132]])
+];
+export function cabinFloor(x,z,obstacles=cabinObstacles,margin=.15) {
+  return Math.abs(x)<1.46 && z>-8.24 && z<9.32 &&
+    !obstacles.some(([l,r,f,k])=>x>l-margin && x<r+margin && z>f-margin && z<k+margin);
+}
+export function cabinClear(x,z,state,walking=true) {
+  const margin=walking?.15:0;
+  if(!cabinFloor(x,z,cabinObstacles,margin))return false;
+  for(const [id,wall] of Object.entries(doors)) {
+    if(Math.abs(wall-z)<(walking?.32:.14) && (!state?.[id]||Math.abs(x)+margin>.625))return false;
+  }
+  return true;
+}
 export const fixtures={cabDoor:false,bedDoor:false,curtains:false,lamp:true};
 export const dawn=6.45;
 export const quickSeconds=6;
