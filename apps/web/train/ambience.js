@@ -171,7 +171,9 @@ function engine() {
   const rumble=sustain(falls,'lowpass',585),spray=sustain(falls,'bandpass',2550);
   const source=stream(drops[1]);
   let lastThunder=-5;
-  let peerStep=0;
+  let peerStep=0,nearby=[];
+  // During a sortie the existing train motor and gears follow the nearest
+  // vessel. Keep coordinates in the same listener frame as spell effects.
   function update(camera,trainGroup,train,outside,night,body,precipitation=0,thunder=false,world,quiet=0,peer) {
     const now = ctx.currentTime;
     const dt = prev < 0 ? 0 : Math.min(.25,now-prev);
@@ -202,6 +204,11 @@ function engine() {
       pos.copy(local).applyMatrix4(trainGroup.matrixWorld).sub(eye);
       place(node);
     }
+    if(nearby.length) {
+      const {listener}=nearby[0];
+      front.setPosition(listener.x,listener.y,listener.z);
+      rear.setPosition(listener.x,listener.y,listener.z);
+    }
     pos.copy(song);
     place(woods);
     if(world){
@@ -228,12 +235,12 @@ function engine() {
         }
       }
     }
-    const v = Math.abs(train.speed);
+    const v = nearby[0]?.speed??Math.abs(train.speed);
     const load = Math.min(v/80,1);
     const effort = Math.min(1,train.power+Math.abs(train.climb)/60);
     const moving = Math.min(v/2,1);
     hornGain = outside ? 1 : .6;
-    smooth(motor.pitch, 46 + 30*load + 11*effort);
+    smooth(motor.pitch, (nearby[0]?.hz??46) + 30*load + 11*effort);
     smooth(motor.amp,.007 + .012*load + .017*effort);
     smooth(gears.pitch, 105 + 140*load);
     smooth(gears.amp,.005*moving + .008*effort);
@@ -286,7 +293,7 @@ function engine() {
       }
     }
   }
-  return { ctx, mix:master, update, horn, effect };
+  return { ctx, mix:master, update, horn, effect,turbines(list){nearby=list;} };
 }
 
 export function createAmbience() {
@@ -316,7 +323,7 @@ export function createAmbience() {
     audio = null;
   }
   return {
-    toggle, dispose,
+    toggle, dispose,turbines(list){audio?.turbines(list);},
     effect(id,value){if(enabled && !document.hidden)audio.effect(id,value);},
     update(...args) { if (enabled && !document.hidden) audio.update(...args); },
     horn() { return enabled && audio.horn(); },

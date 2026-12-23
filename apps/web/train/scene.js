@@ -1,5 +1,7 @@
 import * as T from 'three';
+import {createAirView} from './vehicle/view.js';
 import {createMagicView} from './magic/view.js';
+import {createWarView} from './war/view.js';
 import {createBattleView} from './combat/view.js';
 import {createArena} from './combat/arena.js';
 import {settlementsBlock} from './combat/collision.js';
@@ -125,6 +127,8 @@ export function createScene(canvas, train, audio, options, music) {
     (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
     settlementsBlock(x,z,margin)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
   const magic=createMagicView(scene,options,audio);
+  const war=createWarView(scene,audio,options);
+  const air=createAirView(scene,audio,options);
   const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor,magic,
     migration:()=>wild.migration(),combatBlocked:(from,to)=>battle.restricted(from,to)});
   const car=coach.group;
@@ -210,9 +214,10 @@ export function createScene(canvas, train, audio, options, music) {
   function draw(dt, time, pose, hour, render, freightTime=time) {
     elapsed += dt;
     const {inventory}=adventure;
-    const p = motion.update(dt,pose,options.reduced,target,inventory.data);
-    battle.camera(p,motion);
-    const lens=inventory.zoom && !pose.close && !pose.quiet ? 2.8 : 1;
+    const cockpit=air.state&&air.prepare(dt,air.state);
+    const p=cockpit||motion.update(dt,pose,options.reduced,target,inventory.data);
+    if(!cockpit)battle.camera(p,motion);
+    const lens=!cockpit && inventory.zoom && !pose.close && !pose.quiet ? 2.8 : 1;
     magnification=options.reduced?lens:T.MathUtils.damp(magnification,lens,12,dt);
     if(Math.abs(magnification-lens)<.001)magnification=lens;
     p.fov/=magnification;
@@ -230,7 +235,7 @@ export function createScene(canvas, train, audio, options, music) {
     const ox = Math.round(p.x/256)*256, oz = Math.round(p.z/256)*256;
     renderer.toneMappingExposure=1.04+(pose.adapt||0);
     camera.position.set(p.x-ox,p.y,p.z-oz);
-    camera.rotation.set(p.pitch,p.yaw,0,'YXZ');
+    camera.rotation.set(p.pitch,p.yaw,p.roll||0,'YXZ');
     const near=body.mode==='field'?.19:body.mode==='view'?.37:.065;
     if (camera.fov!==p.fov || camera.near!==near) {
       camera.near=near;
@@ -240,7 +245,7 @@ export function createScene(canvas, train, audio, options, music) {
     car.position.set(train.x-ox,train.y,train.z-oz);
     const level=options.reduced && !['field','view'].includes(body.mode) && !train.landed;
     car.rotation.set(level?0:train.pitch,train.yaw,level?0:train.roll,'YXZ');
-    if (!['field','view'].includes(body.mode)) {
+    if (!cockpit&&!['field','view'].includes(body.mode)) {
       baseYaw.setFromAxisAngle(up,train.yaw);
       tilt.copy(car.quaternion).multiply(baseYaw.invert());
       camera.position.sub(car.position).applyQuaternion(tilt).add(car.position);
@@ -255,7 +260,9 @@ export function createScene(canvas, train, audio, options, music) {
     const climate={kind:region.kind,weights};
     // Keep this light rig local to the original capital, including at the
     // world origin seam. Distant provinces can share its culture and seed.
-    const outside=body.mode==='field'||body.mode==='view';
+    const outside=!!cockpit||body.mode==='field'||body.mode==='view';
+    war.draw(dt,time,p,camera,ox,oz,low);
+    if(air.state)air.draw(dt,time,air.state,camera,ox,oz);
     drawPeer(dt,body,p,ox,oz);
     battle.draw(dt,motion,ox,oz);
     magic.draw(p,camera,ox,oz,motion,target);
@@ -263,12 +270,14 @@ export function createScene(canvas, train, audio, options, music) {
     arena.update(p,ox,oz);
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
-    scene.userData.inCoach=['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2;
+    scene.userData.inCoach=!cockpit&&(['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2);
     scene.userData.onStreet=body.mode==='field' && basin>0;
     scene.userData.groundLevel=blended(climate,levels);
     const night = sky.update(camera,time,hour,low,ox,oz);
     rooms.update(p,ox,oz,dt,time,night,options.reduced);
-    weather.update(camera,time,night,low,climate,options.weather,ox,oz,train,rooms.room);
+    const vessel=air.state?.ship;
+    const shelter=vessel&&air.state.inside?{lot:{...vessel.position,angle:vessel.yaw,scale:1},width:3.45,depth:8.7}:rooms.room;
+    weather.update(camera,time,night,low,climate,options.weather,ox,oz,train,shelter);
     const sacredLight=saints.update(p,ox,oz,options.reduced?0:time,night,low);
     const eastLight=marches.update(p,ox,oz,night,low,options.reduced?0:time,hour);
     daylight.update(Math.max(basin,frost.lightAt(p),sacredLight,eastLight),scene.userData.atmosphere,scene.userData.filmActive);
@@ -363,12 +372,12 @@ export function createScene(canvas, train, audio, options, music) {
       for (const u of Object.values(m.uniforms||{})) if (u.value?.isTexture) free(u.value);
       free(m);
     });
-    magic.dispose();wild.dispose();battle.dispose();arena.dispose();
+    war.dispose();air.dispose();magic.dispose();wild.dispose();battle.dispose();arena.dispose();
     remoteTraveler.dispose();
     film.dispose();
     renderer.dispose();
   }
-  return {wild,battle,magic,draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
+  return {war,air,wild,battle,magic,draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
     debug: baseline,
     stageOne,stageTwo,
     syncMere:mere.sync,

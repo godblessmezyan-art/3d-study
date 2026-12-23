@@ -30,6 +30,15 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       if(peer.state?.mode==='field')watch.push(peer.state);
       else if(room.flight && !watch.includes(room.flight))watch.push(room.flight);
     }
+    if(room.war) {
+      const positions=[];
+      for(const {peer} of roster.values())if(!peer.rider.away){
+        const pos=room.air?.shipFor(peer.id)?.position??(peer.state?.mode==='field'?peer.state:room.flight);
+        if(pos)positions.push(pos);
+      }
+      room.war.field(now,positions,world,wild.pack);
+    }
+    if(mode==='hunt'&&wild.pack[0]?.military&&phase==='fight'&&!room.war.active(wild.pack[0]))finish(null,'部队已撤离');
     wild.update(now,watch,room.cabin.hour,group(),phase==='fight'&&mode==='hunt'?strike:null);
     if(now>=nextWild) {
       const entities=wild.list();
@@ -166,6 +175,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     for(const hero of group()) {
       const points=target.credit.get(hero.id)||0;
       if(!points&&!hero.rescued)continue;
+      if(def.id==='dragon')room.war?.complete(hero.peer,'boss',home);
       gain(hero,def.rank.includes('首领')?120:40);
       hero.receipts.push({owner:hero.id,match,source:target.id,species:def.id,at:Date.now(),
         points,item,shards,relic,first:coins,bounty:coins*2,
@@ -201,7 +211,10 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       if(share)target.credit.set(ally.id,(target.credit.get(ally.id)||0)+share);
       wild.damage(target,f,points-share,now,guard);
       if(!guard&&target.health&&attack.spell)magic.displace(target,f,attack,reaction);
-      if(!target.health)award(target);
+      if(target.military) {
+        room.war.wound(target,f.peer,points-share);
+        if(share)room.war.credit(ally.peer,share);
+      } else if(!target.health)award(target);
       publish({...event,beast:true});
       if(wild.pack.every(g=>!g.health))finish(null,'讨伐成功');
       return reaction;
@@ -249,7 +262,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     }
     if(!f.drawn || (mode==='free'&&!f.free) || !inside(a) || !valid(a,mode))return;
     if(attack.velocity) {
-      const target=(mode==='hunt'?wild.get(attack.target):roster.get(attack.target))?.peer.state;
+      const target=(mode==='hunt'?wild.get(attack.target)||room.war?.get(attack.target):roster.get(attack.target))?.peer.state;
       const slope=target?Math.max(-.5,Math.min(.5,(target.y-a.y)/Math.max(.5,distance(target,a)))):0;
       shots.push({owner:f.id,x:a.x,y:a.y,z:a.z,dx:-Math.sin(attack.yaw),dz:-Math.cos(attack.yaw),
         slope,remaining:attack.range,attack,serial:++serial,kind:attack.spell||f.weapon});
@@ -395,7 +408,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     const others=[];
     for(const g of roster.values()) {
       const {peer}=g,{state,rider}=peer;
-      if(g===f||rider.away||!state||state.passing||rider.rest||state.rest)continue;
+      if(g===f||rider.away||rider.vehicleId||!state||state.passing||rider.rest||state.rest)continue;
       const seat=p.mode==='walk'&&places[rider.place];
       const next=seat?{...state,...aislePoint(seat.mode,seat.eye[2]),mode:'walk',place:null,grounded:true,speed:0}:state;
       if(ability.spell&&zone(next)==='safe')continue;
@@ -433,8 +446,9 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     if(action==='free')return toggleFree(f,m.enabled);
     const joining=mode==='hunt'&&phase==='fight'&&!engaged(peer);
     if(action==='hunt' && wild && (phase==='peace'||joining)) {
-      const target=wild.get(m.target),b=target?.peer.state;
-      if(!target?.health || !target.def.loot || !f.weapon || !f.drawn || !valid(a,'hunt') ||
+      const target=wild.get(m.target)||room.war?.get(m.target),b=target?.peer.state;
+      if(target?.military&&!room.war.canFight(peer,target))return '请先应征，和平旅人不能攻击军团';
+      if(!target?.health || (!target.def.loot&&!target.military) || !f.weapon || !f.drawn || !valid(a,'hunt') ||
         sanctuary(a.x,a.z) || distance(a,b)>modes.hunt.invite || !world.clear(a,b) ||
         distance(a,joining?center:target.home)>modes.hunt.leash || (joining&&!wild.pack.includes(target)))
         return '请拔出武器，在目标 30 米内的开阔地发起讨伐';
@@ -565,5 +579,13 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     return space==='walk'?message.action==='switch'&&['cabDoor','bedDoor'].includes(message.id):
       message.action==='entrance';
   }
-  return {advance,intent,join,leave,engaged,canOpen,move,time:()=>now};
+  function canEmbark(peer) {
+    const f=roster.get(peer.id);
+    return f&&!f.drawn&&!f.trial&&!f.warp&&!f.windup&&!members.includes(peer.id);
+  }
+  function sortie(ids,xp) {
+    for(const id of ids)if(roster.has(id))gain(roster.get(id),xp);
+    publish();
+  }
+  return {advance,intent,join,leave,engaged,canOpen,move,canEmbark,sortie,time:()=>now};
 }

@@ -2,7 +2,7 @@ import { gestures, hands, inviteSeconds } from './companions.js';
 import { createMultiplayer } from './multiplayer.js';
 
 const $=id=>document.getElementById(id);
-export function createOnline({scene,music,notice,releaseInput,meet,onLife,onCombat}) {
+export function createOnline({scene,music,notice,releaseInput,meet,onLife,onCombat,onAir,onWar}) {
   const panel=$('online'),status=$('online-status'),hint=$('coop-hint'),game=$('game-hint');
   const invite=$('invitation'),name=$('online-name'),room=$('online-room');
   const highfive=panel.querySelector('[data-coop-action="highfive"]');
@@ -89,12 +89,16 @@ export function createOnline({scene,music,notice,releaseInput,meet,onLife,onComb
   }
   function onEvent(event) {
     const world=scene();
+    if(['war','army','status','room','denied'].includes(event.type))onWar?.(event);
+    if(['war','army'].includes(event.type))return;
+    if(['air','status','room','welcome','denied'].includes(event.type))onAir?.(event);
+    if(event.type==='air')return;
     if(['room','status','wild','combat','welcome','peer-name','peer-present','peer-joined'].includes(event.type))onCombat(event);
     if(event.type==='combat'||event.type==='wild')return;
     switch(event.type) {
       case 'state': {
         world?.setRemote(event);
-        const there=event.state.mode==='lounge';
+        const there=event.state?.mode==='lounge';
         if (there===atLounge) return;
         atLounge=there;
         if (there && canMeet() && !panel.open) notice(peer+' 在观景厅，可从「联机」前往');

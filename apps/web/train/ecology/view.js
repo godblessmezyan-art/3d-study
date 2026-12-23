@@ -36,7 +36,7 @@ export function createWildView(scene,audio,blocked) {
     paused=e.paused;
     if(e.targets) {
       const merged=new Map(entries.map(t=>[t.id,t]));
-      for(const t of e.targets)merged.set(t.id,t);
+      for(const t of e.targets)if(!t.military)merged.set(t.id,t);
       sync({entities:[...merged.values()],at:e.at});
     }
   }
@@ -225,7 +225,7 @@ export function createWildView(scene,audio,blocked) {
     }
   }
   function nearest(p,targets=entries) {
-    return (targets||entries).filter(f=>f.health&&creature(f.species).loot&&distance(p,f.pose)<=30)
+    return (targets||entries).filter(f=>!f.military&&f.health&&creature(f.species).loot&&distance(p,f.pose)<=30)
       .sort((a,b)=>distance(a.pose,p)-distance(b.pose,p))[0];
   }
   function migration() {

@@ -1,0 +1,46 @@
+#campaign{width:min(620px,95vw);max-height:92dvh;background:radial-gradient(ellipse at 95% 0%,#274951,#112636 55%,#0b1825);color:#f4efdb;border:1px solid #b99b5c88;padding:22px 26px;overflow:auto;font-size:14px}
+#campaign header{margin:0 0 16px;gap:14px}
+#campaign small,#campaign footer,#allegiance{color:#b0c9ca;font-size:12px;line-height:1.8}
+#campaign h2{color:#ffdda0;margin-top:3px}
+#allegiance{margin-left:auto}
+#campaign nav,#war-filter,.war-line{display:flex;align-items:center;gap:8px}
+#campaign nav{border-bottom:1px solid #d5be863d;margin-bottom:15px}
+#campaign button,#campaign select{min-height:38px;border:1px solid #dfc17f44;border-radius:5px;background:#132936;padding:7px 12px;color:#ffde9e}
+#campaign button{margin:2px}
+#campaign header button{border-radius:50%;width:38px;padding:0;font:21px serif}
+#campaign nav button{flex:1;border:0;border-radius:0;background:transparent;color:#b0c9ca;margin:0}
+#campaign button:hover:not(:disabled),#campaign button[aria-selected=true]{background:#fcd89414;color:#ffdf9c;box-shadow:0 2px #e0b879}
+#campaign select{flex:1;min-width:0}
+#war-content{margin-top:16px}
+#campaign h3{margin:0;font:19px var(--serif);letter-spacing:.06em}
+#campaign .war-line{justify-content:space-between;gap:12px}
+#campaign .war-line div{flex:1}
+#campaign i{display:grid;place-items:center;background:var(--dye);width:38px;height:48px;clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);font:24px Georgia;padding-bottom:5px}
+#campaign p{margin:12px 0 16px}
+#campaign footer{border-top:1px solid #d5be863d;margin-top:16px;padding-top:10px;color:#d2c8ab}
+.war-armies,.war-pairs{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0 6px}
+.war-armies>div,.war-pairs span{background:#05141e69;padding:10px;border-radius:5px}
+.war-armies small{display:block}
+.war-armies i{float:left;margin-right:10px}
+.war-pairs b{float:right;color:#ffde9e;font-weight:normal}
+#campaign progress{width:100%;height:8px;accent-color:#f5b86b}
+#plane .war-marker{position:absolute;background:#153347;color:#ffe29b;border:1px solid currentColor;border-radius:50%;font:18px serif;width:29px;height:29px;display:grid;place-items:center;cursor:pointer;transform:translate(-50%,-50%);box-shadow:0 2px 10px #0009}
+#plane .war-marker.battle{background:#833627;color:#fff2c7}
+@media(min-width:521px) and (max-height:780px){
+ #campaign{padding:14px 22px;max-height:96dvh}
+ #campaign header,#campaign nav{margin-bottom:8px}
+ #campaign p,#campaign footer{margin:7px 0}
+ #campaign .war-pairs span{padding:5px 10px}
+ #war-content{margin-top:8px}
+}
+@media(max-width:520px){
+ #campaign{padding:15px;font-size:13px}
+ #campaign header{gap:5px}
+ #campaign h2{font-size:20px}
+ #campaign button,#campaign select{padding:7px 8px}
+ #campaign .war-line{gap:7px}
+ #campaign h3{font-size:16px}
+ .war-armies{grid-template-columns:1fr}
+ .war-pairs span{padding:6px;font-size:12px}
+ #route .map-tools{gap:7px}
+}

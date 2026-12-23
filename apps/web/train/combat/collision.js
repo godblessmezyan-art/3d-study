@@ -7,8 +7,9 @@ import {blocked as valley,deck} from '../valley/plan.js';
 import {campusWall} from '../magic/campus.js';
 import {arenaBlocked} from './grounds.js';
 
+import {outpostWall} from '../war/outposts.js';
 export function settlementsBlock(x,z,margin=0) {
-  return campusWall(x,z,margin)||arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin)||obstructed(x,z,margin)||
+  return outpostWall(x,z,margin)||campusWall(x,z,margin)||arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin)||obstructed(x,z,margin)||
     valley(x,z,margin)||(deck(x,z)===null && mere(x,z))||frost(x,z);
 }
 

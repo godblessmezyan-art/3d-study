@@ -70,6 +70,7 @@ function fleetPage(fleet,model,paint,canSwitch,motion,train) {
   const list=`<section class="fleet-list">${choices}<div class="fleet-log">
     <small>累计航程</small><strong id="flight-metres">${formatDistance(metres)}</strong>
     ${meter(metres,progress?.metres||1)}
+    ${button('pack-hangar','空战机库 · Y',motion.body.mode==='field','primary')}
     <span>${progress?'飞满 '+formatDistance(progress.metres)+' 解锁「'+progress.name+'」':'列车涂装已集齐'}</span>
   </div></section>`;
   const preview=`<div class="fleet-preview">${vehicleArt(model.id,paint?.swatch)}</div>
@@ -171,6 +172,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       }
     } else {
       panel.close();
+      if(id==='pack-hangar')return act('hangar');
       if(id==='pack-quest')return book.openQuest(inventory.list().find(i=>i.key===item).quest);
       if(id==='pack-jobs')return book.open('jobs');
       if(id.startsWith('pack-market'))return book.open('market');
@@ -189,7 +191,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     const pilot=canSwitch();
     if(pilot)train.paint=fleet.data.paint;
     const source=life.shared?client.room+'/'+life.cabin.pilot:'solo';
-    const earned=fleet.record(train.odometer,source,motion.body.mode!=='field' && (!life.shared||client.connected));
+    const earned=fleet.record(train.odometer,source,!life.me.vehicleId&&motion.body.mode!=='field' && (!life.shared||client.connected));
     if(earned) {
       const text='航程解锁　·　'+earned;
       if(panel.open)render(text);

@@ -14,13 +14,13 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
   let wasResting=false,lastClock=0;
   const active=()=>client.connected && shared;
   const pilot=()=>!shared || cabin.pilot===me.id;
-  const locked=()=>world()?.motion.body.mode==='field' || (shared && (!client.connected || cabin.people.some(p=>p.field)));
+  const locked=()=>world()?.motion.body.mode==='field' || !!me.vehicleId || (shared && (!client.connected || cabin.people.some(p=>p.field||p.vehicleId)));
   const canDrive=()=>pilot() && !locked();
   const other=()=>cabin.people.find(p=>p!==me && !p.away);
   const taken=id=>occupied(cabin,id,me.id);
 
   function sendState(immediate=false) {
-    if(!active() || !world())return;
+    if(!active() || !world() || me.vehicleId)return;
     client.sendState(playerSnapshot(world().motion),pilot()?flightSnapshot(drive.train):undefined,immediate);
   }
   function applyFixtures(previous={},gates={}) {
@@ -146,7 +146,7 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
     me=cabin.people.find(p=>p.id===client.id);
     lastClock=performance.now();
     applyFixtures(welcome?{}:old.fixtures,welcome?{}:old.entrances);
-    if(welcome || wasPilot!==pilot() || event.action==='disembark') {
+    if(welcome || wasPilot!==pilot() || event.action==='disembark'||event.action==='sortie') {
       flights.reset();
       if(event.flight) {
         // A passenger can already be falling when the pilot's final frame
@@ -168,7 +168,7 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
       wakePending=false;
       sendState(true);
     }
-    if(event.actor===me.id && event.action==='combatStand') {
+    if(event.actor===me.id && ['combatStand','sortie'].includes(event.action)) {
       pending=null;
       move('walk',true);
     }

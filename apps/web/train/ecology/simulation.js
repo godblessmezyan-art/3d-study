@@ -8,8 +8,8 @@ const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angle=(a,b)=>Math.atan2(a.x-b.x,a.z-b.z);
 const limit=22;
 const ground=(x,z,y)=>({mode:'field',grounded:true,x,y,z,yaw:0});
-function entity(home,world,now) {
-  const def=creature(home.species),{x,z}=home;
+export function entity(home,world,now,def=creature(home.species)) {
+  const {x,z}=home;
   const p=ground(x,z,world.height(x,z));
   if(def.id==='whale')p.y=Math.max(p.y+40,233);
   else if(!world.footing(p)||sanctuary(x,z))return;
@@ -25,13 +25,13 @@ function set(f,state,now) {
 }
 function packet(f) {
   const {id,home,health,state,since,phase,warning,flash,def}=f;
-  return {id,species:def.id,pack:home.pack,fixed:home.fixed,health,max:def.hp,pose:{...f.peer.state},
+  return {id,species:def.id,military:f.military,label:def.name,pack:home.pack,fixed:home.fixed,health,max:def.hp,pose:{...f.peer.state},
     state,since,phase,warning,flash,mark:f.aura?.mark,rootUntil:f.rootUntil,danger:home.danger,target:f.target};
 }
 
 // Steer around trunks, corners, slopes and other pack members. Probe forward
 // first, then fan out on both sides. Remember the chosen side around corners.
-function steer(f,goal,speed,dt,world,neighbours) {
+export function steer(f,goal,speed,dt,world,neighbours) {
   const p=f.peer.state;
   const allowed=(from,x,z)=>{
     if(sanctuary(x,z)||Math.hypot(x-f.home.x,z-f.home.z)>42)return;
@@ -108,7 +108,7 @@ function warn(f,attack,target,now) {
     due:now+attack.windup*(f.phase===2?.79:1)};
   set(f,'warn',now);
 }
-function fight(f,now,dt,heroes,pack,world,hit) {
+export function fight(f,now,dt,heroes,pack,world,hit) {
   const {def,home}=f,p=f.peer.state;
   if(!f.health||now<f.rootUntil)return;
   if(def.id==='dragon') {
@@ -216,7 +216,7 @@ export function createEcology(world,fallen=new Map()) {
     }
   }
   function start(target,hero,now) {
-    pack=[...live.values()].filter(f=>f.health && f.home.pack===target.home.pack);
+    pack=target.military?[target]:[...live.values()].filter(f=>f.health && f.home.pack===target.home.pack);
     for(const f of pack) {
       f.threat.set(hero.id,4);f.ready=now+850;f.updated=now;f.cycle=0;
       set(f,'alert',now);
@@ -231,7 +231,7 @@ export function createEcology(world,fallen=new Map()) {
     if(!f.health) {
       set(f,'dead',now);f.warning=null;
       if(f.def.flying)f.peer.state.y=world.height(f.peer.state.x,f.peer.state.z);
-      fallen.set(f.id,now+f.def.respawn);
+      if(!f.military)fallen.set(f.id,now+f.def.respawn);
       return;
     }
     if(!guard && !f.warning && f.def.rank==='敌对') {
@@ -240,7 +240,7 @@ export function createEcology(world,fallen=new Map()) {
   }
   function stop(now) {
     for(const f of pack)if(f.health){
-      f.aura=null;f.rootUntil=0;f.health=f.def.hp;f.updated=now;f.warning=null;f.phase=1;f.target=null;f.counter=false;
+      f.aura=null;f.rootUntil=0;if(!f.military)f.health=f.def.hp;f.updated=now;f.warning=null;f.phase=1;f.target=null;f.counter=false;
       f.threat.clear();f.credit.clear();set(f,'return',now);
     }
     pack=[];

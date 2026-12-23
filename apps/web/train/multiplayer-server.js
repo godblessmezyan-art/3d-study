@@ -1,3 +1,4 @@
+import {createWar} from './war/server.js';
 import {createProfiles} from './magic/profiles.js';
 import {createCombat} from './combat/server.js';
 import { randomUUID } from 'node:crypto';
@@ -5,7 +6,8 @@ import { WebSocketServer } from 'ws';
 import { WORLD_ID } from './atlas.js';
 import { gestures, hands, inviteSeconds, travelerPose, withinReach } from './companions.js';
 
-import {newCabin,newRider,advanceClock,interactCabin,places,unanimous} from './cabin.js';
+import {newCabin,newRider,advanceClock,interactCabin,places,unanimous,stand} from './cabin.js';
+import {createAirRoom} from './vehicle/room.js';
 import {flightSnapshot,hoverFlight} from './snapshots.js';
 import {sprintSpeed,teaMultiplier} from './vitals.js';
 
@@ -71,9 +73,46 @@ function sync(room,event={}) {
 }
 function advance(room,now=performance.now()) {
   room.combat?.advance(now);
+  room.war?.advance(now);
+  if(room.air) {
+    room.air.advance(now-room.at,room.cabin.hour);
+    if(room.air.active&&now-room.airSent>=75)sendAir(room,now);
+  }
   const changed=advanceClock(room.cabin,(now-room.at)/1000);
   room.at=now;
   if(changed || now-room.synced>(room.cabin.remaining?250:2000))sync(room);
+}
+function sendAir(room,now=performance.now()) {
+  room.airSent=now;
+  const frame=room.air.snapshot();
+  const data=JSON.stringify({type:'air',frame},(_,v)=>typeof v==='number'?Math.round(v*1000)/1000:v);
+  for(const p of room.players)if(p.socket?.readyState===1&&(p.socket.bufferedAmount<65536||!room.air.active))p.socket.send(data);
+}
+function airIntent(room,peer,message) {
+  const me=peer.rider,was=me.vehicleId,now=performance.now();
+  if(!was&&(!['deploy','board'].includes(message.action)||!peer.state||!room.flight||me.field||me.rest||
+    !room.combat.canEmbark(peer)))return send(peer,{type:'denied',reason:'请先回到车厢、收起武器并结束战斗'});
+  if(peer.airWindow==null||now-peer.airWindow>1000){peer.airWindow=now;peer.airCount=0;}
+  if(++peer.airCount>36)return;
+  room.air??=createAirRoom((key,ids,job)=>{
+    if(key!=='fleet')room.combat.sortie(ids,key==='boss'?60:25);
+    // The national dragon bounty belongs to a ground hunt, not V5's sky dragon.
+    if(!['fleet','pirate','escort'].includes(key))return;
+    for(const p of room.players)if(ids.includes(p.id)&&!p.rider.away)
+      room.war.complete(p,key,room.air.shipFor(p.id)?.position,job);
+  },room.war.fleet);
+  const reason=room.air.intent(peer.id,message,room.flight,peer.slot);
+  if(reason)return send(peer,{type:'denied',reason});
+  const id=room.air.shipFor(peer.id)?.id;
+  if(id!==was) {
+    stand(me);
+    me.vehicleId=id;
+    peer.state=peer.pose=null;
+    if(id)room.flight=hoverFlight(room.flight);
+    for(const p of room.players)if(p!==peer)send(p,remote(peer));
+    sync(room,{actor:peer.id,action:'sortie',flight:room.flight});
+  }
+  if(message.action!=='input'||id!==was)sendAir(room);
 }
 function remote(peer) {
   return {type:'state',id:peer.id,name:peer.name,state:peer.state,at:performance.now()};
@@ -83,7 +122,14 @@ function receive(room,peer,message) {
   const other=[...room.players].find(p=>p!==peer && !p.rider.away);
   const {cabin}=room, me=peer.rider;
   advance(room);
+  if(message?.type==='air')return airIntent(room,peer,message);
+  if(me.vehicleId&&['state','interact','combat','action'].includes(message?.type))return;
   switch (message?.type) {
+    case 'war': {
+      const reason=room.war.intent(peer,message);
+      if(reason)send(peer,{type:'denied',reason});
+      break;
+    }
     case 'combat': {
       const reason=room.combat.intent(peer,message);
       if(reason)send(peer,{type:'denied',reason});
@@ -98,7 +144,7 @@ function receive(room,peer,message) {
       if (!state) return;
       if(me.place==='innBed' && peer.state)Object.assign(state,peer.state,{place:me.place,rest:me.rest});
       if(!room.combat.move(peer,state,message.state.revision))return;
-      if(cabin.pilot===me.id && message.flight && !cabin.people.some(p=>p.field)) {
+      if(cabin.pilot===me.id && message.flight && !cabin.people.some(p=>p.field||p.vehicleId)) {
         const flight=flightSnapshot(message.flight);
         if(flight) {
           room.flight=flight;
@@ -168,6 +214,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       if(left>0)remaining.set(key,now+left);
     }
     if(remaining.size)dormant.set(id,remaining);
+    room.war.flush();
     rooms.delete(id);
   }
   let prune=0;
@@ -182,7 +229,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       advance(room,now);
       for(const p of room.players) {
         if(p.rider.away) {
-          if(now>=p.until){room.combat.leave(p,true);room.players.delete(p);room.cabin.people.splice(room.cabin.people.indexOf(p.rider),1);sync(room);}
+          if(now>=p.until){room.air?.leave(p.id,true);room.combat.leave(p,true);room.players.delete(p);room.cabin.people.splice(room.cabin.people.indexOf(p.rider),1);sync(room);}
         } else if(now-p.pong>25000)p.socket.terminate();
         else if(now-p.ping>8000){p.ping=now;p.socket.ping();}
       }
@@ -205,6 +252,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       dormant.delete(roomId);
     }
     const {players,cabin}=room;
+    room.war??=createWar(room,roomId,send);
     room.combat??=createCombat(room,event=>broadcast(room,event),(actor,state)=>{
       if(actor.state?.place&&!actor.rider.place&&state.mode==='walk')sync(room,{actor:actor.id,action:'combatStand'});
       actor.state=state;
@@ -230,6 +278,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       const mage=request.headers['sec-websocket-protocol']?.split(',').map(s=>s.trim()).find(s=>s.startsWith('mage.'));
       peer.profile=profiles.acquire(mage?.slice(5));
       peer.save=peer.profile.save;
+      peer.save();
       cabin.people.push(rider);
       players.add(peer);
     }
@@ -250,6 +299,8 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       if(peer.state)send(other,remote(peer));
     }
     room.combat.join(peer);
+    room.war.publish();
+    if(room.air){room.air.resume(peer.id);sendAir(room);}
     sync(room,{flight:room.flight});
     socket.on('pong',()=>{if(peer.socket===socket)peer.pong=performance.now();});
     socket.on('message',raw=>{
@@ -266,6 +317,8 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       peer.socket=null;
       peer.rider.away=true;
       peer.until=performance.now()+graceMs;
+      if(leaving)room.air?.leave(peer.id,true);
+      else room.air?.offline(peer.id);
       room.combat.leave(peer,leaving);
       if(leaving){
         players.delete(peer);
@@ -294,7 +347,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     if (!/^[A-Z0-9_-]{1,32}$/.test(roomId)) return socket.destroy();
     wss.handleUpgrade(request,socket,head,ws=>wss.emit('connection',ws,request,roomId));
   });
-  httpServer.once('close',()=>{clearInterval(timer);wss.close();});
+  httpServer.once('close',()=>{clearInterval(timer);for(const r of rooms.values())r.war.flush();wss.close();});
 }
 
 export function multiplayerPlugin({path=DEFAULT_ENDPOINT}={}) {

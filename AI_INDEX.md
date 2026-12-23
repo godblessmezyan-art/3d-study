@@ -1,9 +1,14 @@
 # 苍穹旅人 · 3d-study 代码定位索引
 
+V6 八国纷争沿用 main 工作区的 V5。收起武器按 N 或打开航图 → 军情。第一场从圣辉边境要塞南门开始。见 [八国纷争开发记录](docs/nations.md) 和 76–82。
+
+V5 空战已接入 main 工作区的网页和中继。见 [载具战斗开发记录](docs/vehicle-combat.md) 和 70–75。列车内 Y 或 K → 空战机库。原有第二格锁定图鉴与出航机型分开。
+
 先用玩家描述、地标或报错定位到表中的一行。读首个函数和相邻调用点，再按第三列复现。每条路径列出相关的回归检查。
 
 | 扫描基线 · 2026-12-23 | 范围 | 使用位置 |
 |---|---|---|
+| main · 基于 `3def4c7` 的 V5、V6 工作区 | `vehicle/` 与 `war/`，原八国、12 处边境和 8 座王城外卫 | 01–82，见[独立飞行](docs/vehicle-combat.md)与[八国纷争](docs/nations.md) |
 | main · 基于 `cda6cb8` 的魔法纪元工作区 | 复用战斗与生态，新增 `apps/web/train/magic/`、学院 GLB 与房间成长存档 | 01–69，见[魔法纪元](docs/magic.md) |
 | main · 基于 `171cb79` 的战斗工作区 | 沿用联机、背包和开放世界，新增 `apps/web/train/combat/` 与 `ecology/` | 01–63，见[比武](docs/combat.md)和[世界觉醒与双人讨伐](docs/ecology.md) |
 | codex/train · 联机生活、背包与载具，基于 `9c2be7a` 工作区 | 366 个文件，228 个文本文件，173 个 JS/MJS，117 个 JS 可从网页入口静态到达 | 01–54，另见[双端验证](docs/cabin-life.md)和[背包与载具](docs/pack.md) |
@@ -124,6 +129,29 @@
 | 68 苍穹魔法学院、导师、训练、试炼、传送大厅 | `chart.js academy-view` → `magic/campus.js stationAt、campusWall` → `magic/server.js lesson、practice` → `magic/view.js campus` | 南岸停车 (496.25,−439)，朝北入门，西南练习，东南试炼。校对场景、空域、碰撞和植被避让。 | `magic` `magic-browser` |
 | 69 法阵、冰晶、分支闪电、空间扭曲、魔法性能与声音 | `magic/view.js effect、construct、draw` → `film.js`、`ambience.js` | `journey.world.magic.stats()` 看模型加载、特效槽、粒子、临时实体和灯光。固定机位比较渲染帧间隔。 | `magic-browser` |
 
+## 苍穹战争 · 独立飞行、协作与天空委托
+
+| 现象或改动 | 优先查这些位置 | 如何缩小范围 | 回归入口 |
+|---|---|---|---|
+| 70 机库、出航、切换、撤离、列车悬停 | `adventure/pack.js fleetPage` → `main.js keyboard` → `vehicle/client.js open、send` → `multiplayer-server.js airIntent` | 列车内按 Y。检查武器、休息、房间连接、房间首次 flight、rider.vehicleId。离线也走 createAirRoom。 | vehicle、pack-browser |
+| 71 独立驾驶、预测、漂移、移动舰体、舱门碰撞 | `vehicle/flight.js steer、stride` → `vehicle/simulation.js input、move` → `vehicle/view.js prepare、draw` → `scene.js draw` | 比较 `journey.air.ship.position` 世界米与 crew 的局部 x、z，检查 500 ms 输入超时、视角、父节点和 256 米浮动原点。 | vehicle、vehicle-browser |
+| 72 岗位、交接、靠近、停泊、转移、断线恢复 | `vehicle/room.js intent、transfer、leave` → `multiplayer-server.js sendAir、remove` → `cabin-life.js handle` | 舰长先悬停，第二人在机库登舰。检查 owner、pilot、crew、docked、paused 和原标签页重连票据。 | vehicle、vehicle-browser、cabin-browser |
+| 73 空战决斗、和平、锁定、炮弹、护盾、损伤、维修 | `vehicle/room.js intent` → `vehicle/simulation.js launch、fly、impact、repair` → `magic/reactions.js attach` | T 切换，舰务邀请，双方确认。对照时钟 at、cooldown、energy、damage、shots 和 result。 | vehicle、vehicle-browser |
+| 74 天空海盗、商船、巨龙、幽灵船、风暴、竞速 | `vehicle/events.js area、think、objective` → `ecology/habitat.js habitat` → `combat/server.js sortie` | 舰长按 M。看 `journey.air.state` 的 region、job、storm 和 ships。离线演练不写联机经验。 | vehicle、vehicle-browser |
+| 75 Blender 舰模、舰内设施、弹道、引擎、触控和帧耗 | `scripts/forge-skybound-fleet.py` → `vehicle/models/*.glb` → `vehicle/view.js`、`vehicle/client.js`、`vehicle/style.css`、`ambience.js` | 使用 C 和拖动切换视角，`journey.world.air.stats()` 查看已加载模型、旅伴与粒子。 | vehicle-browser、build |
+
+## 八国纷争 · 阵营、边境与中继
+
+| 现象或改动 | 优先查这些位置 | 如何缩小范围 | 回归入口 |
+|---|---|---|---|
+| 76 国界、村镇、桥梁、驻地穿模、飞行净空 | `war/atlas.js district、sites` → `war/outposts.js` → `combat/collision.js`、`airspace.js`、`terrain-worker.js` | 晨星大陆的国名与主城取自 atlas.capitals。政治归属保存在 lands，气候、种子与地貌仍按原版。 | war、stage2、country |
+| 77 结盟、宣战、停战、补给、王城防御与收复 | `war/strategy.js chooseFront、diplomacy` → `war/campaign.js declare、tick、settle` | 检查同一房间的 time、war、last、relations 和军团士气。先区分主动集结、自动开战和外交冷却。 | war |
+| 78 军团反击、编队、离场回写、技能误伤 | `war/field.js createField` → `ecology/simulation.js fight、steer` → `combat/server.js ecology、strike` | 以 force 区分军团，side 是寻路转向。145 米内才实体化。近战和魔法需通过 Combat 校验。 | war、combat-browser、pve-browser、magic-browser |
+| 79 加入国家、军衔、通缉、委托、军情地图 | `war/client.js createWarClient` → `chart.js update` → `war/campaign.js order`、`war/strategy.js mission` | 收起武器按 N。军旗 15 米内运送补给。核对 `journey.war.me`、`journey.war.state`。 | war-browser |
+| 80 空中舰队战、护送、海盗与贡献 | `war/server.js fleet、complete` → `vehicle/room.js intent` → `vehicle/events.js start、think`、`vehicle/simulation.js canAttack` | 应征后从列车 Y 出航，前线 420 米内按 M。核对战役号、舰长与乘员所属国。 | vehicle、war、war-browser --fleet |
+| 81 双端归属、重启丢档、重复勋章 | `multiplayer-server.js attachMultiplayer` → `war/server.js restore、publish、flush` → `multiplayer.js`、`online.js` | 复用原房间号与私有角色凭据。只对本人下发 me。查看 profiles 目录下的 campaigns，不能把凭据写入日志。 | war-relay、cabin-browser |
+| 82 军旗、驻军换色、商队、占领后对话、战场负载 | `scripts/forge-skybound-legions.py` → `war/view.js createWarView`、`war/client.js trade、dialogue` → `adventure/economy.js` | 开发版查看 `journey.world.war.stats()` 和 `journey.war.units`。比对地面镜头和车内裁剪。 | war-browser、build |
+
 ## 复现点与观测方法
 
 以下是 `codex/train` 世界 `73a4b15e-7` 的定位参考。Y 向上，北为 −Z，单位为米。地标中心、主城中心、俯瞰点与安全停靠点有区别。用 M 航图前往，落地仍由 `surveySite` 校验。道路数组常用 `[x,z,y]`，勿按 Three.js 的 `[x,y,z]` 解读。
@@ -208,16 +236,21 @@ if (j) {
 | 东境及两座跨区地标 | Eastroad.blend · bake-skybound-marches.py | `marches/eastroad.glb`、`marches/crossings.glb` → `marches/district.js:23` 附近 |
 | 酒馆与商会 | Hearths.blend · bake-skybound-rooms.py | `rooms/hearths.glb` → `rooms/district.js:126` |
 | 苍穹魔法学院、导师与法器 | forge-skybound-academy.py · Blender 后台 | `magic/academy.glb` → `magic/view.js campus` |
+| 军团、武器、战旗、要塞与巡航艇 | forge-skybound-legions.py · Blender 后台 | `war/legions.glb` → `war/view.js createWarView` |
 | 车厢资产 | luxury_private_carriage.blend | 仓库有 `assets/luxury_private_carriage.glb`，改当前画面先读 `coach.js`。 |
 
 ## 如何验证
+
+V6 用 `pnpm verify:war` 运行规则和临时双端中继。启动 Vite 后分别跑 `node scripts/verify-skybound-war-browser.mjs` 和加 `--fleet` 的版本，见 [军情验证](docs/nations.md)。
+
+V5 运行 `pnpm verify:vehicle` 和 `node scripts/verify-skybound-vehicle-browser.mjs`。后者需要 Vite 与两个独立浏览器上下文，包含触摸长按、延迟与输入丢失、断线后恢复和实际提交帧间隔统计。环境与已知边界见 [载具战斗](docs/vehicle-combat.md)。
 
 从仓库根目录运行。根项目声明 Node ≥22，当前工作流用 Node 24、pnpm 11.19.0。应用依赖 Three.js 0.180.0、Vite 7.1.5、ws 8.18.0。按需要执行 `pnpm install`、`pnpm dev`。默认地址为 `http://127.0.0.1:5188/train-3D-2/`，端口冲突时以终端打印的地址为准。
 
 | 表中写法 | 命令及前提 |
 |---|---|
 | stage0 到 stage11、cities、lod、companions、mere、frost、territories | `node scripts/verify-skybound-名称.mjs`，例如 `node scripts/verify-skybound-stage8.mjs`。companions 自建临时中继。 |
-| train-3d、build、verify | `node scripts/verify-train-3d.mjs`、`pnpm build`、`pnpm verify`。后者在当前 main 串行运行 26 个脚本，未包含所有浏览器检查。 |
+| train-3d、build、verify | `node scripts/verify-train-3d.mjs`、`pnpm build`、`pnpm verify`。后者在当前 main 串行运行 29 个脚本，未包含所有浏览器检查。 |
 | browser、各类 *-browser | 同样替换名称，例如 `node scripts/verify-skybound-rooms-browser.mjs`。需要开发服务器和可用的 Playwright、Chromium。主浏览器脚本未指定 URL 时默认端口为 5194，建议显式设置。 |
 | cabin、cabin-browser | `node scripts/verify-skybound-cabin.mjs` 已加入 verify。另跑 `node scripts/verify-skybound-cabin-browser.mjs`，需要 Vite 和 Playwright，两个独立上下文共享真实中继，详见[交接](docs/cabin-life.md)。 |
 | pack、pack-browser | `node scripts/verify-skybound-pack.mjs` 验证存档、计时与收藏规则。另跑 `node scripts/verify-skybound-pack-browser.mjs` 覆盖键盘和触屏。联机外观及背包隔离由 cabin-browser 覆盖。 |

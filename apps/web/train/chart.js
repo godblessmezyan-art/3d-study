@@ -1,3 +1,4 @@
+import {places,posts,nations} from './war/atlas.js';
 import {sites} from './ecology/sites.js';
 import {academy} from './magic/campus.js';
 import {arena} from './combat/grounds.js';
@@ -8,7 +9,7 @@ import { plainRadius } from './heritage/bounds.js';
 import {createJournal} from './saints/journal.js';
 import {createExploration} from './geology/exploration.js';
 
-export function createChart(drive, player, onDepart, notify, network) {
+export function createChart(drive, player, onDepart, notify, network, war) {
   const t=drive.train;
   const $=id=>document.getElementById(id);
   const chart=$('route'), plane=$('plane'), found=new Set();
@@ -119,6 +120,35 @@ export function createChart(drive, player, onDepart, notify, network) {
       const outer=Math.max(Math.abs(a),Math.abs(b))===2;
       $('continent').textContent=WORLD+'　/　'+s.continent+'　/　'+(zone?zone+(outer?'境':'部'):'王畿');
     }else $('continent').textContent=WORLD+'　/　'+center.continent;
+    if(war?.state){
+      const {war:battle,event,lands}=war.state;
+      const markers=posts.filter(q=>lands[q.id].owner!==q.home&&q.id!==battle?.post)
+        .map(q=>['occupied',q,nations[lands[q.id].owner]]);
+      if(battle)markers.push(['battle',places.get(battle.post)]);
+      if(event)markers.push(['quest',event]);
+      const seen=new Set();
+      for(const [kind,point,owner] of markers) {
+        const key=owner?point.id:kind;
+        let el=plane.querySelector('.war-marker.'+key);
+        const x=50+(point.x-center.x)*31/SCALE,y=50+(point.z-center.z)*30.91/SCALE;
+        if(x<2||x>98||y<2||y>98)continue;
+        if(!el){
+          el=document.createElement('span');el.className='war-marker '+key;
+          el.textContent=owner?'⚑':kind==='battle'?'⚔':'✧';el.tabIndex=0;el.setAttribute('role','button');
+          el.onclick=()=>war.open(kind==='quest'?'quests':'front',owner?.id!=null?key:undefined);
+          el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};
+          plane.append(el);
+        }
+        seen.add(el);
+        if(owner)el.style.background=owner.dye;
+        el.title=point.name+(owner?' · '+owner.name+'管辖':'');
+        el.setAttribute('aria-label',el.title);
+        el.style.left=x+'%';el.style.top=y+'%';
+        const overlap=kind==='quest'&&markers.some(([k,q])=>k!=='quest'&&distance(q,point)<800);
+        el.style.marginTop=overlap?(y>80?'-31px':'31px'):'';
+      }
+      for(const el of plane.querySelectorAll('.war-marker'))if(!seen.has(el))el.remove();
+    }else for(const el of plane.querySelectorAll('.war-marker'))el.remove();
     const x=50+(p.x-center.x)*31/SCALE, y=50+(p.z-center.z)*30.91/SCALE;
     Object.assign($('locator').style,{left:x+'%',top:y+'%',transform:'translate(-50%,-50%) rotate('+t.heading+'deg)'});
     const d=distance(p,selected.port);

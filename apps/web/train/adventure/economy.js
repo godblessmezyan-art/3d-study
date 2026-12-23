@@ -55,7 +55,10 @@ export function createEconomy(saved,steps) {
   if(product(last?.item))data.latest={item:last.item,units:count(last.units,0,stockLimit),byPlayer:last.byPlayer===true};
   const relay=createRelay(saved?.relay,data.stock,stockLimit);
   data.relay=relay.data;
-  let routes=[],events=[],revision=0;
+  let routes=[],events=[],revision=0,conditions={};
+  function marketsAtWar(values) {
+    if(JSON.stringify(values)!==JSON.stringify(conditions)){conditions=values;revision++;}
+  }
   function rank() {
     const points=data.rep.town+data.rep.city;
     const index=ranks.findLastIndex(r=>r.min<=points);
@@ -66,11 +69,12 @@ export function createEconomy(saved,steps) {
   function quote(g,m) {
     const stock=data.stock[m][g.key],base=normal(g,m),[ask,bid]=g[m];
     const adjust=n=>Math.trunc(Math.max(-.34,Math.min(.58,(base-n)*.075))*ask);
-    const buy=ask+adjust(stock),sell=Math.max(1,bid+adjust(stock+1));
+    const buy=ask+adjust(stock)+(conditions[m]?.tariff||0),sell=Math.max(1,bid+adjust(stock+1));
     return {stock,buy,sell,delta:buy-ask};
   }
   function trade(state,g,m,buy) {
     const {stock,buy:ask,sell}=quote(g,m);
+    if(conditions[m]?.closed)return '战时管制 · 恢复和平或赦免通缉后可交易';
     if(buy ? !stock || state.coins<ask || carried(state)>=rank().slots
       : !state.bag[g.key] || stock>=stockLimit)return;
     const price=buy?ask:sell,units=buy?1:-1;
@@ -185,7 +189,7 @@ export function createEconomy(saved,steps) {
       const stock=data.stock[m];
       const interval=stock[g.key]<=3?12:3;
       const demand=g.from===m?((index+i)%3===0?2:1):Number((index+i)%interval===0);
-      const supply=g.from===m?(stock[g.key]<8?3:1):0;
+      const supply=g.from===m?Math.max(0,(stock[g.key]<8?3:1)+(conditions[m]?.supply||0)):0;
       stock[g.key]=Math.max(0,Math.min(stockLimit,stock[g.key]+supply-demand));
     }
     revision++;
@@ -220,6 +224,6 @@ export function createEconomy(saved,steps) {
     }
     if(round()!==oldRound)revision++;
   }
-  return {data,rank,quote,trade,order,contract,bind,advance,incoming,reward,encounterReward,relay,
+  return {data,rank,marketsAtWar,quote,trade,order,contract,bind,advance,incoming,reward,encounterReward,relay,
     get revision(){return revision;},get remaining(){return Math.ceil((round()+1)*period-data.elapsed);}};
 }

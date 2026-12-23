@@ -340,12 +340,13 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     const secs=Math.ceil(((snapshot?.until||0)-now)/1000);
     const position=positionOf(motion);
     const dist=foe?.pose?Math.hypot(foe.pose.x-position.x,foe.pose.z-position.z):0;
-    near=field&&!active&&!waiting?wild.nearest(position,hunt?snapshot.targets:null):null;
-    const def=creature((fighting?foe:near)?.species);
+    near=field&&!active&&!waiting?(world().war?.nearest(position,hunt?snapshot.targets:null)??wild.nearest(position,hunt?snapshot.targets:null)):null;
+    const subject=fighting?foe:near;
+    const def=subject?.military?{name:subject.label,rank:'敌对军团'}:creature(subject?.species);
     const showHunt=!!near && (!snapshot||phase==='peace'||hunt&&phase==='fight');
     const inviteOnline=client.connected&&online.paired;
     const waitWeapon=!battle.weaponsReady&&(!!mine?.weapon||invitee);
-    const waitCreature=showHunt&&(hunt?snapshot.targets.some(t=>t.health&&!wild.modelReady(t.species)):!wild.modelReady(near.species));
+    const waitCreature=showHunt&&!near.military&&(hunt?snapshot.targets.some(t=>t.health&&!wild.modelReady(t.species)):!wild.modelReady(near.species));
     $('duel-hunt').disabled=client.connected&&(waitWeapon||waitCreature);
     $('duel-invite').disabled=inviteOnline&&waitWeapon;
     $('duel-accept').disabled=invitee&&waitWeapon;
@@ -363,7 +364,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     $('duel-loading').hidden=!showLoading;
     label('duel-loading',showLoading?loading:'');
     $('duel-hunt').hidden=!showHunt;
-    if(showHunt)label('duel-hunt',!client.connected?'建房讨伐':hunt?'加入讨伐':'讨伐');
+    if(showHunt)label('duel-hunt',!client.connected?'建房讨伐':near.military?'迎击':hunt?'加入讨伐':'讨伐');
     $('duel-rescue').hidden=!(fighting&&phase==='fight'&&me.health&&ally?.health===0);
     $('hunt-status').hidden=!fighting;
     hud.classList.toggle('boss',!!(fighting&&def?.rank.includes('首领')));

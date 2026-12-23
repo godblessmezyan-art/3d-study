@@ -1,4 +1,6 @@
 import './style.css';
+import {createWarClient} from './war/client.js';
+import {createAirClient} from './vehicle/client.js';
 import {createCombatClient} from './combat/client.js';
 import { gsap } from 'gsap';
 import { icon } from './icons.js';
@@ -45,10 +47,20 @@ const music = createMusic({
   volume:+pref('musicVolume',.56), saveVolume:v=>save('musicVolume',v),
   send:state=>{if(multiplayer.connected) multiplayer.sendMusic(state);},notice,releaseInput,
 });
-const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge'),onLife:event=>life.handle(event),onCombat:event=>combat.handle(event)});
+const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge'),onLife:event=>life.handle(event),
+  onCombat:event=>combat.handle(event),onAir:event=>air.handle(event),onWar:event=>war.handle(event)});
 const multiplayer=online.client;
 const life=createCabinLife({client:multiplayer,world:()=>world,move,drive,audio,pose,settings,notice,releaseInput});
 const combat=createCombatClient({world:()=>world,client:multiplayer,life,online,notice,audio});
+const air=createAirClient({world:()=>world,client:multiplayer,life,drive,combat,releaseInput,move,notice,
+  canOpen:()=>motion&&!busy&&!peeking&&!reader.active&&!life.rest&&!life.pending&&!combat.active&&mode!=='field',toggleSound});
+const war=createWarClient({client:multiplayer,world:()=>world,notice,release:releaseInput,combat,visit:p=>{
+  if(!life.canDrive()||air.ship)return notice('请坐到驾驶座并等待旅伴上车');
+  drive.overlook({x:p.x,z:p.z+13,y:surface(p.x,p.z)+38,yaw:Math.PI/2});
+  if(mode==='view')motion.go('view',true);else go('view');
+  motion.drag(0,.82);
+  notice(p.name+' · 悬停时从车门下车，空格缓降。落地按 N 查看军情');
+}});
 const touch = matchMedia('(pointer:coarse)');
 const fingers = new Map();
 let peeking=false, busy=false, feedback, menu='', pendingExit=false;
@@ -107,7 +119,7 @@ const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=
     drive.navigate(region);
     if(mode==='door') go('cab');
   }
-},notice,()=>world?.stageTwo);
+},notice,()=>world?.stageTwo,war);
 const book=createBook({
   world:()=>world,chart,hour:()=>hour,release:releaseInput,notice,
   player:()=>motion.crossing?{...motion.location(),walking:false}:motion.location(),
@@ -406,6 +418,7 @@ function controls() {
 }
 let drawOnStand=false;
 function act(name) {
+  if(name==='hangar')return air.open();
   if (busy || life.rest || combat.active) return;
   if(name==='combat') {
     if(!motion)return;
@@ -434,7 +447,7 @@ function act(name) {
   }
   if(name==='music') return music.open();
   if(name==='coop') return online.open();
-  if(name==='talk') return notice(world.creatures.near(motion.location())?.line || '旅人已走远');
+  if(name==='talk') return notice(war.dialogue(motion.location(),world.creatures.near(motion.location())?.line || '旅人已走远'));
   if(name==='hours') return notice(world.creatures.sign(motion.location()) || '市集已经开门了。');
   if(Object.hasOwn(fixtures,name)) {
     const value=!life.cabin.fixtures[name];
@@ -667,6 +680,8 @@ function keyboard(e) {
     return act('combat');
   }
   if(combat.key(e))return;
+  if(code==='KeyN'&&!e.repeat&&!air.ship)return war.open();
+  if(code==='KeyY'&&!e.repeat&&mode!=='field')return air.open();
   if((code==='KeyI'||code==='KeyK') && !e.repeat) {
     e.preventDefault();
     return pack.open(code==='KeyI'?'items':'fleet');
@@ -887,7 +902,9 @@ function tick(now) {
   prev=now;
   if(document.hidden) return;
   const focused=reader.active && !peeking;
-  const interval=focused?180:world.low?39:16;
+  // At 60 Hz a 39 ms gate skips two frames. Reserve a 30 Hz cadence
+  // while flying a sortie, without reducing world detail or render scale.
+  const interval=focused?180:world.low?(air.ship||war.units.length?31:39):16;
   if(!focused && firstFrame && settings.quality==='auto' && !world.low) {
     costly=Math.max(0,costly+(dt>.054?1:-.18));
     if(costly>12 || (dt>=.145 && costly>4)) world.limit();
@@ -904,7 +921,9 @@ function tick(now) {
       drawOnStand=false;
       if(mode==='walk'&&!life.pending)combat.command('draw');
     }
+    war.update();
     combat.update();
+    air.update(dt,hour);
     const {dropping,health}=motion.body;
     const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);
     if(motion.body.dropBlocked) {
@@ -943,7 +962,7 @@ async function boot() {
     prev=performance.now();
     frame=requestAnimationFrame(tick);
     if (multiplayer.room) multiplayer.connect();
-    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug,life,multiplayer,combat,get hour(){return hour;}};
+    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug,life,multiplayer,combat,air,war,get hour(){return hour;}};
   } catch(error) {fallback(error);}
 }
 canvas.addEventListener('webglcontextlost',e=>{
