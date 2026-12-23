@@ -21,7 +21,7 @@ ROOT = Path("/opt/1panel/apps/openresty/openresty/www/train")
 REPO = "godblessmezyan-art/Digital-Study"
 REF = "refs/heads/codex/train"
 ISSUER = "https://token.actions.githubusercontent.com"
-MAX_BYTES = 32 * 1024 * 1024
+MAX_BYTES = 64 * 1024 * 1024
 ASSET = r"assets/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:js|css|webp|png|jpg|svg|woff2|avif|glb|mp3|ogg)"
 RELEASE = r"[0-9]+-[0-9]+-[0-9a-f]{40}"
 
