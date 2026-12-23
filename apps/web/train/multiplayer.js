@@ -86,7 +86,13 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
     if(current!==attempt || destroyed)return;
     token ||= ticket()||'';
     if(!/^[0-9a-f-]{36}$/.test(token))token='';
-    const next = new WebSocket(endpoint(key),token?['skybound-v2','resume.'+token]:['skybound-v2']);
+    const protocols=token?['skybound-v2','resume.'+token]:['skybound-v2'];
+    const profileKey='skybound.mage.'+mapKey;
+    try {
+      const mage=localStorage.getItem(profileKey);
+      if(/^[0-9a-f-]{36}$/.test(mage))protocols.push('mage.'+mage);
+    } catch {}
+    const next = new WebSocket(endpoint(key),protocols);
     socket = next;
     lastReply=performance.now();
     heartbeat=setInterval(()=>{
@@ -118,6 +124,7 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
         id=message.id;
         token=message.token;
         ticket(token);
+        if(message.mage)try {localStorage.setItem(profileKey,message.mage);} catch {}
         setStatus('connected');
         emit('welcome',{...message,room});
         return;

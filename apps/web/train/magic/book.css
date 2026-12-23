@@ -1,0 +1,36 @@
+#academy-view {width:100%;margin-bottom:10px;text-align:left;padding:11px 15px;border-radius:9px;color:#abfff0;border:1px solid #a2f2df70;background:linear-gradient(105deg,#34757d88,#28455844)}
+#runes {position:absolute;left:var(--side);top:max(125px,calc(116px + env(safe-area-inset-top)));display:flex;gap:4px;flex-wrap:wrap;max-width:340px}
+#combat #runes button {--rune:#ffe4ac;min-height:43px;padding:0 9px;gap:4px;color:var(--rune);border:1px solid color-mix(in srgb,var(--rune) 60%,transparent);border-radius:10px;background:linear-gradient(165deg,#244051f2,#0e1824ed);box-shadow:0 3px 8px #1116}
+#runes button:disabled {filter:saturate(.5)}
+#runes small:not(:empty) {position:absolute;inset:0;border-radius:10px;display:grid;place-items:center;background:#122235eb;color:white;font:14px system-ui}
+#runes output:not(:empty) {font-size:12px;flex-basis:100%;text-shadow:0 1px 4px black;color:#bafff2;background:linear-gradient(90deg,#10212ade,transparent);padding:4px 8px}
+#grimoire {width:min(560px,96vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 90% 0,#25495b,#102333 55%,#101a2b);padding:clamp(14px,4vw,24px);border:1px solid #dfbd8385;border-radius:18px}
+#grimoire h2,#grimoire h3 {color:#ffe4aa;font-family:var(--serif)}
+#grimoire header {margin-bottom:10px}
+#grimoire nav,#grimoire .slots,#grimoire .elements {display:flex;gap:5px;margin:9px 0}
+#grimoire button {background:#a6ebff0b;flex:1;min-height:42px;padding:5px 4px;font-size:14px;border-radius:8px;border:1px solid #ccdcff24}
+#grimoire button.dismiss {flex:none;font-size:22px}
+#grimoire button[aria-pressed=true] {background:#eaba6421;border-color:#f3c57c9c;color:#ffdf9b}
+#grimoire button:not(:disabled):hover {background:#82dac529}
+#grimoire p {margin:8px 0 12px;color:#c4d4dd}
+#grimoire .leaves {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#grimoire .leaves>* {text-align:left;padding:10px;display:grid;gap:4px;align-content:start}
+#grimoire strong {font:17px var(--serif);color:#ffe3b1}
+#grimoire small {font:12px/1.6 system-ui;color:#adcace}
+#grimoire .slots button {font-size:12px}
+@media(max-width:580px) {
+  #runes {top:calc(193px + env(safe-area-inset-top));max-width:94vw}
+  #combat #runes button {padding:0 min(2.5vw,11px);font-size:12px}
+  #duel-call {top:max(32%,251px)}
+  #grimoire .leaves>* {padding:8px 6px;font-size:13px}
+  #grimoire .slots button {font-size:11px}
+}
+@media(max-height:650px) and (max-width:580px){
+  #runes {top:calc(184px + env(safe-area-inset-top))}
+  #combat #runes button {min-height:38px}
+}
+@media(max-height:460px) and (orientation:landscape) {
+  #runes {top:99px;width:46vw}
+  #combat #runes button {font-size:12px;padding:0 6px;min-height:37px}
+  #runes kbd {display:none}
+}

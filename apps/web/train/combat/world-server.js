@@ -1,3 +1,4 @@
+import {bridgeFloor} from '../magic/entities.js';
 import {surface} from '../airspace.js';
 import {caves,SIZE,WATER} from '../land.js';
 import {generate} from '../terrain-worker.js';
@@ -52,9 +53,9 @@ export function battlefield(room) {
         const floor=gate.floor(x,z);
         if(floor!=null)return floor+1.65;
       }
-      return Math.max(surface(x,z)+1.65,WATER+.43);
+      return Math.max(surface(x,z)+1.65,WATER+.43,bridgeFloor(room.magic||[],x,z)+1.65);
     }
-    return surface(x,z)+1.65;
+    return Math.max(surface(x,z),bridgeFloor(room.magic||[],x,z))+1.65;
   }
   function blocked(x,z,y,space) {
     const t=room.flight;
@@ -80,7 +81,7 @@ export function battlefield(room) {
       return space==='walk'?cabinClear(p.x,p.z,room.cabin?.fixtures):!blocked(p.x,p.z,p.y,space);
     }
     if(zone(p)==='safe')return false;
-    const h=surface(p.x,p.z);
+    const h=height(p.x,p.z)-1.65;
     return h>WATER && Math.abs(h+1.65-p.y)<.19 && !blocked(p.x,p.z,p.y);
   }
   function clear(a,b,walking=false,space) {
@@ -97,7 +98,7 @@ export function battlefield(room) {
         if(walking?Math.abs(floor-y)>.48:floor>=y+1.05)return false;
         continue;
       }
-      const h=surface(x,z);
+      const h=height(x,z)-1.65;
       if(walking ? h<=WATER || Math.abs(h+1.65-y)>.48 : h>=y-.6)return false;
     }
     return true;

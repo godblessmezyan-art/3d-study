@@ -8,6 +8,37 @@ import {settlementsBlock} from '../apps/web/train/combat/collision.js';
 import {createAdventure} from '../apps/web/train/adventure/ledger.js';
 import {createNetwork} from '../apps/web/train/valley/network.js';
 import {inn,at} from '../apps/web/train/rooms/plan.js';
+import {createTraveler} from '../apps/web/train/traveler.js';
+import {createArmMotion} from '../apps/web/train/combat/arms.js';
+import {weapons,skill} from '../apps/web/train/combat/armory.js';
+
+// Sample actual local and world transforms, including the exact damage frame.
+{
+  const actor=createTraveler(),motion=createArmMotion(actor);
+  const point=node=>node.getWorldPosition(node.position.clone());
+  for(const weapon of weapons)for(const kind of ['attack','heavy']) {
+    const {windup,period}=skill(weapon,kind),impact=windup/period;
+    const lead=actor.limbs[weapon.key==='shield'?0:1];
+    let start,travel=0,flex=0;
+    for(const t of [0,impact*.56,impact,impact+.39*(1-impact),1]) {
+      motion.pose(weapon.key,t,impact,true,kind==='heavy',0,1);
+      for(const {arm,elbow,wrist} of actor.limbs) {
+        assert.ok(Math.abs(point(arm).distanceTo(point(elbow))-.268)<1e-6);
+        assert.ok(Math.abs(point(elbow).distanceTo(point(wrist))-.282)<1e-6);
+      }
+      const hand=point(lead.wrist),elbow=point(lead.elbow);
+      start??={hand,elbow};
+      travel=Math.max(travel,start.hand.distanceTo(hand));
+      flex=Math.max(flex,start.elbow.distanceTo(elbow));
+      if(t===impact)assert.ok(hand.z<-.5,weapon.key+' extends on contact');
+      if(t===1)assert.ok(hand.distanceTo(start.hand)<1e-6,weapon.key+' recovers');
+    }
+    assert.ok(travel>.19&&flex>.07,weapon.key+' '+kind+' moves the arm');
+  }
+  motion.rest();
+  actor.dispose();
+  console.log('Seven weapons, attack and heavy arm travel, contact, recovery and joint lengths OK');
+}
 
 const pose=(x,z,yaw=0)=>({mode:'field',x,z,y:surface(x,z)+1.65,yaw,pitch:0,grounded:true});
 const a={id:'a',rider:{}},b={id:'b',rider:{}};

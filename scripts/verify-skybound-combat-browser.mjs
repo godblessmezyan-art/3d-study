@@ -74,6 +74,59 @@ async function open(mobile) {
 const phase=(page,value)=>wait(page,value=>journey.combat.state?.phase===value,value);
 const ready=(page,id)=>wait(page,id=>!document.getElementById('duel-'+id).disabled,id);
 const health=(page,limit)=>wait(page,limit=>journey.motion.body.health<=limit,limit);
+async function mobileAttack(host,guest) {
+  const client=await guest.context().newCDPSession(guest);
+  const touch=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+  async function point(selector,id) {
+    const {x,y,width,height}=await guest.locator(selector).boundingBox();
+    return {id,x:x+width/2,y:y+height/2};
+  }
+  const stick=await point('#joystick',1),thumb=await point('#duel-attack',2);
+  const count=()=>guest.evaluate(()=>inputs.filter(row=>row[1]==='attack').length);
+  assert.equal(await count(),1,'tap fires once');
+  await Promise.all([host,guest].map(p=>p.evaluate(remote=>{
+    window.armSamples=[];
+    function sample() {
+      const stats=journey.world.battle.stats();
+      armSamples.push(remote?stats.peerArm:stats.arm);
+      if(armSamples.length<300)window.armFrame=requestAnimationFrame(sample);
+    }
+    sample();
+  },p===host)));
+  await touch('touchStart',[stick]);
+  await touch('touchStart',[stick,thumb]);
+  await touch('touchMove',[{...stick,x:stick.x+6},thumb]);
+  await guest.waitForFunction(()=>journey.motion.stick.x>.1&&document.getElementById('duel-attack').classList.contains('pressed'),null,{timeout:2000});
+  await touch('touchMove',[stick,thumb]);
+  await wait(guest,()=>inputs.filter(row=>row[1]==='attack').length===4);
+  await touch('touchEnd',[]);
+  await wait(guest,()=>!document.getElementById('duel-attack').classList.contains('pressed'));
+  await guest.waitForTimeout(850);
+  assert.equal(await count(),4,'release stops the chain');
+  for(const p of [guest,host]) {
+    const travel=await p.evaluate(()=>{
+      cancelAnimationFrame(armFrame);
+      const range=joint=>Math.max(...armSamples.map(frame=>Math.hypot(...frame[joint].map((v,i)=>v-armSamples[0][joint][i]))));
+      return [range('hand'),range('elbow')];
+    });
+    assert.ok(travel[0]>.32&&travel[1]>.13,'visible arm motion '+travel);
+  }
+  await touch('touchStart',[thumb]);
+  await wait(guest,()=>inputs.filter(row=>row[1]==='attack').length===5);
+  await touch('touchMove',[{...thumb,y:thumb.y-110}]);
+  await guest.waitForTimeout(825);
+  await touch('touchEnd',[]);
+  assert.equal(await count(),5,'dragging away cancels without starting another attack');
+  await guest.locator('#duel-attack').tap();
+  await wait(guest,()=>document.querySelector('#duel-attack').disabled);
+  await touch('touchStart',[thumb]);
+  await guest.waitForFunction(()=>inputs.filter(row=>row[1]==='attack').length===7,null,{timeout:3200});
+  await touch('touchCancel',[]);
+  await guest.waitForTimeout(850);
+  assert.equal(await count(),7,'hold through recovery and stop when the OS cancels the gesture');
+  await client.detach();
+  step('Single tap, joystick + held attack, cooldown, release, drag, OS cancellation and both arm poses OK');
+}
 async function position(p,z,yaw) {
   await p.evaluate(([z,yaw])=>{
     journey.motion.restore({x:160,y:22.65,z,yaw,pitch:-.14});
@@ -94,6 +147,8 @@ try {
   await wait(a,()=>journey.combat.state.fighters.some(f=>f.action?.kind==='attack'));
   await ready(b,'attack');
   assert.ok(await a.evaluate(()=>journey.motion.body.health===100&&journey.motion.body.mode==='seat'));
+  await mobileAttack(a,b);
+  await wait(b,()=>journey.combat.state.fighters.every(f=>f.stamina>=65));
   await b.locator('#duel-free').tap();
   await wait(b,()=>document.querySelector('#duel-free').getAttribute('aria-pressed')==='true');
   await b.locator('#duel-attack').tap();
@@ -205,8 +260,10 @@ try {
   await phase(a,'fight');
   assert.equal(await a.evaluate(()=>journey.combat.state.mode),'arena');
   await shot(a,'arena');await shot(b,'touch');
-  for(const viewport of [{width:320,height:568},{width:667,height:375},{width:390,height:844}]) {
+  for(const viewport of [{width:320,height:568},{width:568,height:320},{width:667,height:375},{width:390,height:844}]) {
     await b.setViewportSize(viewport);
+    const primary=await b.locator('#duel-attack').boundingBox();
+    assert.ok(primary.width>=72&&primary.height>=72);
     const covered=await b.evaluate(()=>[...document.querySelectorAll('#combat button:not([hidden])')].filter(button=>{
       const r=button.getBoundingClientRect();
       return r.left<0||r.right>innerWidth||r.bottom>innerHeight||

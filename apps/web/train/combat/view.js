@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import url from './regalia.glb?url';
+import {createArmMotion} from './arms.js';
 import {createTraveler} from '../traveler.js';
 import {inBounds,crossesFighter} from './zones.js';
 import {skill,weaponFor} from './armory.js';
@@ -40,14 +41,13 @@ function ribbon(scene) {
 }
 
 function rig(scene,traveler,asset) {
-  const {root,model,limbs}=traveler;
+  const {model,limbs}=traveler;
+  const motion=createArmMotion(traveler);
   const grips=limbs.map(l=>{
     const holder=new T.Group();
-    holder.position.y=-.28;
-    l.elbow.add(holder);
+    l.wrist.add(holder);
     return {holder,trail:ribbon(scene)};
   });
-  const q=new T.Quaternion(),relative=new T.Quaternion();
   let equipped=null;
   function pose(f,now,visible) {
     const a=f?.action,kind=a?.kind;
@@ -67,51 +67,27 @@ function rig(scene,traveler,asset) {
     const dodge=visible && kind==='dodge'?Math.sin(pi*t):0;
     const guard=kind==='block'?smooth(t*7)*smooth((1-t)*7):0;
     const draw=drawing?smooth(t):stowing?1-smooth(t):1;
-    const heavy=kind==='heavy',attacking=wield && (heavy || kind==='attack');
-    const impact=attacking?skill(w,kind).windup/(a.end-a.start):.4;
-    const prep=attacking?smooth(t/impact):0;
-    const swing=attacking?smooth((t-impact+.11)/.27):0;
+    const casting=kind==='cast',heavy=kind==='heavy'||casting,attacking=wield && (heavy || kind==='attack');
+    const impact=attacking?(casting?a.windup:skill(w,kind).windup)/(a.end-a.start):.4;
     const weight=attacking?smooth(t*9)*smooth((1-t)*3):0;
-    const ranged=w?.velocity;
-    const thrust=w?.key==='spear'||w?.key==='shield';
-    const slash=ranged||thrust?0:weight*(swing*2-1);
-    model.rotation.y=wield?slash*.84-guard*.31:0;
+    if(wield)motion.pose(w.key,t,impact,attacking,heavy,guard,draw);
+    else motion.rest();
     model.rotation.z=-down*1.52;
     model.position.x=0;
     if(visible && (wield||down||recoil)) {
-      model.rotation.x=.32*recoil-.52*dodge-.13*weight;
+      model.rotation.x=.32*recoil-.52*dodge;
       model.position.y=.22*down-.21*dodge-.075*guard;
     }
     for(const [i,{holder,trail}] of grips.entries()) {
-      const {arm,elbow,knee,hip,side}=limbs[i];
+      const {knee,hip}=limbs[i];
       const weaponHand=w?.key==='dual' || i===(w?.key==='shield'?0:1);
       holder.visible=!!(wield && weaponHand);
-      arm.rotation.y=0;
-      if(wield) {
-        const reach=weaponHand||['great','bow','spear'].includes(w.key);
-        const extend=weight*(ranged?prep:Math.sin(pi*swing));
-        arm.rotation.x=reach?.45+.45*guard+.87*extend+.92*weight*(1-swing)*(heavy?1:.36):.32;
-        arm.rotation.z=side*(.19+.15*(1-draw)-.28*guard+.36*weight*(1-swing));
-        arm.rotation.y=weaponHand?.6*slash+.42*guard:-.22;
-        elbow.rotation.x=reach?.78+.28*guard-.61*extend:.47;
-        if(w.key==='bow' && !weaponHand)elbow.rotation.x=1.3+prep*weight;
+      if(wield&&dodge) {
         knee.rotation.x-=.44*dodge;
         hip.rotation.x+=.36*dodge;
-        // Convert root-relative blade orientation into the animated wrist frame.
-        let pitch=-.6-1.66*(1-draw)+.36*guard-weight*.85*prep;
-        let yaw=.32+slash*1.32,roll=-side*.31+guard*.97;
-        if(thrust)pitch=-.97-.6*weight;
-        if(w.key==='shield'){pitch=0;roll=0;yaw=pi+.32*(1-guard);}
-        if(w.key==='bow'){pitch=0;roll=-.16;yaw=1.42;}
-        if(w.key==='staff')pitch=-.18-weight*1.08;
-        if(heavy && !thrust && !ranged)pitch+=1.37*weight*(1-swing);
-        root.getWorldQuaternion(q);
-        q.multiply(relative.setFromEuler(new T.Euler(pitch,yaw,roll,'YXZ')));
-        elbow.getWorldQuaternion(relative);
-        holder.quaternion.copy(relative.invert().multiply(q));
       }
       trail.paint(holder,({dual:.76,great:1.58,spear:1.64})[w?.key]||1.18,
-        attacking&&!ranged && w.key!=='shield' && t>impact-.15 && t<impact+.42?weight:0);
+        attacking&&!w.velocity && w.key!=='shield' && t>impact-.15 && t<impact+.42?weight:0);
     }
   }
   return {pose,grips,clear(){
@@ -206,14 +182,14 @@ export function createBattleView(scene,remote,blocked,options,car) {
     if(local.root.parent!==parent)parent.add(local.root,fx);
     const p=frame.cabin?b:motion.location();
     if(frame.cabin)ox=oz=0;
-    if(field && (f?.drawn||foe?.drawn))load();
+    if(field&&f?.drawn||remote.root.visible&&foe?.drawn)load();
     if(local.root.visible) {
       local.root.position.set(p.x-ox,p.y-(frame.cabin?1.61:1.65),p.z-oz);
       local.root.rotation.y=p.yaw;
       local.update(dt,b);
     }
     mine.pose(f,now,local.root.visible);
-    other.pose(foe,now,field && remote.root.visible);
+    other.pose(foe,now,remote.root.visible);
     for(const [i,patch] of patches.entries()){
       const actor=i?remote:local;
       patch.visible=!!(field && actor.root.visible && (active||f?.drawn||foe?.drawn));
@@ -254,6 +230,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
       spark.material.opacity=1-progress;
     }
     for(const s of shots) {
+      if(s.attack?.spell)continue;
       if(!missiles.has(s.serial)) {
         const arrow=s.kind==='bow';
         const m=new T.Mesh(new T.OctahedronGeometry(arrow?.049:.17,1),new T.MeshBasicMaterial({color:arrow?0xffdc80:0x4bffec}));
@@ -268,6 +245,11 @@ export function createBattleView(scene,remote,blocked,options,car) {
       missiles.delete(id);m.removeFromParent();dispose(m);
     }
   }
+  function joints(actor) {
+    const {arm,elbow,wrist}=actor.limbs[1];
+    const point=node=>actor.root.worldToLocal(node.getWorldPosition(vector())).toArray();
+    return {shoulder:point(arm),elbow:point(elbow),hand:point(wrist)};
+  }
   return {camera,draw,loadWeapons:load,get weaponsReady(){return !!weapons;},set frame(value){frame=value;},
     restricted(from,to) {
       const {mode,foe,center}=frame;
@@ -277,7 +259,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
     impact(hit,self) {
       if(hit.kind!=='miss')impact={self,at:performance.now(),guard:hit.kind==='guard',pos:(self?local:remote).root.position.clone()};
     },
-    stats:()=>({loaded:!!weapons,local:local.root.visible,weapon:mine.grips[1].holder.children[0]?.name,
+    stats:()=>({arm:joints(local),peerArm:joints(remote),loaded:!!weapons,local:local.root.visible,weapon:mine.grips[1].holder.children[0]?.name,
       peer:other.grips.find(g=>g.holder.visible)?.holder.children[0]?.name,
       action:frame.foe?.action?.kind,sparks:sparks[0].visible,locked:marker.visible}),
     dispose() {

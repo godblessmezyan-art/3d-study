@@ -1,4 +1,6 @@
 import './hud.css';
+import {createSpellBook} from '../magic/book.js';
+import {spellFor} from '../magic/spells.js';
 import {creature} from '../ecology/registry.js';
 import {weapons,weaponFor,skill} from './armory.js';
 import {zone,modes} from './zones.js';
@@ -28,7 +30,8 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     </section>
     <div id="duel-call" role="status"></div>
     <div id="duel-belt" class="glass">${weapons.map((w,i)=>`<button data-weapon="${w.key}" aria-label="${w.name}" title="${w.name}">${itemArt(w.key).replaceAll('url(#brass)','#e9ba6c').replaceAll('url(#jade)','#258b8a').replaceAll('url(#oxblood)','#93334d')}<kbd>${i+1}</kbd></button>`).join('')}</div>
-    <div id="duel-actions">${Object.entries(buttons).map(([id,[key,text]])=>button(id,`<kbd>${key}</kbd>${text}<small></small>`)).join('')}</div>`;
+    <div id="duel-actions">${Object.entries(buttons).map(([id,[key,text]])=>button(id,`<kbd>${key}</kbd>${text}${id==='attack'?'<span class="hold-hint">长按连击</span>':''}<small></small>`)).join('')}</div>`;
+  const book=createSpellBook({world,send,notice,online,client,hud});
   let snapshot=null,me=null,foe=null,name='旅伴',received=0,seq=0,locked=false,active=false;
   let pendingGear=0,ally,near,loot='',receiptId;
   const hunting=()=>snapshot?.mode==='hunt';
@@ -42,6 +45,62 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     if(rooms.action(pos)==='openRoom')return rooms.room?.key;
   }
   let syncGear=false,offline=null,offlineAt=0,call='',callUntil=0,localSerial=0,show=false,confirmUntil=0;
+  const actions=$('duel-actions'),attack=$('duel-attack');
+  let press=null,awaiting=0,ackDeadline=0;
+  function release(e) {
+    if(!press || (e?.pointerId!=null&&e.pointerId!==press.id))return;
+    const {id,button}=press;
+    press=null;
+    button.classList.remove('pressed');
+    if(actions.hasPointerCapture(id))actions.releasePointerCapture(id);
+  }
+  // The button itself becomes disabled on cooldown. Keep capture on its
+  // parent so the same finger can release it while the joystick stays active.
+  actions.onpointerdown=e=>{
+    if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;
+    const button=e.target.closest('button');
+    if(!button||button.disabled&&button!==attack)return;
+    e.preventDefault();
+    if(button!==attack) {
+      release();
+      return command(button.dataset.command);
+    }
+    if(press||!me||actions.hidden||!battleReady())return;
+    actions.setPointerCapture(e.pointerId);
+    button.classList.add('pressed');
+    press={id:e.pointerId,button,weapon:me.weapon,free:me.free,match:snapshot.match,
+      start:performance.now()};
+    if(!button.disabled)command('attack');
+  };
+  actions.onpointermove=e=>{
+    if(e.pointerId!==press?.id)return;
+    const r=attack.getBoundingClientRect();
+    if(Math.hypot(e.clientX-r.x-r.width/2,e.clientY-r.y-r.height/2)>r.width*.85)release(e);
+  };
+  actions.onpointerup=actions.onpointercancel=actions.onlostpointercapture=release;
+  actions.oncontextmenu=e=>e.preventDefault();
+  window.addEventListener('blur',release);
+  window.addEventListener('pagehide',release);
+  document.addEventListener('visibilitychange',release);
+  function battleReady() {
+    return client.connected&&!snapshot.paused&&world().battle.weaponsReady&&
+      (snapshot.phase==='fight'||snapshot.phase==='peace');
+  }
+  function repeatAttack() {
+    if(!press)return;
+    if(!client.connected||snapshot.paused||actions.hidden||pendingGear||life.pending||
+      !me?.health||me.weapon!==press.weapon||me.free!==press.free||!walking(world().motion)||
+      root.inert||document.hidden)return release();
+    if(snapshot.match!==press.match) {
+      // The initial swing may have started free combat itself.
+      if(!freeFight()||!me.free||snapshot.match!==press.match+1)return release();
+      press.match=snapshot.match;
+    }
+    if(attack.disabled||performance.now()-press.start<320||awaiting)return;
+    const ability=skill(weaponFor(me.weapon),'attack');
+    if(me.stamina<ability.cost || me.mana<(ability.mana||0))return;
+    command('attack');
+  }
   const inventory=()=>world().adventure.inventory;
   const clock=()=>snapshot?snapshot.at+(snapshot.paused || !client.connected?0:performance.now()-received):performance.now();
   function send(action,extra={}) {
@@ -49,6 +108,11 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     aim();
     life.sendState(true);
     seq++;
+    if(action in buttons) {
+      awaiting=seq;
+      ackDeadline=performance.now()+1800;
+      for(const button of actions.children)button.disabled=true;
+    }
     if(action==='equip' && active) {
       // The peer may render a swap before this socket receives its own ack.
       pendingGear=seq;
@@ -82,11 +146,14 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     b.pitch=-.16+Math.atan2(foe.pose.y-p.y,Math.hypot(dx,dz)+3);
   }
   function reset() {
+    release();
     if(world() && active)Object.assign(world().motion.body,{combat:false,immobilized:false,health:100,stamina:100,exhausted:false});
     active=show=locked=false;
     snapshot=me=foe=ally=offline=null;
+    book.close();
+    world()?.magic.reset();
     world()?.wild.disconnect();
-    pendingGear=seq=0;receiptId=undefined;loot='';
+    awaiting=pendingGear=seq=0;receiptId=undefined;loot='';
     hud.hidden=true;
     root.classList.remove('armed');
   }
@@ -118,6 +185,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     }
     world().wild.connect(e);
     seq=Math.max(seq,me.seq);
+    if(me.seq>=awaiting)awaiting=0;
     if(me.seq>=pendingGear || e.phase!=='fight')pendingGear=0;
     inventory().honors.record(e,me.id);
     if(syncGear && e.phase==='peace' && inventory().weapon!==me.weapon) {
@@ -136,15 +204,21 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
       if(inventory().zoom)inventory().use('glass');
       if(!active)Object.assign(b,{health:100,stamina:100,exhausted:false});
     }
+    world().magic.sync(e,me.id);
+    if(me.warp&&prev?.warp!==me.warp&&me.pose&&b.mode==='field')motion.restore(me.pose,true);
     b.combatRevision=me.revision;
     b.combat=active;
     if(active && me.pose && (!was || prev?.revision!==me.revision || e.paused))motion.restore(me.pose,true);
     const hit=e.event;
-    if(hit && active) {
+    if(hit?.kind==='spell') {
+      if(hit.id===me.id&&hit.travelHeal&&e.phase==='peace')b.health=Math.min(100,b.health+hit.travelHeal);
+      if(hit.id===me.id&&hit.note){call=hit.note;callUntil=received+1350;}
+    } else if(hit && active) {
       const self=hit.id===me.id;
       const who=self?'受击  ':hunting()&&!hit.beast?'旅伴受击  ':'命中  ';
       call=hit.kind==='miss'?'闪避':hit.kind==='guard'?'格挡  −'+hit.damage:who+'−'+hit.damage;
-      callUntil=received+550;
+      if(hit.reaction)call=(hit.reaction.owners.length>1?'合击 · ':'')+hit.reaction.name+'  −'+hit.damage;
+      callUntil=received+(hit.reaction?1200:550);
       if(hit.beast)world().wild.impact(hit);
       else {
         battle.impact(hit,self);
@@ -208,6 +282,9 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
   hud.onclick=e=>{
     const button=e.target.closest('button');
     if(!button)return;
+    // Touch actions already ran on pointerdown. Keep keyboard and mouse clicks.
+    if(actions.contains(button)&&(e.pointerType==='touch'||e.pointerType==='pen'||e.sourceCapabilities?.firesTouchEvents))return;
+    if(!actions.contains(button))release();
     if(button.dataset.weapon) {
       if(button.dataset.weapon!==inventory().weapon)equip(button.dataset.weapon);
     } else command(button.dataset.command);
@@ -215,6 +292,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
   };
   function key(e) {
     if(!world()||!walking(world().motion))return false;
+    if(show&&book.key(e))return true;
     if(show&&(e.code==='KeyP'||e.code==='KeyE'&&!$('duel-door').hidden)) {
       e.preventDefault();
       if(!e.repeat)command(e.code==='KeyP'?'free':'door');
@@ -234,6 +312,10 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
   }
   function update() {
     const {motion,battle,wild}=world(),b=motion.body;
+    if(awaiting&&performance.now()>=ackDeadline) {
+      awaiting=0;
+      release();
+    }
     if(!['field','walk'].includes(b.mode))offline=null;
     const mine=me||offline,phase=snapshot?.phase??'peace',now=clock(),waiting=phase==='invite';
     const frozen=active && (!client.connected || snapshot.paused);
@@ -250,7 +332,9 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     battle.frame={mine,foe:ally,target:foe,crown:inventory().crown,now,field:combatSpace,cabin,fixtures:life.cabin.fixtures,active,locked,mode:snapshot?.mode,center:snapshot?.center,shots:snapshot?.shots||[]};
     root.classList.toggle('armed',show);
     hud.hidden=!show;
-    if(!show)return;
+    world().magic.time(now);
+    book.update(show&&field&&!waiting&&phase!=='result',me,snapshot,now,!frozen&&!pendingGear&&battle.weaponsReady&&(phase==='peace'||active&&phase==='fight'),foe);
+    if(!show)return release();
     const area=zone({...positionOf(motion),mode:b.mode,grounded:b.grounded}),rule=modes[snapshot?.mode||area];
     const invitee=waiting && snapshot.members[0]!==me.id;
     const secs=Math.ceil(((snapshot?.until||0)-now)/1000);
@@ -315,19 +399,22 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
       el.setAttribute('aria-pressed',el.dataset.weapon===mine.weapon);
       el.disabled=frozen||!!pendingGear||phase==='countdown'||!!me?.action||me?.ready>snapshot?.at;
     }
-    $('duel-actions').hidden=(!active&&!practice)||phase==='result'||!mine.weapon;
+    actions.hidden=(!active&&!practice)||phase==='result'||!mine.weapon;
     if(active||practice)for(const id of Object.keys(buttons)) {
       const el=$('duel-'+id),cool=Math.max(me.ready||0,me.cd[id]||0,id==='dodge'?me.rootUntil||0:0)-now;
       // Client interpolation only paints the countdown. Wait for the
       // authoritative recovery frame before accepting another action.
-      el.disabled=frozen||waitWeapon||!!pendingGear||(!practice&&phase!=='fight')||!!me.action||me.ready>snapshot.at||cool>0;
-      el.lastElementChild.textContent=cool>0?(cool/1000).toFixed(1):'';
+      el.disabled=frozen||waitWeapon||!!pendingGear||!!awaiting||(!practice&&phase!=='fight')||!!me.action||me.ready>snapshot.at||cool>0;
+      const timer=cool>0?(cool/1000).toFixed(1):'';
+      if(el.lastElementChild.textContent!==timer)el.lastElementChild.textContent=timer;
     }
+    repeatAttack();
     const victory=snapshot?.winner===mine.id && !!mine.id;
+    const channel=spellFor(me?.action?.spell);
     label('duel-call',frozen?'连接中断 · 对局暂停':phase==='countdown'?String(Math.max(1,secs)):
       phase==='result'&&free?(victory?'击倒旅伴':'倒地')+' · 即将恢复和平':
       phase==='result'&&hunt?(active?snapshot.reason+(loot?'\n'+loot:''):''):phase==='result'?(snapshot.winner?(victory?'胜利':'落败'):'平局')+' · '+snapshot.reason+'　'+me.score+' ∶ '+foe.score+(victory?'\n'+inventory().honors.title:''):
-      performance.now()<callUntil?call:'');
+      performance.now()<callUntil?call:channel&&now<me.action.start+me.action.windup?'凝聚 · '+channel.name:'');
   }
   return {handle,key,update,equip,command,get active(){return active;},get state(){return snapshot;},
     get practice(){return show&&snapshot?.phase==='peace'&&me?.drawn?me:null;}

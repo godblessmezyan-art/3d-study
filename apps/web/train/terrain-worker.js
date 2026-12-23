@@ -9,9 +9,10 @@ import {reserved as sacred,pathEdge} from './saints/plan.js';
 import * as marches from './marches/plan.js';
 import * as country from './country/terrain.js';
 
+import {onDeck} from './magic/campus.js';
 import {reserved as arenaReserved} from './combat/grounds.js';
 import {denClearing} from './ecology/sites.js';
-const reserved=(x,z,margin=0)=>denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
+const reserved=(x,z,margin=0)=>onDeck(x,z,margin)||denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
   valley.reserved(x,z,margin)||sacred(x,z,margin)||marches.reserved(x,z,margin)||country.reserved(x,z,margin)||caves.reserved(x,z,margin);
 
 // Linear albedos for uplands, lowlands and cliffs.

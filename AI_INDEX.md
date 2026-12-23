@@ -2,8 +2,9 @@
 
 先用玩家描述、地标或报错定位到表中的一行。读首个函数和相邻调用点，再按第三列复现。每条路径列出相关的回归检查。
 
-| 扫描基线 · 2026-12-21 | 范围 | 使用位置 |
+| 扫描基线 · 2026-12-23 | 范围 | 使用位置 |
 |---|---|---|
+| main · 基于 `cda6cb8` 的魔法纪元工作区 | 复用战斗与生态，新增 `apps/web/train/magic/`、学院 GLB 与房间成长存档 | 01–69，见[魔法纪元](docs/magic.md) |
 | main · 基于 `171cb79` 的战斗工作区 | 沿用联机、背包和开放世界，新增 `apps/web/train/combat/` 与 `ecology/` | 01–63，见[比武](docs/combat.md)和[世界觉醒与双人讨伐](docs/ecology.md) |
 | codex/train · 联机生活、背包与载具，基于 `9c2be7a` 工作区 | 366 个文件，228 个文本文件，173 个 JS/MJS，117 个 JS 可从网页入口静态到达 | 01–54，另见[双端验证](docs/cabin-life.md)和[背包与载具](docs/pack.md) |
 | [main · 3800e69](https://github.com/godblessmezyan-art/3d-study/tree/3800e6906ab37fcdd1418649d170e68c6e04a352) | 历史快照，141 个文件，104 个文本文件，76 个 JS/MJS | 文末 M 系列，仅供旧版对照 |
@@ -104,13 +105,24 @@
 | 54 载具收藏、切换载具、航程积累、涂装、车身变色、UFO、解锁 | `adventure/pack.js:56 fleetPage` → `adventure/fleet.js:13 createFleet` → `adventure/fleet.js:46 record` → `snapshots.js:38 flightSnapshot` → `scene.js:207 draw` | 按 K。累计 odometer 增量，排查换房和换驾驶员的基线。区分个人选择、房间涂装与插画预览。UFO 只有锁定图鉴。 | `pack` `pack-browser` `cabin-browser` |
 | 55 PVP、和平、自由对战、车内攻击、野外决斗、邀请、倒计时、认输、断线恢复 | `main.js createCombatClient` → `combat/client.js command` → `multiplayer-server.js receive` → `combat/server.js toggleFree、beginFree、intent、advance、join、leave` | 步行 V 拔出，按 P 切换个人攻击伤害，关闭者仍可被击中。查 `journey.combat.state` 的 mode、space、match 和 fighters[].free。车内用 `cabin.js cabinClear` 与局部坐标，户外含城镇用 `combat/world-server.js`。邀约比赛保留野外 1–12 米和竞技场金圈规则。 | `combat` `combat-browser` |
 | 56 近战、格挡、闪避、隔墙、硬直、重复扣血、魔力、箭、战败 | `combat/armory.js skill` → `combat/server.js move、release、flight、strike` → `combat/world-server.js battlefield` → `combat/collision.js` | 服务端检查动作序号、装备、朝向、射程、资源和路径。位移纠正看 revision，世界坐标眼高是地面加 1.65 米。 | `combat` `combat-browser` |
-| 57 骑士称号、累计胜场、拔剑、武器切换、双刃、动作、拖尾、锁定、触控战斗栏 | `combat/honors.js record` → `adventure/inventory.js equip` → `combat/client.js handle、update` → `scene.js draw` → `combat/view.js rig` → `traveler.js` | I 选武器，V 展开，1–7 换装。核对 `journey.world.battle.stats()`、`combat/regalia.glb` 及 `scripts/forge-skybound.py`。空间音效受环境音开关控制。 | `pack` `combat-browser` |
+| 57 骑士称号、累计胜场、拔剑、武器切换、双刃、手臂挥击、拖尾、锁定、手机长按连击 | `combat/honors.js record` → `adventure/inventory.js equip` → `combat/client.js handle、repeatAttack、update` → `combat/view.js rig` → `combat/arms.js createArmMotion` → `traveler.js` | I 选武器，V 展开，1–7 换装。触控布局在 `combat/hud.css`，连击等中继回执。用 `journey.world.battle.stats()` 的 arm 和 peerArm 核对双方肩、肘及手腕。武器见 `combat/regalia.glb` 及 `scripts/forge-skybound.py`。 | `pack` `combat` `combat-browser` |
 | 58 日冕骑士竞技场、南门、拱廊、竞技边界 | `chart.js arena-view` → `combat/grounds.js arena、gradeArena、arenaBlocked` → `combat/arena.js build` → `combat/zones.js zone` | 航图选圣辉王国，俯瞰南门后降落。停靠点 (156.25,82)，往北进入半径 15 米的场心。地面、飞行净空及植被分别查 land、airspace、terrain-worker。 | `combat` `combat-browser` |
 | 59 生物、雪山、遗迹、刷怪、领地、安全区、跨区块 | `ecology/registry.js register` → `ecology/habitat.js habitat、births、sanctuary` → `ecology/simulation.js refresh、update` | 查出生块而非当前坐标。检查种子、气候、小时、地面、碰撞、视距与 fallen。4 处地面整形和停靠点见 `ecology/sites.js`。 | `ecology` |
 | 60 金枝原鹿、霜原巨狼、远古树灵、遗迹禁卫、泰坦岩魔、熔焰古龙、苍穹云鲸 | `ecology/simulation.js wander、fight、steer、warn` → `ecology/path.js detour` → `combat/world-server.js clear` | 查仇恨、集群、预警落点、缠根、反击和半血转阶段。云鲸随迁徙取景看 `movement.js frameLandmark`。 | `ecology` `wildlife-browser` |
 | 61 PVE、合作讨伐、首领、倒地救援、撤离、掉线、伤害同步 | `combat/client.js command` → `combat/server.js intent、ecology、strike、finish` → `multiplayer-server.js forget` | G 同房，B 讨伐，下车 V。首次讨伐按钮等武器和目标模型就绪。查 `journey.combat.state` 的 mode、targets、members、paused 及各自的 receipts。房间同一时刻只进行一场战斗。 | `pve-browser` `combat-browser` |
 | 62 首杀、讨伐委托、掉落、辉币、神器碎片、头饰 | `ecology/journal.js renderHunts` → `combat/server.js award` → `ecology/rewards.js grant` → `adventure/ledger.js` | 伤害或救援贡献决定资格，出生 ID 和结算时间去重。查本机存档 hunts 与 bag。累计 2 杀自动结委托，6 片可合成群星之冕。 | `ecology` `pack-browser` |
 | 63 生物建模、骨骼、模型 LOD、池、特效、空间音效 | `scripts/awaken-skybound.py` → `ecology/models/*.glb` → `ecology/view.js borrow、draw、discharge` → `ambience.js` | 开发环境查看 `journey.world.wild.stats()`，区分原有景观动物（36）和有稳定身份的实体。 | `wildlife-browser` `pve-browser` |
+
+## 魔法纪元 · 六系、成长与学院
+
+| 现象或改动 | 优先查这些位置 | 如何缩小范围 | 回归入口 |
+|---|---|---|---|
+| 64 施法、典籍、魔力、冷却、法术没命中 | `magic/spells.js` → `magic/book.js createSpellBook` → `combat/client.js send` → `combat/server.js intent、release、flight、strike` | G 建房，下车 V，U 配置 Z/C/N/Y。检查 match、seq、grounded、姿态、魔力、ready、cd 和视线。 | `magic` `magic-browser` |
+| 65 附着、双人合击、融解、超载、重复控制、治疗复活 | `magic/reactions.js attach、control` → `magic/server.js hit、release、resist` → `combat/server.js strike、award` | 对同一存活目标 4.8 秒内接续不同系，检查 mark、reaction.owners、rootUntil、receipts。 | `magic` `ecology` |
+| 66 职业、属性、天赋、技能树、亲和、熟练度、换房丢进度 | `magic/growth.js study、resolve` → `magic/profiles.js createProfiles` → `multiplayer-server.js`、`multiplayer.js` | 核对中继持久目录、浏览器来源与世界，切勿贴出角色票据。高级技能在导师或图书馆学习，专精在研究室选。 | `magic` `magic-browser` |
+| 67 冰桥、御风、照明、刻锚、归锚、守护阵、跨块消失 | `magic/entities.js manifest、bridgeFloor、lift` → `magic/server.js prune、travel` → `movement.js`、`combat/world-server.js` | 比较房间 magic、所有者、起止时间、cells、地面高度与 revision。 | `magic` `magic-browser` |
+| 68 苍穹魔法学院、导师、训练、试炼、传送大厅 | `chart.js academy-view` → `magic/campus.js stationAt、campusWall` → `magic/server.js lesson、practice` → `magic/view.js campus` | 南岸停车 (496.25,−439)，朝北入门，西南练习，东南试炼。校对场景、空域、碰撞和植被避让。 | `magic` `magic-browser` |
+| 69 法阵、冰晶、分支闪电、空间扭曲、魔法性能与声音 | `magic/view.js effect、construct、draw` → `film.js`、`ambience.js` | `journey.world.magic.stats()` 看模型加载、特效槽、粒子、临时实体和灯光。固定机位比较渲染帧间隔。 | `magic-browser` |
 
 ## 复现点与观测方法
 
@@ -119,6 +131,7 @@
 | 地点 | 规划键或城址 ID | 世界 X | 世界 Z | 查表 |
 |---|---|---:|---:|---|
 | 圣辉王国 · 曙光王都 | `0,0` | -395 | -48 | 15 |
+| 苍穹魔法学院 | `academy` | 500 | -480 | 68 |
 | 日冕骑士竞技场 | `arena` | 160 | 44 | 58 |
 | 圣辉王国 · 西陲石脊 | `den-titan` | -806 | -344 | 59–61 |
 | 凛冬王国 · 霜牙雪岭 | `den-wolf` | -9087 | -9495 | 59–61 |
@@ -194,6 +207,7 @@ if (j) {
 | 圣辉巡礼 | Saintlight.blend · bake-skybound-saints.py | `saints/saintlight.glb` → `saints/district.js:182` |
 | 东境及两座跨区地标 | Eastroad.blend · bake-skybound-marches.py | `marches/eastroad.glb`、`marches/crossings.glb` → `marches/district.js:23` 附近 |
 | 酒馆与商会 | Hearths.blend · bake-skybound-rooms.py | `rooms/hearths.glb` → `rooms/district.js:126` |
+| 苍穹魔法学院、导师与法器 | forge-skybound-academy.py · Blender 后台 | `magic/academy.glb` → `magic/view.js campus` |
 | 车厢资产 | luxury_private_carriage.blend | 仓库有 `assets/luxury_private_carriage.glb`，改当前画面先读 `coach.js`。 |
 
 ## 如何验证
@@ -203,12 +217,13 @@ if (j) {
 | 表中写法 | 命令及前提 |
 |---|---|
 | stage0 到 stage11、cities、lod、companions、mere、frost、territories | `node scripts/verify-skybound-名称.mjs`，例如 `node scripts/verify-skybound-stage8.mjs`。companions 自建临时中继。 |
-| train-3d、build、verify | `node scripts/verify-train-3d.mjs`、`pnpm build`、`pnpm verify`。后者在当前 main 串行运行 24 个脚本，未包含所有浏览器检查。 |
+| train-3d、build、verify | `node scripts/verify-train-3d.mjs`、`pnpm build`、`pnpm verify`。后者在当前 main 串行运行 26 个脚本，未包含所有浏览器检查。 |
 | browser、各类 *-browser | 同样替换名称，例如 `node scripts/verify-skybound-rooms-browser.mjs`。需要开发服务器和可用的 Playwright、Chromium。主浏览器脚本未指定 URL 时默认端口为 5194，建议显式设置。 |
 | cabin、cabin-browser | `node scripts/verify-skybound-cabin.mjs` 已加入 verify。另跑 `node scripts/verify-skybound-cabin-browser.mjs`，需要 Vite 和 Playwright，两个独立上下文共享真实中继，详见[交接](docs/cabin-life.md)。 |
 | pack、pack-browser | `node scripts/verify-skybound-pack.mjs` 验证存档、计时与收藏规则。另跑 `node scripts/verify-skybound-pack-browser.mjs` 覆盖键盘和触屏。联机外观及背包隔离由 cabin-browser 覆盖。 |
 | combat、combat-browser | `node scripts/verify-skybound-combat.mjs` 已接入 verify。双端另跑 `node scripts/verify-skybound-combat-browser.mjs`，见[战斗文档](docs/combat.md)。 |
 | ecology、pve-browser、wildlife-browser | `node scripts/verify-skybound-ecology.mjs` 已接入 verify。另跑 `node scripts/verify-skybound-pve-browser.mjs` 和 `node scripts/verify-skybound-wildlife-browser.mjs`。设置 `SKYBOUND_BOSS=dragon` 测古龙。详见[生态开发文档](docs/ecology.md)。 |
+| magic、magic-browser | `node scripts/verify-skybound-magic.mjs` 已加入 verify。另跑 `node scripts/verify-skybound-magic-browser.mjs` 检查双端、换房与帧间隔，详见[魔法纪元](docs/magic.md)。 |
 | multiplayer | `node scripts/verify-skybound-multiplayer.mjs`，需要 Vite 中继或已启动的独立中继。默认 5188，独立 `pnpm relay` 默认 5199 并需设置 `SKYBOUND_PORT`。 |
 | flight、frames | `node scripts/skybound-flight.mjs high --photos --cruise` 和 `node scripts/skybound-frames.mjs capital street lake aerial grove night`。使用浏览器环境，另看 `docs/flight/stage5.md`。 |
 | py、手测 | `python -m unittest discover -s deploy/train` 检查仓库接收器，需 PyJWT 和 cryptography。手测按上表场景复现，保留位置、模式和控制台证据。 |

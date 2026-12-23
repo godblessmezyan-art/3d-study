@@ -4,10 +4,11 @@ import {blocked as country} from '../country/terrain.js';
 import {obstructed} from '../saints/plan.js';
 import {blocked as frost} from '../frost/plan.js';
 import {blocked as valley,deck} from '../valley/plan.js';
+import {campusWall} from '../magic/campus.js';
 import {arenaBlocked} from './grounds.js';
 
 export function settlementsBlock(x,z,margin=0) {
-  return arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin)||obstructed(x,z,margin)||
+  return campusWall(x,z,margin)||arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin)||obstructed(x,z,margin)||
     valley(x,z,margin)||(deck(x,z)===null && mere(x,z))||frost(x,z);
 }
 

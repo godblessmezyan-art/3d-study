@@ -77,7 +77,18 @@ function engine() {
   function effect(id,value) {
     const now=ctx.currentTime;
     const source=effects[id]||mix;
-    if(id==='wild') {
+    if(id==='spell'){
+      const node=calls[callIndex++%calls.length];
+      node.setPosition(value.x,value.y,value.z);
+      const [type,hz,end,peak,tail]=({
+        fire:['lowpass',1900,90,.55,.64],ice:['sine',1770,990,.071,1.1],
+        storm:['bandpass',4200,220,.64,.29],wind:['bandpass',440,1900,.17,.94],
+        light:['sine',528,792,.09,1.3],dark:['triangle',164,55,.18,.93]
+      })[value.element];
+      pulse(node,type,hz,end,peak,now,.027,tail);
+      pulse(node,'sine',end*.52,end*.76,.046,now+.065,.025,.54);
+      if(value.element==='storm')pulse(node,'highpass',6200,940,.16,now+.12,.006,.24);
+    } else if(id==='wild') {
       const node=calls[callIndex++%calls.length],hz=value.hz;
       node.setPosition(value.x,value.y,value.z);
       if(value.kind==='hit')pulse(node,'lowpass',780,91,.64,now,.002,.27);

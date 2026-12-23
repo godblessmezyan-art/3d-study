@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createMagicView} from './magic/view.js';
 import {createBattleView} from './combat/view.js';
 import {createArena} from './combat/arena.js';
 import {settlementsBlock} from './combat/collision.js';
@@ -123,7 +124,8 @@ export function createScene(canvas, train, audio, options, music) {
   const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
     (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
     settlementsBlock(x,z,margin)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
-  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor,
+  const magic=createMagicView(scene,options,audio);
+  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor,magic,
     migration:()=>wild.migration(),combatBlocked:(from,to)=>battle.restricted(from,to)});
   const car=coach.group;
   const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
@@ -256,6 +258,7 @@ export function createScene(canvas, train, audio, options, music) {
     const outside=body.mode==='field'||body.mode==='view';
     drawPeer(dt,body,p,ox,oz);
     battle.draw(dt,motion,ox,oz);
+    magic.draw(p,camera,ox,oz,motion,target);
     wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train);
     arena.update(p,ox,oz);
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
@@ -360,12 +363,12 @@ export function createScene(canvas, train, audio, options, music) {
       for (const u of Object.values(m.uniforms||{})) if (u.value?.isTexture) free(u.value);
       free(m);
     });
-    wild.dispose();battle.dispose();arena.dispose();
+    magic.dispose();wild.dispose();battle.dispose();arena.dispose();
     remoteTraveler.dispose();
     film.dispose();
     renderer.dispose();
   }
-  return {wild,battle,draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
+  return {wild,battle,magic,draw,hit,blocked,rooms,creatures,adventure,weather,motion,resize,dispose,setTitle:desk.setTitle,remoteAction,
     debug: baseline,
     stageOne,stageTwo,
     syncMere:mere.sync,

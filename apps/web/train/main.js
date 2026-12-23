@@ -77,6 +77,7 @@ const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=
     else go('view');
     motion.frameLandmark(region);
     if(region.species)return notice(region.name+(region.species==='whale'?' · 跟随迁徙，拖动恢复自由视角':' · 降落并下车，靠近后点战斗或按 V 讨伐'));
+    if(region.key==='academy')return notice('苍穹魔法学院 · L 降落，朝北进入金色拱门，在导师旁按 V 再按 U');
     if(region.key==='arena')return notice('日冕骑士竞技场 · 按 L 降落，从南门进入场心，按 V 比武');
     return notice(region.name+' · 按 L 降落，下车后可在巡礼手记开启引路');
   }

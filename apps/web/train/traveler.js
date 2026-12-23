@@ -40,7 +40,9 @@ export function createTraveler() {
     const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
     shape(parent,new T.TubeGeometry(path,12,r,6),color,0,0,0);
   }
-  const head=joint(model,0,1.625,-.015);
+  // The shoulder girdle turns about the belt, leaving the planted feet alone.
+  const chest=joint(model,0,.91,0),torso=joint(chest,0,-.91,0);
+  const head=joint(torso,0,1.625,-.015);
   const eyes=joint(head,0,-.009,0);
   oval(head,skin,0,0,0,.196,.202,.188);
   oval(head,hair,0,.038,.063,.209,.211,.168);
@@ -65,19 +67,19 @@ export function createTraveler() {
   oval(head,teal,0,.197,-.224,.021,.021,.007);
 
   oval(model,pants,0,.831,0,.199,.111,.144);
-  shape(model,new T.CylinderGeometry(.214,.198,.505,24).scale(1,1,.71),teal,0,1.108,0);
-  oval(model,teal,0,1.344,0,.234,.096,.151);
+  shape(torso,new T.CylinderGeometry(.214,.198,.505,24).scale(1,1,.71),teal,0,1.108,0);
+  oval(torso,teal,0,1.344,0,.234,.096,.151);
   band(model,trim,.866,.212,.102,.74);
-  band(model,leather,.965,.207,.065,.735);
-  band(model,skin,1.45,.098,.135);
-  band(model,wool,1.415,.172,.094,.91);
-  band(model,gold,1.449,.174,.009,.91);
-  oval(model,wool,-.081,1.318,-.16,.057,.126,.033,-.38);
-  oval(model,gold,-.055,1.396,-.177,.031,.031,.02);
-  for(const y of [1.03,1.125,1.22,1.315]) oval(model,gold,.012,y,-.152,.015,.015,.009);
-  stitch(model,leather,.023,[[.159,1.39,-.091],[.094,1.28,-.141],[-.035,1.124,-.148],[-.176,.93,-.089]]);
-  oval(model,leather,-.173,.945,-.11,.083,.091,.061);
-  oval(model,gold,-.176,.96,-.169,.015,.015,.009);
+  band(torso,leather,.965,.207,.065,.735);
+  band(torso,skin,1.45,.098,.135);
+  band(torso,wool,1.415,.172,.094,.91);
+  band(torso,gold,1.449,.174,.009,.91);
+  oval(torso,wool,-.081,1.318,-.16,.057,.126,.033,-.38);
+  oval(torso,gold,-.055,1.396,-.177,.031,.031,.02);
+  for(const y of [1.03,1.125,1.22,1.315]) oval(torso,gold,.012,y,-.152,.015,.015,.009);
+  stitch(torso,leather,.023,[[.159,1.39,-.091],[.094,1.28,-.141],[-.035,1.124,-.148],[-.176,.93,-.089]]);
+  oval(torso,leather,-.173,.945,-.11,.083,.091,.061);
+  oval(torso,gold,-.176,.96,-.169,.015,.015,.009);
 
   const limbs=[-1,1].map(side=>{
     const hip=joint(model,side*.103,.825,0);
@@ -89,15 +91,16 @@ export function createTraveler() {
     oval(knee,leather,0,-.378,-.045,.09,.067,.151);
     oval(knee,ink,0,-.421,-.049,.093,.028,.153);
 
-    const arm=joint(model,side*.244,1.326,0);
+    const arm=joint(torso,side*.244,1.326,0);
     const elbow=joint(arm,0,-.268,0);
     link(arm,teal,.268,.083);
     link(elbow,trim,.224,.068);
     band(elbow,gold,-.192,.071,.017);
     band(elbow,cream,-.23,.067,.025);
-    oval(elbow,skin,0,-.282,0,.064,.079,.056);
-    oval(elbow,skin,-side*.052,-.272,-.028,.023,.046,.023);
-    return {hip,knee,arm,elbow,side};
+    const wrist=joint(elbow,0,-.282,0);
+    oval(wrist,skin,0,0,0,.064,.079,.056);
+    oval(wrist,skin,-side*.052,.01,-.028,.023,.046,.023);
+    return {hip,knee,arm,elbow,wrist,side};
   });
   const cup=joint(limbs[1].elbow,0,-.282,0);
   shape(cup,new T.CylinderGeometry(.071,.052,.102,20),cream,-.09,.04,0);
@@ -166,5 +169,5 @@ export function createTraveler() {
     root.traverse(item=>item.geometry?.dispose());
     fabric.dispose();
   }
-  return {root,model,limbs,update,trigger,dispose};
+  return {root,model,chest,limbs,update,trigger,dispose};
 }

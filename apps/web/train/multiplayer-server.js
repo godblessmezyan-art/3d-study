@@ -1,3 +1,4 @@
+import {createProfiles} from './magic/profiles.js';
 import {createCombat} from './combat/server.js';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -157,7 +158,7 @@ function receive(room,peer,message) {
 }
 
 export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=30000) {
-  const rooms=new Map(),dormant=new Map();
+  const rooms=new Map(),dormant=new Map(),profiles=createProfiles();
   // Remember only unexpired birth timers when the last player leaves.
   // This keeps the same room from resetting bosses on an explicit rejoin.
   function forget(id,room,now) {
@@ -226,6 +227,9 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
       const rider=newRider(id,cabin.people.some(p=>p.place==='desk')?null:'desk');
       peer={id,token:randomUUID(),rider,name:'旅人',slot:other?1-other.slot:0,
         wins:0,hand:null,invite:0,lastAction:-Infinity,lastSync:now,lastWake:-Infinity};
+      const mage=request.headers['sec-websocket-protocol']?.split(',').map(s=>s.trim()).find(s=>s.startsWith('mage.'));
+      peer.profile=profiles.acquire(mage?.slice(5));
+      peer.save=peer.profile.save;
       cabin.people.push(rider);
       players.add(peer);
     }
@@ -238,7 +242,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     if(!unanimous(cabin))cabin.remaining=0;
     rooms.set(roomId,room);
     send(peer,{type:'welcome',world:WORLD_ID,epoch:now,id:peer.id,room:roomId,count:players.size,slot:peer.slot,
-      token:peer.token,cabin,resumed,state:peer.state,flight:room.flight,music:musicSnapshot(room.music),round:room.round});
+      token:peer.token,mage:peer.profile.id,cabin,resumed,state:peer.state,flight:room.flight,music:musicSnapshot(room.music),round:room.round});
     if(other && !other.rider.away) {
       send(other,{type:'peer-joined',id:peer.id,name:peer.name});
       send(peer,{type:'peer-present',id:other.id,name:other.name});

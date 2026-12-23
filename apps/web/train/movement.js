@@ -43,7 +43,8 @@ export function createMovement(t, coach, terrain) {
   const height = (x,z) => {
     const p = absolute(x,z);
     const g = terrain.roomHeight?.(p.x,p.z) ?? surface(p.x,p.z);
-    return Math.max(g+1.65, WATER+.43)-t.y;
+    const floor=terrain.magic?.floor(p.x,p.z)??-Infinity;
+    return Math.max(g+1.65,WATER+.43,floor+1.65)-t.y;
   };
   let diversion=null, autoPitch=false;
   function hitsCoach(x,z) {
@@ -205,6 +206,11 @@ export function createMovement(t, coach, terrain) {
   function frameLandmark({key,x,y,z,stop,country,radius,species}) {
     observation=species==='whale'?stop:null;
     const portrait=innerWidth<innerHeight,side=Math.sign(stop.x-x);
+    if(key==='academy'){
+      orbit=.53;elevation=.24;range=portrait?79:70;
+      framingYaw=-.18;framingPitch=portrait?.225:.235;
+      return;
+    }
     if(species) {
       orbit=Math.atan2(stop.x-x,stop.z-z)-stop.yaw;
       elevation=.18;
@@ -240,7 +246,8 @@ export function createMovement(t, coach, terrain) {
     if (!dx && !dz) return false;
     const running = b.grounded && !b.exhausted && b.stamina>0 &&
       (keys.has('ShiftLeft') || keys.has('ShiftRight') || !!stick.running);
-    const speed = b.dropping ? (b.gliding?9:6) : running ?
+    const soaring=out&&terrain.magic?.lift()>0;
+    const speed = soaring?10:b.dropping ? (b.gliding?9:6) : running ?
       (out?sprintSpeed:cabinSprintSpeed)*(boost?.tea>0?teaMultiplier:1) :
       (out?3.95:2.12)*(boost?.pear>0?1.2:1);
     const scale = speed*dt/Math.max(1,Math.hypot(dx,dz));
@@ -253,6 +260,7 @@ export function createMovement(t, coach, terrain) {
         if(b.combat && terrain.combatBlocked?.(absolute(b.x,b.z),p))return false;
         // Do not snap a walker to the valley floor past a cliff or a floating rim.
         const floor=height(x,z),rise=floor-b.floorY;
+        if(soaring)return !terrain.blocked(p.x,p.z)&&!Number.isFinite(caves.roof(p.x,p.z))&&terrain.roomHeight?.(p.x,p.z)==null;
         if(!b.grounded && terrain.roomHeight?.(p.x,p.z)!=null)return false;
         if(b.dropping)return floor<=b.y && !Number.isFinite(caves.roof(p.x,p.z)) && !terrain.blocked(p.x,p.z);
         return rise<=.38+speed*dt*1.3 && rise>=-1.15-speed*dt*1.3 && !terrain.blocked(p.x,p.z);
@@ -308,7 +316,7 @@ export function createMovement(t, coach, terrain) {
           b.dropping=b.gliding=false;
         }
       } else if(b.grounded) {
-        b.y = b.floorY;
+        b.y = b.floorY+(b.mode==='field'?terrain.magic?.lift()||0:0);
       }
     }
     const moved=!b.immobilized && !pending && !inTransit && !diversion && walk(dt,boost);

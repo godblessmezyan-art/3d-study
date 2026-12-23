@@ -26,7 +26,7 @@ function set(f,state,now) {
 function packet(f) {
   const {id,home,health,state,since,phase,warning,flash,def}=f;
   return {id,species:def.id,pack:home.pack,fixed:home.fixed,health,max:def.hp,pose:{...f.peer.state},
-    state,since,phase,warning,flash,danger:home.danger,target:f.target};
+    state,since,phase,warning,flash,mark:f.aura?.mark,rootUntil:f.rootUntil,danger:home.danger,target:f.target};
 }
 
 // Steer around trunks, corners, slopes and other pack members. Probe forward
@@ -110,7 +110,7 @@ function warn(f,attack,target,now) {
 }
 function fight(f,now,dt,heroes,pack,world,hit) {
   const {def,home}=f,p=f.peer.state;
-  if(!f.health)return;
+  if(!f.health||now<f.rootUntil)return;
   if(def.id==='dragon') {
     f.phase=f.health<=def.hp*.5?2:1;
     const air=now%10500<3600&&!f.warning;
@@ -240,7 +240,7 @@ export function createEcology(world,fallen=new Map()) {
   }
   function stop(now) {
     for(const f of pack)if(f.health){
-      f.health=f.def.hp;f.updated=now;f.warning=null;f.phase=1;f.target=null;f.counter=false;
+      f.aura=null;f.rootUntil=0;f.health=f.def.hp;f.updated=now;f.warning=null;f.phase=1;f.target=null;f.counter=false;
       f.threat.clear();f.credit.clear();set(f,'return',now);
     }
     pack=[];

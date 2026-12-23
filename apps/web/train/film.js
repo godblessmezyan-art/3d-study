@@ -54,6 +54,7 @@ const highlights=`
 `;
 
 const finish=`
+  uniform vec3 ripple;
   precision highp sampler3D;
   varying vec2 coord;
   uniform sampler2D colorMap, zMap, glow;
@@ -148,7 +149,13 @@ const finish=`
   }
   void main(){
     float rand=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-    vec3 c=texture2D(colorMap,coord).rgb;
+    vec2 sampleAt=coord;
+    if(ripple.z>0.){
+      vec2 delta=coord-ripple.xy;
+      float d=length(delta)-.22*(1.-ripple.z);
+      sampleAt+=delta*sin(d*82.)*exp(-abs(d)*30.)*.086*ripple.z;
+    }
+    vec3 c=texture2D(colorMap,sampleAt).rgb;
     vec3 view=viewAt(coord);
     float d=length(view);
     if(-view.z<clip.y*.96) {
@@ -181,7 +188,8 @@ export function createFilm(renderer,scene,camera) {
     depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
   const glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,
     generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
-  const uniforms={...scene.userData.atmosphere,
+  scene.userData.ripple=new T.Vector3();
+  const uniforms={...scene.userData.atmosphere,ripple:{value:scene.userData.ripple},
     sunDepth:{value:null},toSun:{value:shadow.matrix},
     pixel:{value:new T.Vector2()},clip:{value:new T.Vector2()},colorMap:{value:buffer.texture},
     zMap:{value:buffer.depthTexture},glow:{value:glow.texture},haze:{value:scene.fog.color},

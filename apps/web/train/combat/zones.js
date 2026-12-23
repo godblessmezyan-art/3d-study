@@ -1,3 +1,4 @@
+import {onDeck} from '../magic/campus.js';
 import {closest} from '../atlas.js';
 import {venues} from '../rooms/plan.js';
 import {arena,arenaDistance} from './grounds.js';
@@ -6,7 +7,7 @@ import {arena,arenaDistance} from './grounds.js';
 export function zone(p) {
   if(!p || p.mode!=='field' || p.dropping || p.rest || p.place || !p.grounded)return 'safe';
   const {x,z}=p,city=closest(x,z);
-  if(Math.hypot(x-city.x,z-city.z)<(city.id==='0,0'?424:city.kind===1?520:265) ||
+  if(onDeck(x,z)||Math.hypot(x-city.x,z-city.z)<(city.id==='0,0'?424:city.kind===1?520:265) ||
     venues.some(({lot})=>Math.hypot(lot.x-x,lot.z-z)<16))return 'safe';
   return arenaDistance(x,z)<=arena.radius?'arena':'field';
 }
