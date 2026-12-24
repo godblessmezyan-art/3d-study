@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {generate} from '../apps/web/train/terrain-worker.js';
 import {createFlora} from '../apps/web/train/flora.js';
+import {boulders} from '../apps/web/train/geology/boulders.js';
 import {dawnLight} from '../apps/web/train/heritage/daylight.js';
 import {structures} from '../apps/web/train/marches/plan.js';
 import {crownSprays} from '../apps/web/train/marches/grove.js';
@@ -17,6 +18,22 @@ const {MeshoptDecoder}=await addon('libs/meshopt_decoder.module.js');
 // Return to exactly the same roots and buffers after climbing above a
 // mixed river-bank tile. Neither view distance nor rendering order can
 // alter the worker samples used by collision and shoreline checks.
+// The imported scans are shared indexed LODs. Protect the collider envelope
+// and mobile triangle budget when rebaking from the original .blend files.
+assert.equal(boulders.length,2);
+for(const levels of boulders) {
+  assert.equal(levels.length,3);
+  for(const [lod,[positions,tint,indices]] of levels.entries()) {
+    assert.equal(positions.length,tint.length);
+    assert.ok(tint.every(c=>Number.isInteger(c) && c>=0 && c<=255));
+    assert.ok(indices.every(i=>Number.isInteger(i) && i>=0 && i<positions.length/3));
+    assert.ok(indices.length%3===0 && indices.length>0 && indices.length/3<=[224,72,20][lod]);
+    for(let i=0;i<positions.length;i+=3) {
+      const [x,y,z]=positions.slice(i,i+3).map(v=>v/10000);
+      assert.ok(Math.hypot(x,z)<.66 && Math.abs(y)<.5);
+    }
+  }
+}
 const flora=createFlora(),cx=13,cz=1;
 function patch(lod,low=false) {
   const group=new T.Group();
@@ -32,8 +49,15 @@ for(const name of ['trees','broad','reeds','rocks']) {
   const transforms=mesh.instanceMatrix.array.slice(),geometry=mesh.geometry;
   const {x,y,z}=mesh.boundingSphere.center;
   flora.focus(near,x,y,z);
+  if(name==='rocks') {
+    assert.equal(near.children.filter(o=>o.name===name).length,1);
+    assert.equal(mesh.count,generate(cx,cz,0).rocks.length/6);
+    assert.ok(mesh.geometry.attributes.color.normalized);
+    assert.ok(mesh.geometry.index.count/3<=224);
+  }
   full+=counts(mesh);
   flora.focus(near,x,y+340,z);
+  if(name==='rocks')assert.ok(mesh.geometry.index.count/3<=20);
   high+=counts(mesh);
   assert.ok(counts(mesh)<(geometry.index?.count??geometry.attributes.position.count)*mesh.count/3);
   if(['rocks','reeds'].includes(name)) assert.equal(mesh.castShadow,false);

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { posix as path, resolve } from 'node:path';
 const require=createRequire(import.meta.url);
 const normalize=s=>s.replace(/\r\n/g,'\n');
-const textRE=/\.(m?js|cjs|css|html|json|py|md|frag|svg|ya?ml|conf|ts|tsx|jsx)$|(?:^|\/)\.(gitignore|gitattributes)$/i;
+const textRE=/\.(m?js|cjs|css|html|json|py|md|frag|glsl|txt|svg|ya?ml|conf|ts|tsx|jsx)$|(?:^|\/)\.(gitignore|gitattributes)$/i;
 export function git(root,...args) {
   try { return execFileSync('git',['-C',root,...args],{encoding:'utf8',stdio:['ignore','pipe','ignore'],maxBuffer:32*1024**2}).trimEnd(); }
   catch { return null; }

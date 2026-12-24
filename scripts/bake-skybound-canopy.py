@@ -1,4 +1,5 @@
-"""Draw the original Skybound spray atlas from seed. Run with Pillow and numpy."""
+"""Draw the Skybound spray atlas. Pass the Blender meadow bake as argv[1]."""
+import sys
 from math import sin, cos, pi, hypot
 from pathlib import Path
 from random import Random
@@ -124,6 +125,9 @@ for index, painter in enumerate([lambda: canopy(False), lambda: canopy(True), sp
     slot = Image.new('RGBA', (N*scale,N*scale))
     draw = ImageDraw.Draw(slot)
     tile = painter()
+    if index == 4 and len(sys.argv) > 1:
+        # Run painter first to keep the seed for the neighbouring flowers.
+        slot = Image.open(sys.argv[1]).convert('RGBA')
     if tile is None:
         slot = slot.resize((484,484), Image.Resampling.LANCZOS)
         tile = Image.new('RGBA', (N,N))

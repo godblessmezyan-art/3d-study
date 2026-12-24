@@ -116,7 +116,7 @@ python3 -IB /opt/digital-study-backups/train-3D-2-20261217-115312-482596/rollbac
 - 山脊接边在生成植被前完成。细网格的边缘高程、法线、颜色和沉积物都插值到邻块粗网格上。圣辉远山加密到 4 米或 8 米，树木密度单独按视距计算。参考 [Nature](https://github.com/EthanHermsey/Nature) 的分块实例缓存与 [AskAlice 世界生成](https://askalice.github.io/threejs-worldgen/) 的植被分级，保留根部所在的实际三角面和共享几何。近处云杉的枝叶沿枝轴折叠，芦苇按距离切到每丛 126、60 或 30 个三角面。
 - 对照 [AskAlice 城市生成](https://askalice.github.io/threejs-worldgen/city/) 的规划、临街分地与约束传播。圣辉种子生成 259 处地块、32 块田地和 3 座风车。先规划道路和用地，再由立面规则生成建筑。碰撞和可通行区域使用相同的地块数据。详见[圣辉建筑与外墙材质](../apps/web/train/heritage/README.md)。
 - 天空使用瑞利和米氏散射近似、体积云采样与随太阳方向移动的云影。精细模式根据镜头高度调整阴影覆盖范围，使用深度接触阴影、空气透视和高光泛光。低画质关闭额外的平面反射绘制和 HDR 后处理。没有浮点颜色缓冲时也可直接绘制。水面使用一张随地块装卸的 256 × 256 单通道高度图估计对岸的遮挡，无法在该模式下逐栋映出建筑。
-- 地质目录包含 [Aerial Rocks 04](https://polyhaven.com/a/aerial_rocks_04)、[Grass Path 2](https://polyhaven.com/a/grass_path_2) 和 [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) 的本地 1K JPG。连同建筑贴图共 13 张，采用 [Poly Haven CC0](https://polyhaven.com/license)。`scripts/bake-skybound-canopy.py` 生成树叶图集。`scripts/skybound-blender-mcp.py` 通过本地 stdio 提供天隼烘焙，`scripts/bake-skybound-falcon.py` 用 bpy 生成分件网格，运行时分开驱动双翼和尾羽。
+- 地质目录包含五套本地打包的地表材质、一张航拍图和两套扫描岩石。地表和草簇来自 [Poly Haven CC0](https://polyhaven.com/license)，烘焙命令和 Shader 授权见 [V12.1 地表与自然资产](terrain-v12.1.md)。`scripts/skybound-blender-mcp.py` 通过本地 stdio 提供天隼烘焙，`scripts/bake-skybound-falcon.py` 用 bpy 生成分件网格，运行时分开驱动双翼和尾羽。
 
 ### 复验
 

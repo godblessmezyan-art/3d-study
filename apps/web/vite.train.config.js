@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { multiplayerPlugin } from './train/multiplayer-server.js';
 
@@ -11,7 +12,13 @@ export default defineConfig({
     outDir: resolve(root, '../dist-train'),
     emptyOutDir: true,
     rollupOptions: {
-      output: { manualChunks: { three: ['three'] } },
+      output: {
+        manualChunks: { three: ['three'] },
+        // The release archive only accepts index.html and runtime assets.
+        banner: chunk => chunk.isEntry
+          ? '/*!\n' + readFileSync(resolve(root, 'geology/terrain-licenses.txt'), 'utf8') + '*/'
+          : '',
+      },
     },
   },
   plugins: [multiplayerPlugin(), {

@@ -51,7 +51,8 @@ export function createTerrain(scene) {
   const material=createSurface(offsetXZ,detail,valley);
   const limestone=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:.93});
   limestone.onBeforeCompile=material.onBeforeCompile;
-  const water=createWater(scene,detail), flora=createFlora(material.userData.crag,valley);
+  const water=createWater(scene,detail,material.userData.riverbed);
+  const flora=createFlora(material.userData.crag,valley);
   const active=new Map(), wanted=new Map(), inflight=new Set();
   const preview=new Map();
   const stats=scene.userData.terrain={tiles:0,pending:0,ready:false,failed:false,preloaded:0};
@@ -279,6 +280,7 @@ export function createTerrain(scene) {
     },
     update(x,z,ox,oz,time,low,altitude=0) {
       if (disposed) return;
+      material.userData.terrainLow.value=low?1:0;
       if (originX!==ox || originZ!==oz) {
         originX=ox; originZ=oz;
         offsetXZ.set(ox%4096,oz%4096);

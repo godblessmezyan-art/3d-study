@@ -1,13 +1,16 @@
 # 苍穹旅人 · 3d-study 代码定位索引
 
+V12.1 地形美术沿用 `main` 的世界和玩法。圣辉王国验收机位、素材授权和离线烘焙见 [地表与自然资产](docs/terrain-v12.1.md) 和 83–85。
+
 V6 八国纷争沿用 main 工作区的 V5。收起武器按 N 或打开航图 → 军情。第一场从圣辉边境要塞南门开始。见 [八国纷争开发记录](docs/nations.md) 和 76–82。
 
 V5 空战已接入 main 工作区的网页和中继。见 [载具战斗开发记录](docs/vehicle-combat.md) 和 70–75。列车内 Y 或 K → 空战机库。原有第二格锁定图鉴与出航机型分开。
 
 先用玩家描述、地标或报错定位到表中的一行。读首个函数和相邻调用点，再按第三列复现。每条路径列出相关的回归检查。
 
-| 扫描基线 · 2026-12-23 | 范围 | 使用位置 |
+| 扫描基线 · 2026-12-24 | 范围 | 使用位置 |
 |---|---|---|
+| main · 基于 `a300944` 的 V12.1 工作区 | 地表、浅水、岩石和草地，八国共用渲染 | 83–85 |
 | main · 基于 `3def4c7` 的 V5、V6 工作区 | `vehicle/` 与 `war/`，原八国、12 处边境和 8 座王城外卫 | 01–82，见[独立飞行](docs/vehicle-combat.md)与[八国纷争](docs/nations.md) |
 | main · 基于 `cda6cb8` 的魔法纪元工作区 | 复用战斗与生态，新增 `apps/web/train/magic/`、学院 GLB 与房间成长存档 | 01–69，见[魔法纪元](docs/magic.md) |
 | main · 基于 `171cb79` 的战斗工作区 | 沿用联机、背包和开放世界，新增 `apps/web/train/combat/` 与 `ecology/` | 01–63，见[比武](docs/combat.md)和[世界觉醒与双人讨伐](docs/ecology.md) |
@@ -38,7 +41,7 @@ V5 空战已接入 main 工作区的网页和中继。见 [载具战斗开发记
 | 02 Terrain worker failed、地形队列不动 | `terrain.js:124 startWorker` → `terrain.js:104 pump` → `terrain-worker.js:46 generate` → `terrain.js:117 fail` | Worker 入口为 terrain-worker.js:370。追踪请求 key、seams、coverLod 和过期响应。failed 会被主循环转成通用错误。 | `lod` `stage5` |
 | 03 卡顿、掉帧、手机画质模糊、自动降级、FPS | `main.js:821 tick` → `scene.js:193 resize` → `world-debug.js:184 update` → `scene.js:392 stats` | 对齐相机和画质，记录 P95、calls、triangles、pending。阅读聚焦时按 180 ms 限帧，低档 39 ms，常规 16 ms。auto 还会受设备内存和慢帧影响。 | `flight` `browser` |
 | 04 画面发灰、泛光、曝光、阴影、HDR、Shader | `scene.js:96 createScene` → `film.js:172 createFilm` → `film.js:233 resize` → `film.js:240 render` | 对比 EXT_color_buffer_float 和 low。两项决定是否启用后处理。主光源和王都局部照明分别看 sky.js 与 heritage/daylight.js。 | `frames` `browser` |
-| 05 水面穿帮、倒影、反射、岸线 | `water.js:37 createWater` → `water.js:198 visibleWater` → `water.js:244 reflect` → `terrain.js:28 terrainMesh` | 先区分地面几何穿水与反射相机异常。对照主街、城门、湖面机位，记录相机高度和 HDR 支持。 | `lod` `browser` |
+| 05 水面穿帮、倒影、反射、岸线 | `water.js:37 createWater` → `water.js:213 visibleWater` → `water.js:259 reflect` → `terrain.js:30 terrainMesh` | 先区分地面几何穿水与反射相机异常。对照主街、城门、湖面机位，记录相机高度和 HDR 支持。 | `lod` `browser` |
 | 06 昼夜、云雾、雨雪、天气突变、跨境色差 | `atlas.js:90 territory` → `sky.js:268 update` → `weather.js:5 climateAt` → `weather.js:105 update` | 同一坐标固定 hour 和 weather。核对 region.kind、混合 weights、车内遮蔽和 rooms.room。 | `territories` `stage5` |
 | 07 飞远后抖动、模型错位、相机跳动 | `scene.js:207 draw` → `movement.js:304 location` → `terrain.js:69 offset` | draw 按 256 米取整生成 ox/oz。比对世界坐标与渲染坐标，检查新模型或粒子有无漏减或重复减偏移。 | `flight` `train-3d` |
 | 08 切换区域内存增长、资源未释放、恢复画面 | `scene.js:333 dispose` → `terrain.js:63 release` → `terrain.js:294 dispose` → `film.js:263 dispose` | 区分离开区域时移除、远离后释放、pagehide 以及 WebGL 上下文丢失。固定往返路线，观察几何体和纹理数是否趋稳。 | `mere-browser` `手测` |
@@ -151,6 +154,14 @@ V5 空战已接入 main 工作区的网页和中继。见 [载具战斗开发记
 | 80 空中舰队战、护送、海盗与贡献 | `war/server.js fleet、complete` → `vehicle/room.js intent` → `vehicle/events.js start、think`、`vehicle/simulation.js canAttack` | 应征后从列车 Y 出航，前线 420 米内按 M。核对战役号、舰长与乘员所属国。 | vehicle、war、war-browser --fleet |
 | 81 双端归属、重启丢档、重复勋章 | `multiplayer-server.js attachMultiplayer` → `war/server.js restore、publish、flush` → `multiplayer.js`、`online.js` | 复用原房间号与私有角色凭据。只对本人下发 me。查看 profiles 目录下的 campaigns，不能把凭据写入日志。 | war-relay、cabin-browser |
 | 82 军旗、驻军换色、商队、占领后对话、战场负载 | `scripts/forge-skybound-legions.py` → `war/view.js createWarView`、`war/client.js trade、dialogue` → `adventure/economy.js` | 开发版查看 `journey.world.war.stats()` 和 `journey.war.units`。比对地面镜头和车内裁剪。 | war-browser、build |
+
+### V12.1 地表与自然资产
+
+| 现象或改动 | 优先查这些位置 | 如何缩小范围 | 回归入口 |
+|---|---|---|---|
+| 83 地表材质、岩层、山脉积雪、PBR 高度混合 | `terrain.js:48 createTerrain` → `geology/surface.js:23 createSurface` → `geology/surface.glsl:42 surfaceAt` → `geology/surface.glsl:23 heightWeight` | 比对 range 和 prairie，检查地形原点跨 4096 米、纹理加载、坡度和雪线。海拔与碰撞查 10。 | `stage5` `lod` `landforms-browser` |
+| 84 湖岸卵石、浅水、湿润带、扫描岩石 | `water.js:37 createWater` → `flora.js:20 boulder` → `flora.js:68 stoneMaterial` | 对照 gravel 和 boulder。岸上与水下共用 riverColor，模型见 geology/boulders.js，实例位置和碰撞沿用 Worker。 | `lod` `stage5` `build` |
+| 85 草丛、草地风向、草根悬空、自然资产授权 | `wildlife/canopy.js:7 canopyMaterial` → `wildlife/canopy.js:66 canopy` → `flora.js:192 plant` | 对照 pasture 和 valley。草簇用图集第 4 号格，原始授权见 geology/terrain-licenses.txt，烘焙命令见 V12.1 文档。 | `stage5` `landforms-browser` |
 
 ## 复现点与观测方法
 

@@ -34,7 +34,7 @@ function surface(tile) {
 // One shared obliquely clipped mirror for the whole visible watershed.
 // Reflector handles rolled cameras and restores XR / shadow state. Its matrix
 // maps local XY coordinates on the mirror to homogeneous texture coordinates.
-export function createWater(scene,detail) {
+export function createWater(scene,detail,riverbed) {
   // A 64 KiB height atlas for devices without a planar reflection pass.
   // Even the coarsest terrain supplies a sample every 16 m. The 4096 m
   // period exceeds the widest visible diameter and matches the wave UVs.
@@ -59,6 +59,7 @@ export function createWater(scene,detail) {
   const tiles=new Map();
   const uniforms={
     ...T.UniformsUtils.clone(T.UniformsLib.fog),
+    ...riverbed,
     detail:{value:detail},relief:{value:relief},clock:{value:0},offset:{value:new T.Vector2()},
     sunlight:{value:new T.Vector3()},night:{value:0},storm:scene.userData.atmosphere.storm,
     reflected:mirror.material.uniforms.tDiffuse,projection:mirror.material.uniforms.textureMatrix,
@@ -89,8 +90,8 @@ export function createWater(scene,detail) {
       varying vec3 climate,world;
       varying vec4 reflection;
       varying float bed;
-      uniform sampler2D detail,reflected,relief;
-      uniform float night,storm,clock,basin;
+      uniform sampler2D detail,reflected,relief,riverColor;
+      uniform float night,storm,clock,basin,geologyReady;
       uniform vec2 offset;
       uniform vec3 sunlight;
       uniform bool hasMirror;
@@ -116,7 +117,7 @@ export function createWater(scene,detail) {
         if(dist>=530. || ray.y>.68) return sky;
         float reach=14., cover=0., ridge=0.;
         for(int i=0;i<9;i++){
-          float h=texture2D(relief,(p+ray.xz*reach+8.)/4096.).r*255.;
+          float h=textureLod(relief,(p+ray.xz*reach+8.)/4096.,0.).r*255.;
           float hit=smoothstep(0.,1.8+.046*reach,h-max(.002,ray.y)*reach);
           float weight=(1.-cover)*hit;
           ridge+=weight*smoothstep(8.,120.,h);
@@ -159,6 +160,19 @@ export function createWater(scene,detail) {
         vec2 flow=(p+vec2(0.,clock*.42))/256.;
         float grain=texture2D(detail,flow/6.).r;
         vec3 shoal=vec3(.312,.399,.259)*(.71+.6*grain);
+        // Continue the shore projection from geology/surface.glsl across
+        // the waterline. Only displace the submerged part by refraction.
+        float shallows=(1.-smoothstep(.17,1.65,depth))*(1.-smoothstep(16.,82.,dist));
+        vec2 dx=dFdx(p),dy=dFdy(p);
+        if(shallows>0. && geologyReady>0.) {
+          vec2 warp=textureGrad(detail,p/4096.,dx/4096.,dy/4096.).xz-.5;
+          vec2 fine=textureGrad(detail,p/1024.,dx/1024.,dy/1024.).xz-.5;
+          vec2 bedUV=(p+warp*2.6+fine*.48+depth*(n*1.32-eye.xz*.31))*.75;
+          vec3 gravel=textureGrad(riverColor,bedUV,dx*.75,dy*.75).rgb;
+          vec3 mineral=mix(gravel,vec3(dot(gravel,vec3(.25,.65,.1))),.55);
+          vec3 silt=vec3(.027,.054,.041)+min(mineral,vec3(.39))*vec3(.48,.63,.56);
+          shoal=mix(shoal,silt,shallows*.97);
+        }
         vec3 body=mix(deep,shoal,transmittance);
         body*=mix(.42,1.,smoothstep(.01,.62,sunlight.y))*(1.-.54*storm);
         float foam=(1.-smoothstep(.02,.49,depth))*smoothstep(.1,.88,
@@ -169,6 +183,7 @@ export function createWater(scene,detail) {
         float lace=(1.-smoothstep(.015,.13,abs(line-.062)))*
           smoothstep(.32,.76,drift+.17*sin(36.*line-clock*2.7));
         foam=mix(foam,.27*foam+.64*lace,basin*(1.-storm));
+        foam*=1.-shallows*.66*(1.-storm);
         body*=1.+basin*(1.-smoothstep(.18,2.4,depth))*(drift-.5)*.37;
         body=mix(body,vec3(.83,.91,.9),foam);
         body=mix(body,mix(vec3(.14,.38,.49),vec3(.74,.84,1.),grain*.7+.25),climate.g*.91);

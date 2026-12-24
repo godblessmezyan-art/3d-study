@@ -21,9 +21,27 @@ export function canopyMaterial() {
       vec3 plant=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
       // Use periods dividing 4096 so moving the origin never jerks the stems.
       vec2 phase=(plant.xz+breeze.xy)*.09817477;
-      float gust=sin(phase.x*2.+phase.y*3.+breeze.z*1.49)+sin(phase.y*7.+breeze.z*2.05);
       float bend=max(0.,position.y);
-      transformed.xz+=vec2(.89,.41)*gust*bend*bend*(uv.y<.5 && uv.x>.333 ? .063:.008);
+      if(uv.y<.5 && uv.x>.333) {
+        // Adapted from beyond-fable GRASS_VERTEX (MIT, terrain-licenses.txt).
+        // Keep both long waves in world space, independent of clump yaw.
+        vec2 anchor=(modelMatrix*instanceMatrix[3]).xz+breeze.xy;
+        float t=breeze.z;
+        vec2 q=anchor*(6.2831853/4096.);
+        float wave=sin(dot(q,vec2(71.,33.))-t*2.1)*.55
+                  +sin(dot(q,vec2(25.,12.))-t*1.13+1.3)*.45;
+        float flutter=dot(q,vec2(463.,346.));
+        float jitter=sin(t*1.6+flutter)*.14+sin(t*2.4+flutter*2.)*.06;
+        float sway=(wave*.55+jitter)*bend*bend;
+        vec2 wind=vec2(.89,.41);
+        vec2 local=vec2(dot(normalize(instanceMatrix[0].xz),wind),
+                        dot(normalize(instanceMatrix[2].xz),wind));
+        transformed.xz+=local*sway*.34;
+        transformed.y-=abs(sway)*.085;
+      } else {
+        float gust=sin(phase.x*2.+phase.y*3.+breeze.z*1.49)+sin(phase.y*7.+breeze.z*2.05);
+        transformed.xz+=vec2(.89,.41)*gust*bend*bend*.008;
+      }
     `);
     shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
       #include <color_vertex>
@@ -83,10 +101,13 @@ export function canopy(name,lod,variant) {
     const up=new V(-s*d,Math.cos(tilt),c*d).multiplyScalar(h);
     const start=positions.length/3;
     for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
-      const point=center.clone().addScaledVector(right,x*(y>0?taper:1)).addScaledVector(up,y);
+      // Narrow the roots rather than leaving a long straight edge across
+      // the soil when looking down on several cards at a grazing angle.
+      const width=y>0?taper:(grass?.61:1);
+      const point=center.clone().addScaledVector(right,x*width).addScaledVector(up,y);
       const normal=grass?new V(c*x,.92,s*x).normalize():
         new V(point.x,Math.max(.06,point.y-(spruce?.34:.48)),point.z).normalize();
-      vertex(point,normal,tint,shade*(y<0?(grass?.31:.57):1.29),cell,.5+x*.5,.5+y*.5);
+      vertex(point,normal,tint,shade*(y<0?(grass?.39:.57):1.29),cell,.5+x*.5,.5+y*.5);
     }
     indices.push(start,start+1,start+2,start+2,start+1,start+3);
   }
@@ -175,10 +196,14 @@ export function canopy(name,lod,variant) {
     }
   } else if(grass) {
     const straw=new T.Color(0xfffde4);
+    // A fan of three sprays shares a root. Compensate for the tilt at the
+    // base so the sprays meet even when seen from above.
     for(let i=0;i<(lod?3:6);i++) {
-      const a=2.4*i,d=i*.186;
-      const h=.4+random()*.28;
-      spray(i===2 && variant===1?5:4,new V(d*Math.cos(a),h-.19,d*Math.sin(a)),a,.39-random()*.78,.69,h,straw,1);
+      const a=2.4*i, root=lod?0:(i<3?-.34:.34);
+      const h=.51+random()*.38;
+      const tilt=.22+.29*random(), run=h*Math.sin(tilt);
+      const center=new V(root-run*Math.sin(a),h*Math.cos(tilt)-.14,run*Math.cos(a));
+      spray(i===2 && variant===1?5:4,center,a,tilt,.79,h,straw,1.2,1.18);
     }
   } else if(spruce) {
     const green=new T.Color(variant===1?0x7a945b:0x608264);

@@ -21,6 +21,13 @@ const [fx,fz]=process.env.FRAME_OLD_ATLAS==='1'?[-2189,-2261]:[frostX,frostZ];
 const frost=(x,y,z,a,b,c,fov=52,hour=9.6)=>mere(x+fx,y,z+fz,a+fx,b,c+fz,fov,hour);
 const east=offset=>[offset,221,0,offset+250,12,0,57,9.6];
 const cameras={
+  // Saintlight terrain, V12.1. Survey in world space, with the same
+  // ground height, lens and look direction across material revisions.
+  gravel:mere(81.3,2.11,111.8,75.33,-1.09,103.78,76,8.6),
+  boulder:mere(-353,32.05,1444,-362.55,29.6,1441.04,76,8.6),
+  pasture:mere(-194,12.93,-962,-198.53,9.95,-970.92,76,8.6),
+  range:mere(-325,207,1510,-575,154,1344,57,8.6),
+  prairie:mere(-192,78,-960,-48,-6,-1100,57,8.6),
   honey:mere(336.4,6.82,359.12,333.08,6.17,364,48,9.6),
   barrel:mere(336.2,6.88,369.5,333.03,6.22,364,45,9.6),
   noticeboard:mere(235.94,18.55,306.08,233,18.28,301.4,48,9.6),

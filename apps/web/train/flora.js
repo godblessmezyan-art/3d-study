@@ -3,6 +3,7 @@ import { rushes } from './wildlife/rushes.js';
 import { hill } from './heritage/hill.js';
 import { hash, SIZE, WATER } from './land.js';
 import {canopy, canopyMaterial, treeTint} from './wildlife/canopy.js';
+import {boulders} from './geology/boulders.js';
 
 const olive=new T.Color(0x4f6c38), lime=new T.Color(0xb1b85f);
 const fir=new T.Color(0x285246), newGrowth=new T.Color(0x718337);
@@ -14,16 +15,14 @@ function groveTint(color,name,hue) {
   return color.lerpColors(olive,lime,hue*.88);
 }
 
-// Flatten and fracture each clast along a different bedding plane. Keep
-// the lower volume intact so even steep slopes cut a natural silhouette.
+// Shared, indexed Blender reductions. No change to the worker's scatter,
+// transforms, collision radii or the number of batches per tile.
 function boulder(lod,variant) {
-  const g=new T.IcosahedronGeometry(.53,2-lod);
-  const v=g.attributes.position;
-  for(let i=0;i<v.count;i++){
-    const x=v.getX(i), y=v.getY(i), z=v.getZ(i);
-    const rough=1+.135*Math.sin(11*x+7*z+3*variant)*Math.cos(y*13-z*4);
-    v.setXYZ(i,(x+.19*y)*rough,Math.min(.38,y*rough+.14*x)*.84,z*rough*(variant?.87:1.05));
-  }
+  const [positions,tint,indices]=boulders[variant][lod];
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions.map(v=>v/10000),3));
+  g.setAttribute('color',new T.Uint8BufferAttribute(tint,3,true));
+  g.setIndex(indices);
   g.computeVertexNormals();
   return g;
 }
@@ -67,29 +66,40 @@ function wildflowers(variant,drift=false,distant=false) {
 }
 
 function stoneMaterial(crag,valley) {
-  const m=new T.MeshStandardMaterial({color:0x928e83,roughness:.93});
+  const m=new T.MeshStandardMaterial({color:0xaba69e,vertexColors:true,roughness:.93});
   if(crag) m.onBeforeCompile=shader=>{
-    shader.uniforms.stone={value:crag};
+    shader.uniforms.stone=crag.color;
+    shader.uniforms.stoneXYH=crag.relief;
+    shader.uniforms.stoneReady=crag.ready;
     shader.uniforms.valley=valley;
     shader.vertexShader='varying vec3 vStone, vSlope; varying float vBank;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      vStone=position*.29+instanceMatrix[3].xyz*.23;
-      vSlope=normal;
       vec3 site=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+      vStone=site*.5;
+      vSlope=inverseTransformDirection(transformedNormal,viewMatrix);
       vBank=site.y-(${WATER.toFixed(2)});
     `);
-    shader.fragmentShader='uniform sampler2D stone; uniform float valley; varying vec3 vStone,vSlope; varying float vBank;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform sampler2D stone,stoneXYH; uniform float valley,stoneReady; varying vec3 vStone,vSlope; varying float vBank;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
-        vec3 w=vSlope*vSlope;
-        vec3 rock=texture2D(stone,vStone.zy).rgb*w.x
-                 +texture2D(stone,vStone.xz).rgb*w.y
-                 +texture2D(stone,vStone.xy).rgb*w.z;
-        diffuseColor.rgb*=clamp(vec3(dot(rock,vec3(2.3,5.2,1.5))),.38,1.5);
-        float wetBank=valley*(1.-smoothstep(.02,.63,vBank+rock.g*.51));
+        vec3 w=vSlope*vSlope; w*=w;
+        w/=max(.0001,dot(w,vec3(1.)));
+        vec4 rock=texture2D(stone,vStone.zy)*w.x
+                 +texture2D(stone,vStone.xz)*w.y
+                 +texture2D(stone,vStone.xy)*w.z;
+        float grain=clamp(dot(rock.rgb,vec3(1.45,4.23,.62)),.14,1.9);
+        float wetBank=1.-smoothstep(.07,.58+.17*valley,vBank+.23*(grain-1.));
+        diffuseColor.rgb*=mix(1.,grain,stoneReady)*mix(.57,1.,smoothstep(-.05,.65,vSlope.y));
         diffuseColor.rgb*=mix(vec3(1.),vec3(.41,.48,.53),wetBank);
       `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.24,wetBank);`);
+        roughnessFactor=mix(mix(roughnessFactor,rock.a,stoneReady),.24,wetBank);
+      `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        vec2 x=texture2D(stoneXYH,vStone.zy).rg-.5;
+        vec2 y=texture2D(stoneXYH,vStone.xz).rg-.5;
+        vec2 z=texture2D(stoneXYH,vStone.xy).rg-.5;
+        vec3 g=vec3(0.,x.yx)*w.x+vec3(y.x,0.,y.y)*w.y+vec3(z,0.)*w.z;
+        vec3 bump=mat3(viewMatrix)*g;
+        normal=normalize(normal+stoneReady*2.75*(bump-normal*dot(normal,bump)));`);
   };
   return m;
 }
@@ -172,7 +182,7 @@ export function createFlora(crag,valley={value:0}) {
     const key=name+lod+variant;
     if (!geometry.has(key)) {
       const shape=cutout?canopy(name,lod,variant):
-        name==='shingle'?new T.IcosahedronGeometry(.52,0).scale(1,.59,.83):
+        name==='shingle'?boulder(2,variant).scale(.93,.58,.84):
         name==='flowers'||name==='blossom'?wildflowers(variant,name==='blossom',lod>0 && name==='blossom'):
         name==='rocks'?boulder(lod,variant):name==='reeds'?rushes(lod,variant):palmShape(lod);
       geometry.set(key,shape);
@@ -206,13 +216,13 @@ export function createFlora(crag,valley={value:0}) {
       const breadth=tree ? .87+(yaw%1)*.49 : grass?1.18+(yaw%1)*1.47:name==='grass'?1.47:1;
       const depth=tree ? 1.07+(yaw%1)*.15:breadth;
       transform.rotation.set(0,yaw,tree?(yaw%1-.5)*(column?.047:.12):0);
-      if(stone) {
+      if(stone || (name==='grass' && tile.normals)) {
         const stride=2<<tile.lod;
         const vertex=Math.round(x/stride)+(1+SIZE/stride)*Math.round(z/stride);
         normal.fromArray(tile.normals,vertex*3).normalize();
         transform.quaternion.setFromUnitVectors(up,normal);
         transform.rotateY(yaw);
-        transform.position.addScaledVector(normal,(name==='shingle'?-.047:-.129)*size);
+        if(stone) transform.position.addScaledVector(normal,(name==='shingle'?-.047:-.129)*size);
       }
       transform.scale.set(size*breadth,size*(.77+hue*.39),size*depth);
       transform.updateMatrix();
