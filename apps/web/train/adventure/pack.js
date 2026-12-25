@@ -2,7 +2,7 @@ import './pack.css';
 import {weaponFor} from '../combat/armory.js';
 import {icon} from '../icons.js';
 import {carried} from './economy.js';
-import {vehicles,trainPaint,formatDistance} from './fleet.js';
+import {vehicles,groundVehicle,trainPaint,formatDistance} from './fleet.js';
 import {enamel,itemArt,vehicleArt} from './pack-art.js';
 
 const $=id=>document.getElementById(id);
@@ -61,7 +61,8 @@ function fleetPage(fleet,model,paint,canSwitch,motion,train) {
   const {active,metres}=fleet.data;
   const current=trainPaint(train.paint)||trainPaint(fleet.data.paint);
   const choices=vehicles.map(v=>{
-    const status=v.id===active?'当前载具':fleet.owns(v)?'已收藏':icon('lock')+'未解锁';
+    const status=v.id===motion.body.mount?'驾驶中':v.id===fleet.data.ground?'已选用':
+      v.id===active?'当前列车':fleet.owns(v)?'已收藏':icon('lock')+'未解锁';
     return `<button data-model="${v.id}" id="vehicle-${v.id}" aria-pressed="${model===v}">
       ${vehicleArt(v.id,current?.swatch)}<strong>${v.name}</strong><small>${status}</small></button>`;
   }).join('');
@@ -69,14 +70,26 @@ function fleetPage(fleet,model,paint,canSwitch,motion,train) {
   const list=`<section class="fleet-list">${choices}<div class="fleet-log">
     <small>累计航程</small><strong id="flight-metres">${formatDistance(metres)}</strong>
     ${meter(metres,progress?.metres||1)}
-    ${button('pack-hangar','空战机库 · Y',motion.body.mode==='field','primary')}
     <span>${progress?'飞满 '+formatDistance(progress.metres)+' 解锁「'+progress.name+'」':'列车涂装已集齐'}</span>
+    ${button('pack-hangar','空战机库 · Y',motion.body.mode==='field')}
   </div></section>`;
   const preview=`<div class="fleet-preview">${vehicleArt(model.id,paint?.swatch)}</div>
     <div class="fleet-title"><h3>${model.name}</h3><small>${model.type}</small></div>`;
   if(!fleet.owns(model))return list+`<section class="fleet-detail mystery">${preview}
     <p>守夜人说，云海深处有一圈青色的光。它悬停在星辰之间，下一秒就越过了整座山脉。</p>
     <div class="pack-actions">${button('vehicle-locked',icon('lock')+'解锁条件　？？？',true)}</div></section>`;
+  if(model.ground) {
+    const field=motion.body.mode==='field',riding=motion.body.mount===model.id;
+    const selected=model.id===fleet.data.ground;
+    const label=field?riding?'收起载具':motion.body.mount?'换乘'+model.name:'驾驶'+model.name:
+      selected?'已设为快捷载具':'设为快捷载具';
+    return list+`<section class="fleet-detail">${preview}
+      <div class="ride-stats"><span>巡航 <b>${model.speed}</b> m/s</span><span>加速 <b>${model.boost}</b> m/s</span>
+        <span>跳高 <b>${(model.jump**2/33).toFixed(1)}</b> m</span></div>
+      <p>${model.description}可在水面通行，不消耗精力。</p>
+      <small>户外按 Z 或点载具按钮上下车。按住 Shift 或将摇杆推至外圈加速。</small>
+      <div class="pack-actions">${button('ride-vehicle',label,field?!motion.onFoot: selected,'primary')}</div></section>`;
+  }
   const paints=(model.paints||[]).map(p=>`<button data-paint="${p.id}" id="paint-${p.id}" aria-pressed="${paint===p}">
     <i style="background:${p.swatch}"></i>${p.name}
     <small>${!fleet.unlocked(model,p)?formatDistance(p.metres):p.id===fleet.data.paint?(canSwitch?'已装备':'个人选择'):'已解锁'}</small></button>`).join('');
@@ -123,13 +136,33 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     release();
     page=next;
     const {fleet}=world().adventure;
-    model=vehicles.find(v=>v.id===fleet.data.active);
+    model=vehicles.find(v=>v.id===(world().motion.body.mount||fleet.data.active));
     paint=trainPaint(fleet.data.paint);
     filter=0;
     render();
     if(!panel.open)panel.showModal();
     panel.scrollTop=0;
     $(page+'-tab').focus({preventScroll:true});
+  }
+  function ride(id) {
+    const {motion,adventure:{fleet,inventory}}=world();
+    const v=groundVehicle(id??motion.body.mount??fleet.data.ground);
+    const feedback=text=>panel.open?render(text):notice(text);
+    if(!v||!fleet.owns(v))return;
+    if(motion.body.mode!=='field') {
+      if(fleet.equip(v.id))render('已选用'+v.name+'，下车落地后即可召唤');
+      return;
+    }
+    if(life.rest||life.pending||!motion.onFoot)return feedback('请在户外站稳后使用载具');
+    if(combat.armed)return feedback('请先结束战斗并收起武器');
+    const stow=motion.body.mount===v.id;
+    if(!motion.mount(stow?null:v.id))return feedback('请到户外开阔处召唤载具');
+    if(!stow && inventory.zoom)inventory.use('glass');
+    if(!stow && fleet.data.ground!==v.id)fleet.equip(v.id);
+    if(panel.open)panel.close();
+    life.sendState(true);
+    audio.effect('lamp',!stow);
+    notice(stow?'已收起'+v.name:v.name+' · '+(matchMedia('(pointer:coarse)').matches?'摇杆外圈加速':'Shift 加速，Z 收起'));
   }
   function use(key) {
     const {inventory}=world().adventure;
@@ -151,6 +184,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     }
     audio.effect('lamp',true);
     if(key==='glass') {
+      if(inventory.zoom && world().motion.body.mount)world().motion.mount(null);
       panel.close();
       return notice(inventory.zoom?'远望镜　·　2.8 倍':'已收起远望镜');
     }
@@ -175,6 +209,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       paint=model.paints?.find(p=>p.id===fleet.data.paint)||model.paints?.[0];
     } else if(dataset.paint)paint=model.paints.find(p=>p.id===dataset.paint);
     else if(id==='use-item')return use(item);
+    else if(id==='ride-vehicle')return ride(model.id);
     else if(id==='equip-vehicle') {
       if(canSwitch() && fleet.equip(model.id,paint?.id)) {
         audio.effect('lamp',true);
@@ -198,6 +233,15 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     const {adventure,motion}=world();
     const {fleet,inventory}=adventure,{data}=inventory;
     const pilot=canSwitch();
+    const toggle=$('ride-toggle'),b=motion.body;
+    toggle.hidden=!motion.onFoot||!!life.rest||combat.armed||!!world().rooms.inside(motion.location());
+    if(!toggle.hidden) {
+      const v=groundVehicle(b.mount||fleet.data.ground);
+      const title=b.mount?'收起'+v.name:v.name;
+      if(toggle.firstElementChild.textContent!==title)toggle.firstElementChild.textContent=title;
+      const speed=b.mount?Math.round(b.speed*3.6)+' km/h':'';
+      if($('ride-speed').textContent!==speed)$('ride-speed').textContent=speed;
+    }
     if(pilot)train.paint=fleet.data.paint;
     const source=life.shared?client.room+'/'+life.cabin.pilot:'solo';
     const earned=fleet.record(train.odometer,source,!life.me.vehicleId&&motion.body.mode!=='field' && (!life.shared||client.connected));
@@ -222,7 +266,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     if(life.rest) {panel.close();return;}
     if(viewedWeapon!==inventory.weapon && page==='items')render(inventory.weapon?'已装备「'+weaponFor(inventory.weapon).name+'」':'武器已卸下');
     if(page==='fleet') {
-      const control=[pilot,train.paint,train.landed,motion.body.mode,motion.onFoot,motion.canBoard].join('/');
+      const control=[pilot,train.paint,train.landed,motion.body.mode,motion.onFoot,motion.canBoard,b.mount].join('/');
       if(lastControl!==control){lastControl=control;render(message.textContent);}
       const log=$('flight-metres'),distance=formatDistance(fleet.data.metres);
       if(log.textContent!==distance) {
@@ -232,5 +276,6 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       }
     }
   }
-  return {open,update,stow(){if(world().adventure.inventory.zoom){use('glass');return true;}}};
+  $('ride-toggle').onclick=()=>ride();
+  return {open,update,ride,stow(){if(world().adventure.inventory.zoom){use('glass');return true;}}};
 }

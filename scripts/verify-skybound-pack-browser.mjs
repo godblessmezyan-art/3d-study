@@ -32,6 +32,41 @@ async function shot(p,id) {
     .map(n=>n.id||n.className));
   assert.deepEqual(overflow,[],id+' width');
 }
+async function movingJumps(p) {
+  const input=await p.context().newCDPSession(p);
+  const touch=(type,...touchPoints)=>input.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const point=async(selector,id,ratio=.5)=>{
+    const {x,y,width,height}=await p.locator(selector).boundingBox();
+    return {id,x:x+width/2,y:y+height*ratio};
+  };
+  await p.evaluate(()=>{journey.settings.reduced=true;journey.go('walk');});
+  await p.waitForSelector('#joystick');
+  for(const mode of ['walk','field','bike','mech']) {
+    if(mode==='field')await p.evaluate(()=>{
+      journey.go('field');
+      journey.motion.restore({x:0,z:24,y:0,yaw:0,pitch:0});
+    });
+    if(mode==='bike'||mode==='mech') {
+      await p.tap('#pack-open');
+      await p.tap('#fleet-tab');
+      await p.tap('#vehicle-'+mode);
+      await p.tap('#ride-vehicle');
+      await p.waitForFunction(id=>journey.motion.body.mount===id,mode);
+    }
+    const stick=await point('#joystick',1,.22),jump=await point('#jump',2);
+    await touch('touchStart',stick);
+    await p.waitForFunction(()=>journey.motion.body.speed>0);
+    const before=await p.evaluate(()=>journey.motion.body.z);
+    await touch('touchStart',stick,jump);
+    await p.waitForFunction(()=>!journey.motion.body.grounded && journey.motion.body.verticalVelocity>0,null,{timeout:2500});
+    await touch('touchEnd',jump);
+    await p.waitForFunction(z=>journey.motion.body.z<z && journey.motion.stick.y<0 && !journey.motion.body.grounded,before,{timeout:2500});
+    await touch('touchEnd');
+    await p.waitForFunction(()=>journey.motion.body.grounded && !journey.motion.stick.y);
+  }
+  await input.detach();
+  console.log('Two-finger joystick + jump, independent releases in coach, on foot, bike and mech OK');
+}
 async function readHere(p,touch=false) {
   const press=s=>touch?p.tap(s):p.click(s);
   const position=()=>p.evaluate(()=>{
@@ -127,9 +162,48 @@ try {
   await p.waitForFunction(()=>journey.motion.body.mode==='field' && !journey.motion.transitioning);
   await key('i');
   await readHere(p);
+  await key('z');
+  await p.waitForFunction(()=>journey.motion.body.mount==='bike');
   await key('k');
+  await click('vehicle-mech');
+  await shot(p,'mech');
+  await click('ride-vehicle');
+  await p.waitForFunction(()=>journey.motion.body.mount==='mech');
+  await key('Space');
+  await p.waitForFunction(()=>journey.motion.body.y-journey.motion.body.floorY>3);
+  await p.waitForFunction(()=>journey.motion.onFoot);
+  await key('z');
+  assert.equal(await p.evaluate(()=>journey.motion.body.mount),null);
+  await key('z');
+  assert.equal(await p.evaluate(()=>journey.motion.body.mount),'mech');
+  await key('k');
+  await click('vehicle-train');
   await click('pack-board');
   await p.waitForFunction(()=>journey.motion.body.mode==='walk' && !journey.motion.transitioning);
+  assert.equal(await p.evaluate(()=>journey.motion.body.mount),null);
+  // Use a hillside to check that the full models are rendered away from the train.
+  await p.evaluate(()=>{
+    journey.settings.reduced=true;
+    journey.go('field');
+    journey.motion.restore({x:315,z:46,y:80,yaw:1.2,pitch:0});
+  });
+  await key('z');
+  await p.waitForFunction(()=>journey.world.rides().local==='mech');
+  await p.waitForTimeout(700);
+  await shot(p,'mech-field');
+  await key('k');
+  await click('vehicle-bike');
+  await click('ride-vehicle');
+  await p.waitForFunction(()=>journey.world.rides().local==='bike');
+  await p.evaluate(()=>journey.motion.drag(1.22,0));
+  await p.waitForTimeout(400);
+  await shot(p,'bike-field');
+  await key('v');
+  await p.waitForSelector('#train.armed');
+  assert.equal(await p.evaluate(()=>journey.motion.body.mount),null);
+  await key('z');
+  assert.equal(await p.evaluate(()=>journey.motion.body.mount),null);
+  console.log('Ground vehicle pickup, high jump, quick recall, boarding, terrain models and combat separation OK');
   console.log('Desktop pack, market, lamp, zoom, real flight unlock, paint switch, reload and disembark/board OK');
   await p.close();
 
@@ -161,11 +235,19 @@ try {
   await m.setViewportSize({width:320,height:568});
   await tap('vehicle-train');
   await shot(m,'narrow');
+  await tap('vehicle-mech');
+  await shot(m,'narrow-mech');
+  assert.ok(await m.evaluate(()=>document.querySelector('#ride-vehicle').getBoundingClientRect().bottom<=
+    document.querySelector('#pack').getBoundingClientRect().bottom));
+  await tap('ride-vehicle');
+  assert.equal(await m.evaluate(()=>journey.world.adventure.fleet.data.ground),'mech');
   await tap('items-tab');
   await shot(m,'narrow-items');
   await readHere(m,true);
   await m.route('**/digital-study/api/books',route=>route.fulfill({json:[]}));
   await m.reload({waitUntil:'domcontentloaded'});
+  await m.waitForSelector('#train.rendered');
+  assert.equal(await m.evaluate(()=>journey.world.adventure.fleet.data.ground),'mech');
   await tap('pack-open');
   await tap('item-book');
   await tap('use-item');
@@ -173,6 +255,7 @@ try {
   assert.equal(await m.innerText('.tr-body article h1'),'最后一张车票');
   await m.tap('.tr-reader [data-leave]:visible');
   assert.ok(!await m.evaluate(()=>document.querySelector('#train').inert));
+  await movingJumps(m);
   assert.deepEqual(errors,[]);
   console.log('Mobile touch controls, tea, zoom, locked livery and UFO preview, 320px layout OK');
 } finally {await browser.close();}

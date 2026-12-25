@@ -10,6 +10,7 @@ import {newCabin,newRider,advanceClock,interactCabin,places,unanimous,stand} fro
 import {createAirRoom} from './vehicle/room.js';
 import {flightSnapshot,hoverFlight} from './snapshots.js';
 import {sprintSpeed,teaMultiplier} from './vitals.js';
+import {groundVehicle} from './adventure/fleet.js';
 
 const DEFAULT_ENDPOINT = '/train-multiplayer';
 
@@ -366,11 +367,14 @@ function sanitizeState(value,me) {
   } else if(!['walk','field','door','view'].includes(mode))return null;
   if(mode!=='field' && (Math.abs(x)>3.9 || y<0 || y>4 || z< -9 || z>10))return null;
   const moving=mode==='walk'||mode==='field';
-  const speed=moving && Number.isFinite(value.speed)?Math.max(0,Math.min(sprintSpeed*teaMultiplier,value.speed)):0;
   const dropping=mode==='field' && value.grounded===false && value.dropping===true;
+  const ride=mode==='field' && !dropping && !me.place && !me.rest ? groundVehicle(value.mount) : null;
+  const limit=ride?.boost??sprintSpeed*teaMultiplier;
+  const speed=moving && Number.isFinite(value.speed)?Math.max(0,Math.min(limit,value.speed)):0;
   return {mode,x,y,z,yaw,pitch:Math.max(-1.5,Math.min(1.5,pitch)),speed,place:me.place,rest:me.rest,
+    ...(ride && {mount:ride.id,mountYaw:Number.isFinite(value.mountYaw)?value.mountYaw:yaw}),
     passing:mode==='walk' && value.passing===true,
     ...(dropping && {dropping,gliding:value.gliding===true,
       verticalVelocity:Number.isFinite(value.verticalVelocity)?Math.max(-30,Math.min(0,value.verticalVelocity)):0}),
-    grounded:!moving||value.grounded!==false,running:!dropping && speed>0 && value.running===true};
+    grounded:!moving||value.grounded!==false,running:!ride && !dropping && speed>0 && value.running===true};
 }

@@ -5,6 +5,7 @@ import {terminals,ferry,deck} from './valley/plan.js';
 
 import {places,cabinFloor,aislePoint} from './cabin.js';
 import {createVitals,sprintSpeed,cabinSprintSpeed,teaMultiplier} from './vitals.js';
+import {groundVehicle} from './adventure/fleet.js';
 
 import {coachBlocks} from './combat/collision.js';
 const presets = {
@@ -25,7 +26,7 @@ const pairedYaw=()=>globalThis.innerWidth<globalThis.innerHeight?1.49:1.29;
 export function createMovement(t, coach, terrain) {
   const body = {
     x:0,y:0,z:0,yaw:0,pitch:0,fov:0,mode:'seat',walking:false,door:false,
-    grounded:true,running:false,speed:0,verticalVelocity:0,
+    grounded:true,running:false,speed:0,verticalVelocity:0,mount:null,
   };
   const eye = { ...body };
   const vitals=createVitals(body);
@@ -50,6 +51,26 @@ export function createMovement(t, coach, terrain) {
   function hitsCoach(x,z) {
     if(!t.landed && body.y<-.5)return false;
     return coachBlocks(x,z);
+  }
+  function rideClear(x,z,v) {
+    const p=absolute(x,z);
+    return terrain.roomHeight?.(p.x,p.z)==null &&
+      !hitsCoach(x-Math.sign(x)*v.margin,z) &&
+      !(terrain.rideBlocked??terrain.blocked)(p.x,p.z,v.margin);
+  }
+  function mount(id) {
+    const b=body;
+    if(id!=null) {
+      const v=groundVehicle(id);
+      if(!v || b.mode!=='field' || !b.grounded || b.dropping || path.length || crossing ||
+        b.combat || b.immobilized || terrain.magic?.lift()>0 ||
+        !rideClear(b.x,b.z,v))return false;
+    }
+    b.mount=id??null;
+    b.mountYaw=b.yaw;
+    b.speed=0;
+    b.walking=b.running=false;
+    return true;
   }
   // A door can open over a house or tree. Drift toward open ground instead
   // of dropping through the roof or teleporting into a locked room.
@@ -97,6 +118,7 @@ export function createMovement(t, coach, terrain) {
   function embark() {
     const from=pier();
     if(from<0) return false;
+    mount(null);
     clear();
     crossing={from,elapsed:0};
     return true;
@@ -119,7 +141,7 @@ export function createMovement(t, coach, terrain) {
     if(mode==='lounge' && x>0 && z<0 && paired)yaw=pairedYaw();
     body.place=place;
     Object.assign(body,{x,y,z,yaw,pitch,fov,mode,grounded:true,walking:false,running:false,speed:0,
-      dropping:false,gliding:false,verticalVelocity:0});
+      dropping:false,gliding:false,verticalVelocity:0,mount:null});
     body.floorY=y;
   };
   set('seat',presets.seat,'desk');
@@ -182,7 +204,7 @@ export function createMovement(t, coach, terrain) {
       const p=absolute(body.x,body.z);
       if(terrain.roomHeight?.(p.x,p.z)!=null)return false;
     }
-    body.verticalVelocity = body.mode === 'field' ? 5.6 : 3.8;
+    body.verticalVelocity = groundVehicle(body.mount)?.jump ?? (body.mode === 'field' ? 5.6 : 3.8);
     body.grounded = false;
     return true;
   }
@@ -244,18 +266,29 @@ export function createMovement(t, coach, terrain) {
     const dx = +keys.has('KeyD')-keys.has('KeyA')+stick.x;
     const dz = +keys.has('KeyS')-keys.has('KeyW')+stick.y;
     if (!dx && !dz) return false;
-    const running = b.grounded && !b.exhausted && b.stamina>0 &&
-      (keys.has('ShiftLeft') || keys.has('ShiftRight') || !!stick.running);
+    const vehicle=groundVehicle(b.mount);
+    const fast=keys.has('ShiftLeft') || keys.has('ShiftRight') || !!stick.running;
+    const running = !vehicle && b.grounded && !b.exhausted && b.stamina>0 && fast;
     const soaring=out&&terrain.magic?.lift()>0;
-    const speed = soaring?10:b.dropping ? (b.gliding?9:6) : running ?
+    const speed = vehicle?(fast?vehicle.boost:vehicle.speed):soaring?10:b.dropping ? (b.gliding?9:6) : running ?
       (out?sprintSpeed:cabinSprintSpeed)*(boost?.tea>0?teaMultiplier:1) :
       (out?3.95:2.12)*(boost?.pear>0?1.2:1);
     const scale = speed*dt/Math.max(1,Math.hypot(dx,dz));
     const x = b.x+scale*(dx*Math.cos(b.yaw)+dz*Math.sin(b.yaw));
     const z = b.z+scale*(dz*Math.cos(b.yaw)-dx*Math.sin(b.yaw));
+    let lastFloor=b.floorY;
     function canStand(x,z) {
       if (out) {
         if (hitsCoach(x,z))return false;
+        if(vehicle) {
+          // Check the slope of each short step. Frame time must never turn
+          // a cliff into a ramp at high road speeds.
+          const next=height(x,z),rise=next-lastFloor;
+          const span=Math.hypot(x-b.x,z-b.z);
+          if(rise>.38+span*1.3 || rise< -1.15-span*1.3 || !rideClear(x,z,vehicle))return false;
+          lastFloor=next;
+          return true;
+        }
         const p = absolute(x,z);
         if(b.combat && terrain.combatBlocked?.(absolute(b.x,b.z),p))return false;
         // Do not snap a walker to the valley floor past a cliff or a floating rim.
@@ -275,11 +308,19 @@ export function createMovement(t, coach, terrain) {
     const steps=Math.max(1,Math.ceil(Math.hypot(x-ox,z-oz)/(out?.32:.15)));
     for(let i=0;i<steps;i++) {
       const nextX=b.x+(x-ox)/steps,nextZ=b.z+(z-oz)/steps;
-      if(canStand(nextX,b.z)) b.x=nextX;
-      if(canStand(b.x,nextZ)) b.z=nextZ;
+      if(nextX!==b.x && canStand(nextX,b.z)) b.x=nextX;
+      if(nextZ!==b.z && canStand(b.x,nextZ)) b.z=nextZ;
     }
-    b.floorY = out ? height(b.x,b.z) : b.floorY;
+    b.floorY = vehicle?lastFloor:out ? height(b.x,b.z) : b.floorY;
     const dist=Math.hypot(b.x-ox,b.z-oz);
+    if(vehicle) {
+      if(b.grounded || b.y<=lastFloor) {
+        b.y=lastFloor;
+        b.grounded=true;
+        b.verticalVelocity=0;
+      }
+      if(dist>1e-5)b.mountYaw=Math.atan2(ox-b.x,oz-b.z);
+    }
     if(b.grounded)step+=dist*(running?1.65:3.3);
     b.speed = dist / Math.max(dt, 1/120);
     b.running = dist > 1e-5 && running;
@@ -287,6 +328,7 @@ export function createMovement(t, coach, terrain) {
   }
   function update(dt, pose, reduced, peer=null,boost=null) {
     const b = body;
+    if(b.mount && (b.combat || b.mode!=='field' || terrain.magic?.lift()>0))mount(null);
     if(reduced) path.length=0;
     const pending = path.length;
     for(const door of doors) {
@@ -351,6 +393,7 @@ export function createMovement(t, coach, terrain) {
     } else {
       const waitForDoor=pending && doors.some(d=>crosses(d,eye.z,target.z) && d.gap<.55);
       // Keep the natural camera on the traveller at sprint and free-fall speeds.
+      if(b.mount)Object.assign(eye,{x:b.x,y:b.y,z:b.z});
       if(dropping && !pending)eye.y=b.y;
       const gap=Math.hypot(target.x-eye.x,target.z-eye.z,target.y-eye.y);
       const rate=target.slow || (!pending && b.mode==='bed')?4:pending?8:moved?20:10;
@@ -364,7 +407,7 @@ export function createMovement(t, coach, terrain) {
       if(pending && gap<.17) path.shift();
     }
     const close = pose.close;
-    const walkBob = b.walking ? .032*Math.sin(step*2) : 0;
+    const walkBob = b.walking && !b.mount ? .032*Math.sin(step*2) : 0;
     const ride = b.mode==='view' || b.mode==='field' ? 0 : Math.min(Math.abs(t.speed)/16,1);
     clock += dt;
     const bob = reduced ? 0 : walkBob + .008*Math.sin(clock*3.2)*ride;
@@ -379,7 +422,7 @@ export function createMovement(t, coach, terrain) {
       fov:math.lerp(eye.fov+(innerHeight>innerWidth && b.mode==='seat'?10:0)+(cab?Math.abs(t.speed)*.06:0),42,close),
     };
   }
-  return { body,eye,clear,go,update,drag,zoom,frameLandmark,jump,keys,stick,
+  return { body,eye,clear,go,update,drag,zoom,frameLandmark,jump,keys,stick,mount,
     embark,
     get atPier(){return pier()>=0;},
     get onFoot(){return body.mode==='field' && body.grounded && !crossing && !path.length;},
@@ -417,6 +460,8 @@ export function createMovement(t, coach, terrain) {
         body.gliding=body.dropping && !!state.gliding;
         body.verticalVelocity=body.dropping?state.verticalVelocity||0:0;
         body.y=body.dropping?y-t.y:body.floorY;
+        body.mount=null;
+        if(state.mount && mount(state.mount))body.mountYaw=wrap((state.mountYaw??yaw)-t.yaw);
       } else {
         if(body.mode==='walk')Object.assign(body,{x,y:2.73,z});
         body.yaw=yaw;

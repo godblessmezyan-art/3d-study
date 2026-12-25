@@ -1,5 +1,4 @@
 #train.airborne .hud,#train.airborne #reveal,#train #aero [hidden],#aero[hidden] {display:none!important}
-#train #pack-hangar,#pack #pack-hangar{grid-column:1/-1;padding:9px;margin:4px 0;border:1px solid #daaf6a;border-radius:7px;color:#ffdc96;background:#29534f}
 #air-panel,#aero{--ink:#091d29e8;--line:#97d4d450;--sun:#ffda94;color:#eef7ed;font:14px/1.45 system-ui,"Microsoft YaHei",sans-serif}
 #air-panel{position:fixed;max-height:90dvh;width:min(510px,94vw);padding:24px;border:1px solid #c59c63;border-radius:16px;background:radial-gradient(ellipse at top right,#235355,#0a2230 70%);box-shadow:0 16px 64px #030d1988;touch-action:pan-y;overscroll-behavior:contain}
 #air-panel::backdrop{background:#040f1bb0}

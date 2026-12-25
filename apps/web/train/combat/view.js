@@ -135,7 +135,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
   function camera(p,motion) {
     const {field,active,mine:f}=frame;
     const a=f?.action,fall=a?.kind==='down'||a?.kind==='revive';
-    const show=!!(field && (active||f?.drawn||a?.kind==='sheathe' && a.end>frame.now));
+    const show=!!(!motion.body.mount && field && (active||f?.drawn||a?.kind==='sheathe' && a.end>frame.now));
     local.root.visible=show;
     if(!show)return;
     const yaw=p.yaw,s=Math.sin(yaw),c=Math.cos(yaw);

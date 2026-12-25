@@ -1,3 +1,12 @@
+// Ground travel is personal, even when the train belongs to another pilot.
+const rides=[
+  {id:'bike',name:'魔导摩托',type:'疾驰型',speed:22,boost:36,jump:6.4,margin:.17,
+    description:'双轮符环在路面上蓄起风压。沿驿道长途疾驰，松开方向即可停车。'},
+  {id:'mech',name:'巨像机甲',type:'重装型',speed:15,boost:24,jump:10.5,margin:.54,
+    description:'双腿的魔导活塞能将重甲送上三米高空，适合在起伏的山野间探路。'},
+].map(v=>({...v,available:true,unlock:0,ground:true}));
+export const groundVehicle=id=>rides.find(v=>v.id===id);
+
 // Models own their variants. A teaser has no unlock rule and no usable variant.
 export const vehicles=[
   {id:'train',name:'苍穹列车',type:'空中列车',available:true,unlock:0,paints:[
@@ -6,12 +15,13 @@ export const vehicles=[
     {id:'indigo',name:'午夜星河',metres:5000,color:0x313d82,swatch:'#687acc'},
   ]},
   {id:'ufo',name:'UFO',type:'未知飞行物',available:false},
+  ...rides,
 ];
 export const trainPaint=id=>vehicles[0].paints.find(p=>p.id===id);
 export const formatDistance=m=>m<1000?Math.floor(m)+' m':(Math.floor(m/10)/100).toFixed(2)+' km';
 
 export function createFleet(saved,save,catalog=vehicles) {
-  const data={metres:0,owned:[],active:'train',paint:'jade'};
+  const data={metres:0,owned:[],active:'train',paint:'jade',ground:'bike'};
   if(Number.isFinite(saved?.metres) && saved.metres>=0 && saved.metres<=1e12)data.metres=saved.metres;
   const find=id=>catalog.find(v=>v.id===id);
   const owns=v=>!!v?.available && data.owned.includes(v.id);
@@ -31,6 +41,12 @@ export function createFleet(saved,save,catalog=vehicles) {
   function equip(model,paint,persist=true) {
     const v=find(model);
     if(!owns(v))return false;
+    if(v.ground) {
+      if(paint!=null)return false;
+      data.ground=model;
+      if(persist)save();
+      return true;
+    }
     const p=paint==null?v.paints?.[0]:v.paints?.find(p=>p.id===paint);
     if(v.paints?.length && !unlocked(v,p))return false;
     if(paint!=null && !p)return false;
@@ -39,7 +55,8 @@ export function createFleet(saved,save,catalog=vehicles) {
     if(persist)save();
     return true;
   }
-  equip(saved?.active,saved?.paint,false);
+  if(!find(saved?.active)?.ground)equip(saved?.active,saved?.paint,false);
+  if(find(saved?.ground)?.ground)equip(saved.ground,null,false);
 
   // Count only continuous intervals aboard the same pilot's train.
   let previous,source;

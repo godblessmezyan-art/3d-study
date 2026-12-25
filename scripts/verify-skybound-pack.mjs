@@ -4,7 +4,7 @@ import {saveKey,createAdventure,carried,quests,capacity} from '../apps/web/train
 import {createFleet,vehicles} from '../apps/web/train/adventure/fleet.js';
 import {createMovement} from '../apps/web/train/movement.js';
 import {createFlightControl,surface} from '../apps/web/train/navigation.js';
-import {flightSnapshot} from '../apps/web/train/snapshots.js';
+import {flightSnapshot,playerSnapshot} from '../apps/web/train/snapshots.js';
 
 const net=createNetwork(),storage={
   getItem(k){assert.equal(k,saveKey);return this.raw;},
@@ -71,7 +71,7 @@ for(const version of [1,2]) {
 
 let game=start({version:2,inventory:{pear:-5,tea:400,lantern:'x'},fleet:{metres:987,active:'ufo',owned:['ufo'],paint:'indigo'}});
 assert.deepEqual(game.inventory.data,{claimed:false,lantern:false,pear:0,tea:0});
-assert.deepEqual(game.fleet.data,{metres:987,active:'train',owned:['train'],paint:'jade'});
+assert.deepEqual(game.fleet.data,{metres:987,active:'train',owned:['train','bike','mech'],paint:'jade',ground:'bike'});
 assert.ok(!game.fleet.equip('train','ruby')&&!game.fleet.equip('ufo'));
 assert.ok(!game.fleet.collect('ufo')&&!game.fleet.collect('unknown'));
 const fly=(metres,source='solo',aboard=true)=>game.fleet.record(metres,source,aboard);
@@ -98,6 +98,12 @@ game.flush();
 game=start();
 assert.equal(game.fleet.data.metres,5015);
 assert.equal(game.fleet.data.paint,'indigo');
+assert.ok(game.fleet.equip('mech'));
+game=start();
+assert.equal(game.fleet.data.ground,'mech');
+assert.equal(game.fleet.data.active,'train');
+assert.equal(game.fleet.data.paint,'indigo');
+assert.equal(createFleet({ground:'ufo'},()=>{}).data.ground,'bike');
 assert.ok(game.fleet.equip('train','jade'));
 
 // Exercise model acquisition, switching and restoration with test-only entries.
@@ -137,4 +143,59 @@ motion.stick.running=true;
 assert.ok(Math.abs(measure({tea:5})-sprint*1.15)<1e-6);
 motion.clear();
 assert.ok(!motion.stick.running);
+assert.ok(!motion.mount('bike'));
+const t={...train,x:100,z:82,y:12,landed:true};
+let wall=Infinity,indoors=false;
+const field=createMovement(t,{obstacles:[]},{
+  blocked:(x,z,margin)=>Math.abs(x-wall)<.17+margin,
+  roomHeight:()=>indoors?12:null,
+});
+const b=field.body;
+field.go('field',true);
+indoors=true;
+assert.ok(!field.mount('mech'));
+indoors=false;
+assert.ok(!field.mount('ufo'));
+assert.ok(field.mount('bike'));
+b.yaw=-Math.PI/2;
+field.keys.add('KeyW');
+const tick=dt=>field.update(dt,{close:0},false,null,{tea:30,pear:30});
+tick(.1);
+assert.ok(Math.abs(b.speed-22)<1e-6);
+field.keys.add('ShiftLeft');
+tick(.15);
+assert.ok(Math.abs(b.speed-36)<1e-6 && b.stamina===100 && !b.running);
+assert.equal(field.eye.x,b.x);
+const snapshot=playerSnapshot(field);
+assert.equal(snapshot.mount,'bike');
+field.mount(null);
+field.restore(snapshot);
+assert.equal(b.mount,'bike');
+wall=snapshot.x+2;
+tick(.15);
+assert.ok(field.location().x<wall-.33 && field.location().x>snapshot.x);
+wall=Infinity;
+field.clear();
+assert.ok(field.mount('mech'));
+field.stick.y=-1;
+field.stick.running=true;
+tick(.08);
+assert.ok(Math.abs(b.speed-24)<1e-6 && b.stamina===100);
+field.clear();
+const startY=b.y;
+assert.ok(field.jump() && !field.mount('bike'));
+for(let i=0;i<16;i++)tick(.04);
+assert.ok(b.y-startY>3.3 && b.mount==='mech');
+for(let i=0;i<17;i++)tick(.04);
+assert.ok(b.grounded && b.health===100);
+b.combat=true;
+tick(.04);
+assert.equal(b.mount,null);
+assert.ok(!field.mount('bike'));
+b.combat=false;
+assert.ok(field.mount('mech'));
+field.go('walk',true);
+assert.equal(b.mount,null);
+assert.ok(!('mount' in playerSnapshot(field)));
+console.log('Ground vehicles OK: separate save, keyboard, stick, stamina, jump, collision, restore and dismount');
 console.log('Pack OK: migration, capacity, quests, trading, tools, timed movement, fleet unlock, model switching, paint and UFO lock');

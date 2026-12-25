@@ -150,6 +150,13 @@ try {
   back.send({type:'state',state:{mode:'field',x:train.x+4,y:10,z:train.z,grounded:true,speed:13.8,running:true}});
   const foot=await host.read('state',m=>m.state.mode==='field' && m.state.grounded);
   assert.ok(foot.state.speed>13.79 && foot.state.running);
+  for(const [mount,limit] of [['bike',36],['mech',24],['ufo',13.8]]) {
+    back.send({type:'state',state:{...foot.state,mount,speed:120}});
+    const {state:s}=await host.read('state',m=>m.state.mode==='field' && m.state.grounded);
+    assert.ok(Math.abs(s.speed-limit)<1e-6);
+    if(mount==='ufo')assert.ok(!s.mount);
+    else assert.ok(s.mount===mount && !s.running);
+  }
   back.send({type:'state',state});
   await host.read('life',m=>m.cabin.people.some(p=>p.id===resumed.id && !p.field));
   host.send({type:'state',state:{...aisle,mode:'seat',y:2},flight:pilotFrame});

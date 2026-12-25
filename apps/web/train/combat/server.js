@@ -141,6 +141,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
   }
   function move(peer,p,revision) {
     const f=roster.get(peer.id);
+    if(p.mount && (f.drawn || engaged(peer) || phase==='invite'))return false;
     if(!engaged(peer)) {
       if(f.warp){
         if(revision!==f.warp)return false;
@@ -428,6 +429,8 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     match++;
     members=[f,...others].map(g=>g.id);
     for(const member of group()) {
+      delete member.peer.state.mount;
+      delete member.peer.state.mountYaw;
       member.drawn=!!member.weapon;
       member.credit=member.travel=member.window=0;
     }
@@ -443,6 +446,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       m.seq>f.seq+1024 || (m.match!==match&&!switching))return;
     f.seq=m.seq;
     const action=m.action,a=peer.state;
+    if(a?.mount && !engaged(peer))return '请先收起地面载具';
     if(action==='free')return toggleFree(f,m.enabled);
     const joining=mode==='hunt'&&phase==='fight'&&!engaged(peer);
     if(action==='hunt' && wild && (phase==='peace'||joining)) {
@@ -467,7 +471,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     if(action==='invite' && phase==='peace' && now>=f.nextInvite) {
       f.nextInvite=now+2400;
       const foe=roster.get(m.target),b=foe?.peer.state,area=zone(a);
-      if(!foe || foe===f || foe.peer.rider.away || !modes[area] || zone(b)!==area ||
+      if(!foe || foe===f || foe.peer.rider.away || b?.mount || !modes[area] || zone(b)!==area ||
         !f.weapon || !foe.weapon || distance(a,b)<1 || distance(a,b)>modes[area].invite ||
         !valid(a,area)||!valid(b,area)||!world.clear(a,b))return '请双方装备武器，在同一片空地相距 1 至 '+(modes[area]?.invite||12)+' 米站好';
       f.free=foe.free=false;

@@ -100,6 +100,54 @@ const saucer=`<g stroke="#acdfd5" stroke-width="1.4">
   ${row(9,i=>`<circle cx="${136+20*i}" cy="${93-10*((i-4)/4)**2}" r="2.5" fill="#91fff1"/>`)}
   <ellipse cx="216" cy="112" rx="28" ry="4" fill="#91ffea"/>
 </g>`;
+const bike=`<g stroke="#f1ca80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="215" cy="150" rx="147" ry="7" fill="#061723" opacity=".46" stroke="none"/>
+  ${[122,310].map(x=>`<g transform="translate(${x} 109)">
+    <circle r="41" fill="#0f1927" stroke="#718893"/><circle r="31" fill="#113843" stroke-width="3"/>
+    ${row(8,i=>`<path d="M-3-28 5-6H-2Z" fill="url(#brass)" transform="rotate(${45*i})"/>`)}
+    <circle r="24" stroke="#78ffef" stroke-width="3" fill="none"/><circle r="13" fill="url(#jade)"/>
+  </g>`).join('')}
+  <path d="M100 74Q122 50 159 79L230 94 282 48 313 111 267 67 227 125H181L120 111 185 95Z" fill="#152636"/>
+  <path d="M307 109 268 36H241" fill="none" stroke-width="6"/>
+  <path d="M155 59Q175 74 209 64L225 78 196 89 145 65Z" fill="#502e2b"/>
+  <path d="M80 48 151 59 193 83 127 74Z M202 68Q223 39 261 55L271 86 219 117 176 90Z" fill="url(#jade)"/>
+  <path d="M290 59 245 79 194 96 215 113 258 103Z" fill="#075353"/>
+  <path d="M279 73 221 95 241 95Z" fill="#9cfff0" stroke="none"/>
+  <path d="M304 46 281 17 275 42Z" fill="#a6f8f5"/>
+  <path d="M265 47 294 37 321 64 281 71Z" fill="url(#jade)"/>
+  <path d="M299 47 315 64 302 61Z" fill="url(#flame)"/>
+  <path d="M193 111 117 94 98 80 175 87Z" fill="url(#brass)"/>
+  <path d="M108 86 22 78 112 93" fill="#78fff1" stroke="none"/>
+  <circle cx="198" cy="99" r="21" fill="#0d3942" stroke-width="4"/>
+  <circle cx="198" cy="99" r="15" stroke="#71ffed" fill="none"/>
+  <g transform="translate(198 99)">${star}</g>
+</g>`;
+const mech=`<g stroke="#edbf77" stroke-width="1.8" stroke-linejoin="round">
+  <ellipse cx="216" cy="162" rx="95" ry="7" fill="#071522" stroke="none" opacity=".5"/>
+  <path d="M183 44 174 20H192L198 44H234L240 20H258L249 44Z" fill="#253446"/>
+  <path d="M195 41 199 16 216 9 233 16 237 41 216 53Z" fill="#fff1c6"/>
+  <path d="M198 21 216 26 234 21 231 34 216 39 201 34Z" fill="#182535"/>
+  <path d="M204 28 216 31 228 28" stroke="#ffaf47" stroke-width="3" fill="none"/>
+  <path d="M211 12 216 3 221 12 216 25Z" fill="url(#oxblood)"/>
+  ${[1,-1].map(s=>`<g transform="translate(216 0) scale(${s} 1)">
+    <path d="M18 26 33 8 24 35 16 36Z" fill="url(#brass)"/>
+    <path d="M24 53 47 39 64 55 54 84 72 120 47 125 33 85Z" fill="#283441"/>
+    <path d="M25 58 36 32 67 37 82 63 63 69Z" fill="url(#oxblood)"/>
+    <path d="M27 47 36 32 67 37 77 55Z" fill="#ffe5b8"/>
+    <circle cx="54" cy="50" r="8" fill="url(#brass)"/>
+    <path d="M39 82 68 72 80 101 50 111Z" fill="url(#oxblood)"/>
+    <path d="M60 78 70 73 80 101 68 104Z" fill="#ffe9c4"/>
+    <path d="M5 90 29 88 39 147 7 147Z" fill="#242f41"/>
+    <path d="M3 96 30 85 35 109 10 114Z" fill="url(#oxblood)"/>
+    <path d="M10 119 40 114 45 148 8 148Z" fill="#f8deb2"/>
+    <path d="M10 116 32 110 37 122 19 130Z M10 147 44 145 54 159 8 159Z" fill="url(#oxblood)"/>
+  </g>`).join('')}
+  <path d="M174 48 216 41 258 48 241 82 237 95H195L191 82Z" fill="url(#oxblood)"/>
+  <path d="M178 48 216 59 254 48 247 62 216 73 185 62Z" fill="#ffe9c2"/>
+  <circle cx="216" cy="69" r="20" fill="#14293a" stroke-width="4"/>
+  <circle cx="216" cy="69" r="13" fill="url(#flame)"/>
+  <g transform="translate(216 69)">${star}</g>
+</g>`;
 export function vehicleArt(id,color) {
   return `<svg aria-hidden="true" viewBox="0 0 432 176">
     <g fill="none" stroke="#8ed2c1" opacity=".28"><circle cx="216" cy="88" r="74"/>
@@ -107,6 +155,6 @@ export function vehicleArt(id,color) {
     <ellipse cx="216" cy="88" rx="188" ry="56" transform="rotate(-12 216 88)"/></g>
     ${row(43,i=>`<circle cx="${(i*149)%424+4}" cy="${(i*i*37)%166+4}" r="${i%4===0?1.45:.7}" fill="#dbe6ce" opacity=".7"/>`)}
     <g transform="translate(76 32) scale(.52)">${star}</g><g transform="translate(364 130) scale(.7)">${star}</g>
-    ${id==='train'?train(color):saucer}
+    ${id==='train'?train(color):id==='bike'?bike:id==='mech'?mech:saucer}
   </svg>`;
 }

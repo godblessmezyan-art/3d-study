@@ -122,6 +122,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
   }
   function equip(weapon) {
     if(weapon!==null&&!weaponFor(weapon))return '未收录该武器';
+    if(world().motion.body.mount)world().motion.mount(null);
     if(active&&!weapon)return '对局中请使用快捷栏切换武器';
     if(client.connected) {
       if(pendingGear||!me||snapshot.paused||me.action||me.ready>snapshot.at||!['peace','fight'].includes(snapshot.phase))return '动作结束后可换装';
@@ -208,6 +209,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     if(me.warp&&prev?.warp!==me.warp&&me.pose&&b.mode==='field')motion.restore(me.pose,true);
     b.combatRevision=me.revision;
     b.combat=active;
+    if(b.mount && (active||me.drawn||e.phase==='invite'))motion.mount(null);
     if(active && me.pose && (!was || prev?.revision!==me.revision || e.paused))motion.restore(me.pose,true);
     const hit=e.event;
     if(hit?.kind==='spell') {
@@ -248,6 +250,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
     if(action==='draw') {
       if(active||snapshot?.phase==='invite')return;
       if(!inventory().weapon)return notice('按 I 打开背包，先装备一件武器');
+      if(world().motion.body.mount)world().motion.mount(null);
       if(!client.connected)return preview(!offline?.drawn);
       if(!snapshot)return notice('中继尚未启用比武，请更新联机服务');
     }
@@ -418,6 +421,7 @@ export function createCombatClient({world,client,life,notice,online,audio}) {
       performance.now()<callUntil?call:channel&&now<me.action.start+me.action.windup?'凝聚 · '+channel.name:'');
   }
   return {handle,key,update,equip,command,get active(){return active;},get state(){return snapshot;},
+    get armed(){return active||snapshot?.phase==='invite'||!!(me||offline)?.drawn||!!pendingGear;},
     get practice(){return show&&snapshot?.phase==='peace'&&me?.drawn?me:null;}
   };
 }

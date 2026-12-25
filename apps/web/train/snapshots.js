@@ -26,7 +26,7 @@ export function snapshotBuffer(keys,delay=105) {
     const result={...(u<.5?a:b).state};
     for(const key of keys) {
       const d=b.state[key]-a.state[key];
-      if(Number.isFinite(d))result[key]=a.state[key]+(key==='yaw'?deltaAngle(d):d)*u;
+      if(Number.isFinite(d))result[key]=a.state[key]+(key==='yaw'||key==='mountYaw'?deltaAngle(d):d)*u;
     }
     return result;
   }
@@ -59,6 +59,7 @@ export function playerSnapshot(motion) {
   const p=field?motion.location():passing?motion.eye:b;
   return {mode:passing?'walk':b.mode,x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch??b.pitch,
     revision:b.combatRevision??0,
+    ...(field && b.mount && {mount:b.mount,mountYaw:p.yaw-b.yaw+b.mountYaw}),
     speed:passing?2.1:b.speed,grounded:b.grounded,running:b.running,passing,
     ...(b.dropping && {dropping:true,gliding:b.gliding,verticalVelocity:b.verticalVelocity})};
 }

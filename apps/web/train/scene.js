@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createAirView} from './vehicle/view.js';
+import {createGroundView} from './vehicle/ground-view.js';
 import {createMagicView} from './magic/view.js';
 import {createWarView} from './war/view.js';
 import {createBattleView} from './combat/view.js';
@@ -129,7 +130,9 @@ export function createScene(canvas, train, audio, options, music) {
   const magic=createMagicView(scene,options,audio);
   const war=createWarView(scene,audio,options);
   const air=createAirView(scene,audio,options);
+  const rides=createGroundView(scene,train,blocked,options);
   const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor,magic,
+    rideBlocked:(x,z,margin)=>rooms.blocked(x,z)||encounters.blocked(x,z)||blocked(x,z,margin),
     migration:()=>wild.migration(),combatBlocked:(from,to)=>battle.restricted(from,to)});
   const car=coach.group;
   const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
@@ -138,7 +141,7 @@ export function createScene(canvas, train, audio, options, music) {
   const battle=createBattleView(scene,remoteTraveler,blocked,options,car),arena=createArena(scene);
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
-  const stream=snapshotBuffer(['x','y','z','yaw','pitch','speed']);
+  const stream=snapshotBuffer(['x','y','z','yaw','pitch','speed','mountYaw']);
   let target=null, lastArrival=0;
   let originX=0,originZ=0;
   const avatar=remoteTraveler.root;
@@ -163,6 +166,7 @@ export function createScene(canvas, train, audio, options, music) {
     originX=ox;originZ=oz;
     const distance=outside ? Math.hypot(x-p.x,z-p.z) : Math.hypot(x-motion.eye.x,z-motion.eye.z);
     if(distance<.38 || distance>(outside?150:26)) return;
+    if(outside && remote.mount)return remote;
     // Smooth in car space to avoid dragging the other rider behind a moving train.
     const parent=outside?scene:car;
     const lodging=outside && remote.place==='innBed';
@@ -216,7 +220,10 @@ export function createScene(canvas, train, audio, options, music) {
     const {inventory}=adventure;
     const cockpit=air.state&&air.prepare(dt,air.state);
     const p=cockpit||motion.update(dt,pose,options.reduced,target,inventory.data);
-    if(!cockpit)battle.camera(p,motion);
+    if(!cockpit) {
+      battle.camera(p,motion);
+      rides.camera(p,motion);
+    }
     const lens=!cockpit && inventory.zoom && !pose.close && !pose.quiet ? 2.8 : 1;
     magnification=options.reduced?lens:T.MathUtils.damp(magnification,lens,12,dt);
     if(Math.abs(magnification-lens)<.001)magnification=lens;
@@ -263,7 +270,8 @@ export function createScene(canvas, train, audio, options, music) {
     const outside=!!cockpit||body.mode==='field'||body.mode==='view';
     war.draw(dt,time,p,camera,ox,oz,low);
     if(air.state)air.draw(dt,time,air.state,camera,ox,oz);
-    drawPeer(dt,body,p,ox,oz);
+    const mountedPeer=drawPeer(dt,body,p,ox,oz);
+    rides.draw(dt,motion,mountedPeer,ox,oz);
     battle.draw(dt,motion,ox,oz);
     magic.draw(p,camera,ox,oz,motion,target);
     wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train);
@@ -373,7 +381,7 @@ export function createScene(canvas, train, audio, options, music) {
       for (const u of Object.values(m.uniforms||{})) if (u.value?.isTexture) free(u.value);
       free(m);
     });
-    war.dispose();air.dispose();magic.dispose();wild.dispose();battle.dispose();arena.dispose();
+    war.dispose();air.dispose();rides.dispose();magic.dispose();wild.dispose();battle.dispose();arena.dispose();
     remoteTraveler.dispose();
     film.dispose();
     renderer.dispose();
@@ -413,6 +421,6 @@ export function createScene(canvas, train, audio, options, music) {
     get failed(){return scene.userData.terrain.failed;},
     limit(value=true){limited=value;resize();},
     stats:()=>({...scene.userData.terrain,...renderer.info.render,...renderer.info.memory}),
-    ...(import.meta.env.DEV ? {coverage:terrain.coverage,gear:()=>({zoom:magnification,light:lantern.intensity}),peer:()=>({target,visible:avatar.visible,position:avatar.position.toArray(),tilt:avatar.rotation.x,pose:stream.sample()}),coach} : {}),
+    ...(import.meta.env.DEV ? {coverage:terrain.coverage,rides:rides.stats,gear:()=>({zoom:magnification,light:lantern.intensity}),peer:()=>({target,visible:avatar.visible,position:avatar.position.toArray(),tilt:avatar.rotation.x,pose:stream.sample()}),coach} : {}),
   };
 }

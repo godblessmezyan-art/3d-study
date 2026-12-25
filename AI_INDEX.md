@@ -1,5 +1,7 @@
 # 苍穹旅人 · 3d-study 代码定位索引
 
+户外按 Z 召唤或收起魔导摩托、巨像机甲，按 K 换乘。见[户外载具](docs/pack.md#户外载具)。选择与数值查 `adventure/fleet.js`，移动和碰撞查 `movement.js`，第三人称与联机显示查 `vehicle/ground-view.js` 和 `snapshots.js`。验证用 `pack`、`pack-browser`、`cabin-browser`。
+
 V12.1 地形美术沿用 `main` 的世界和玩法。圣辉王国验收机位、素材授权和离线烘焙见 [地表与自然资产](docs/terrain-v12.1.md) 和 83–85。
 
 V6 八国纷争沿用 main 工作区的 V5。收起武器按 N 或打开航图 → 军情。第一场从圣辉边境要塞南门开始。见 [八国纷争开发记录](docs/nations.md) 和 76–82。

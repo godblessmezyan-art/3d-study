@@ -238,7 +238,15 @@ function jump() {
   if(mode==='door') return act('exit');
   if(mode==='walk' || mode==='field') motion?.jump();
 }
-$('jump').onclick=jump;
+// A second finger doesn't generate a click while the joystick is held.
+// Handle every pointer on press, reserving click for non-pointer activation.
+const jumpButton=$('jump');
+jumpButton.onpointerdown=e=>{
+  if(e.button!==0)return;
+  e.preventDefault();
+  jump();
+};
+jumpButton.onclick=e=>{if(e.detail===0)jump();};
 function occupy(value) {
   root.classList.toggle('occupied',value);
   root.inert=value;
@@ -427,7 +435,7 @@ $('menu-open').onclick=()=>{
   $('situational').replaceChildren(...names.map(actionButton));
   $('library').disabled=!!motion && (!motion.body.grounded || motion.crossing || motion.transitioning || life.pending);
   $('travel-hint').textContent=!motion?'三维场景暂不可用，仍可打开随行书架。':
-    field?'靠近人物或物品即可互动。使用背包里的随身书可以原地阅读。':
+    field?'从背包的载具收藏中选择摩托或机甲，户外按 Z 或点载具按钮即可上下车。':
     mode==='cab'?'点控制栏右端展开方向与速度控制。离座后可在车内走动。':
     '车头是驾驶座，书桌与卧室之间有侧门。点门打开，向外走或跳跃即可离车。';
   travelMenu.showModal();
@@ -712,6 +720,7 @@ function keyboard(e) {
     return act('combat');
   }
   if(combat.key(e))return;
+  if(code==='KeyZ' && mode==='field' && !e.repeat)return pack.ride();
   if(code==='KeyN'&&!e.repeat&&!air.ship)return war.open();
   if(code==='KeyY'&&!e.repeat&&mode!=='field')return air.open();
   if((code==='KeyI'||code==='KeyK') && !e.repeat) {

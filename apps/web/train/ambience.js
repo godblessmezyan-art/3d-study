@@ -122,6 +122,7 @@ function engine() {
   const rolling = sustain(rear,'lowpass',260);
   const motor = sustain(front,'sine',49);
   const gears = sustain(front,'triangle',107);
+  const drive=sustain(mix,'triangle',65);
   const hiss = sustain(front,'bandpass',900);
   const breeze = [-.75,.75].map(pan => {
     const node = ctx.createStereoPanner();
@@ -274,7 +275,13 @@ function engine() {
         pulse(companion,'lowpass',570,170,.14,now,.018,.22);
       }
     }
-    if (body.walking && body.grounded && now >= footstep) {
+    smooth(drive.pitch,65+body.speed*3.2);
+    smooth(drive.amp,body.mount==='bike'?.008+body.speed*.00049:0);
+    if(body.mount==='mech' && body.walking && body.grounded && now>=footstep) {
+      footstep=now+.32;
+      pulse(mix,'lowpass',560,73,.29,now,.012,.29);
+      pulse(mix,'sine',86,44,.046,now,.016,.27);
+    } else if (!body.mount && body.walking && body.grounded && now >= footstep) {
       footstep = now + (body.running?.26:.40);
       pulse(mix,'lowpass',outside ? 1400 : 515,204,.17,now,.02,.22);
       pulse(mix,'sine',114,66,.011,now,.012,.21);
