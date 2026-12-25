@@ -11,6 +11,7 @@ import * as country from './country/terrain.js';
 
 import {onDeck} from './magic/campus.js';
 import {reserved as arenaReserved} from './combat/grounds.js';
+import {frontier,highlights} from './ecology/frontier.js';
 import {denClearing} from './ecology/sites.js';
 import {musterGround} from './war/outposts.js';
 const reserved=(x,z,margin=0)=>musterGround(x,z,margin)||onDeck(x,z,margin)||denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
@@ -50,6 +51,10 @@ function albedo({kind,weights}){
 // the previous and new neighbourhoods coexist during asynchronous swaps.
 export function generate(cx,cz,lod,seams=0,coverLod=lod) {
   const ox=cx*SIZE, oz=cz*SIZE, stride=2<<lod, n=SIZE/stride, pitch=n+3;
+  const plots=frontier(cx,cz);
+  const stops=highlights.filter(({stop})=>Math.abs(stop.x-ox-SIZE/2)<SIZE/2+16&&Math.abs(stop.z-oz-SIZE/2)<SIZE/2+16);
+  const preserve=(x,z)=>plots.some(p=>(x-p.x)**2+(z-p.z)**2<36)||
+    stops.some(({stop})=>(x-stop.x)**2+(z-stop.z)**2<225);
   const ratios=[0,2,4,6].map(shift=>1<<((seams>>shift)&3));
   const grid = new Float32Array(pitch*pitch);
   const marshes = new Float32Array(pitch*pitch);
@@ -238,7 +243,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const province=region(x,z);
       const {d,dawn}=province,kind=seedKind(province,rx,rz);
       if (y<WATER-.08 || (kind!==1 && plainEdge(province)<0)) continue;
-      if (reserved(x,z,3.5)) continue;
+      if (preserve(x,z)||reserved(x,z,3.5)) continue;
       const forest=woodland(x,z);
       const size=hash(rx,rz,389);
       const g=(Math.floor(v/stride)+1)*pitch+Math.floor(u/stride)+1;
@@ -301,7 +306,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
   }
   if(coverLod<=2) for(const [x,z,height] of orchard) {
     const u=x-ox,v=z-oz;
-    if(u<0 || v<0 || u>=SIZE || v>=SIZE || reserved(x,z,.45)) continue;
+    if(u<0 || v<0 || u>=SIZE || v>=SIZE || preserve(x,z)||reserved(x,z,.45)) continue;
     const y=elevation(u,v);
     if(y>WATER+.5) scatter(ecology(x,z,y).plants.includes('willow')?willow:broad,u,y,v,height,x,z);
   }
@@ -342,7 +347,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const y=elevation(u,v), bank=y-WATER;
       if(bank<-.52 || bank>2.4) continue;
       const x=ox+u,z=oz+v, local=region(x,z);
-      if(reserved(x,z,.55)) continue;
+      if(preserve(x,z)||reserved(x,z,.55)) continue;
       const marsh=marshes[(1+Math.round(v/stride))*pitch+1+Math.round(u/stride)];
       if(marsh<.38 && influence(local,0)<.6) continue;
       const shelter=noise(x,z,21,959)*.75+noise(x,z,6,217)*.48;

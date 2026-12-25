@@ -706,7 +706,7 @@ export function createLife(scene,network,adventure,rooms) {
       }
       const occupied=populated || local.people.length>0;
       if((occupied || (s.id==='0,0' && avenue.visible)) && !towns.has(s.kind)){
-        const town=residents(s.kind,s.kind===0 && daily?daily.capacity+1+additionalPeople+4+20:0);
+        const town=residents(s.kind,s.kind===0 && daily?daily.capacity+1+additionalPeople+4+20+14:0);
         root.add(town.root);towns.set(s.kind,town);
       }
       for(const town of towns.values()) town.root.visible=false;

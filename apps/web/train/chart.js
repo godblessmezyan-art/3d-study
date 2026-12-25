@@ -1,5 +1,6 @@
 import {places,posts,nations} from './war/atlas.js';
 import {sites} from './ecology/sites.js';
+import {highlights} from './ecology/frontier.js';
 import {academy} from './magic/campus.js';
 import {arena} from './combat/grounds.js';
 import { closest, provinceAt, site, capitals, SCALE, randomAt, WORLD } from './atlas.js';
@@ -160,7 +161,7 @@ export function createChart(drive, player, onDepart, notify, network, war) {
     journal.cancel();
     if(area==='valley')onDepart(capitals[0],true,'valley');
     else {
-      const site=[...sites,...network().landmarks,...network().settlements].find(p=>p.key===area);
+      const site=[...sites,...highlights,...network().landmarks,...network().settlements].find(p=>p.key===area);
       if(site)onDepart(site,true,'landmark');
     }
   }

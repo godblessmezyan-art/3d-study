@@ -1,6 +1,8 @@
 import {chunkOf} from '../world-config.js';
 import {createVitals} from '../vitals.js';
 import {births,sanctuary} from './habitat.js';
+import {nightAt} from './frontier.js';
+import {caravan} from '../adventure/encounters.js';
 import {creature} from './registry.js';
 import {detour} from './path.js';
 
@@ -34,7 +36,7 @@ function packet(f) {
 export function steer(f,goal,speed,dt,world,neighbours) {
   const p=f.peer.state;
   const allowed=(from,x,z)=>{
-    if(sanctuary(x,z)||Math.hypot(x-f.home.x,z-f.home.z)>42)return;
+    if((!f.ambient&&sanctuary(x,z))||Math.hypot(x-f.home.x,z-f.home.z)>42)return;
     const next=ground(x,z,world.height(x,z));
     if(Math.abs(next.y-from.y)>.48+range(from,next)*.84||!world.clear(from,next,true))return;
     return next;
@@ -64,7 +66,7 @@ export function steer(f,goal,speed,dt,world,neighbours) {
   }
 }
 
-function wander(f,now,dt,visitors,world) {
+function wander(f,now,dt,visitors,world,pack) {
   const {def,home}=f,p=f.peer.state,seed=home.seed,t=now*.001;
   if(def.temper==='migrate') {
     const a=t*.042+seed*6;
@@ -75,6 +77,21 @@ function wander(f,now,dt,visitors,world) {
   }
   if(f.state==='return'&&range(home,p)>1.2&&def.id!=='dragon') {
     steer(f,home,def.speed,dt,world,[]);return;
+  }
+  if(def.temper==='raid'&&home.landmark){
+    const merchant=caravan(t);
+    if(merchant.ambush){
+      const goal={x:merchant.x,z:merchant.z+(home.z>326?1.35:-1.35)};
+      if(range(p,goal)>.8){
+        set(f,'chase',now);
+        steer(f,goal,def.speed,dt,world,pack);
+      }else{
+        p.yaw=angle(p,merchant);
+        set(f,now%2200<650?'attack':'alert',now);
+      }
+      return;
+    }
+    if(range(home,p)>8)return set(f,'return',now);
   }
   const near=visitors.find(v=>range(v,p)<(def.temper==='timid'?13:10));
   if(near) {
@@ -165,7 +182,7 @@ export function fight(f,now,dt,heroes,pack,world,hit) {
 
 export function createEcology(world,fallen=new Map()) {
   const live=new Map(),loaded=new Map();
-  let pack=[],nextSurvey=0,queue=[],turn=0,watch=[],region='';
+  let night,pack=[],nextSurvey=0,queue=[],turn=0,watch=[],region='';
   function refresh(now) {
     const cells=new Map();
     for(const p of watch) {
@@ -187,6 +204,10 @@ export function createEcology(world,fallen=new Map()) {
   }
   function update(now,visitors,hour,heroes=[],hit) {
     watch=visitors;
+    if(night!==nightAt(hour)){
+      night=nightAt(hour);loaded.clear();nextSurvey=0;queue=[];
+      for(const [id,f] of live)if(!night&&f.home.nocturnal&&!pack.includes(f))live.delete(id);
+    }
     const focus=watch.map(p=>chunkOf(p.x,p.z).id).join('|');
     if(focus!==region||now>=nextSurvey&&(!queue.length||now-nextSurvey>19000))refresh(now);
     region=focus;
@@ -196,9 +217,9 @@ export function createEcology(world,fallen=new Map()) {
       if(!loaded.has(key))loaded.set(key,{until:now+19000,homes:births(i,j,hour,now/1000)});
       for(const home of loaded.get(key).homes) {
         if(live.has(home.id)||fallen.has(home.id)||live.size>=limit||pack.some(f=>f.home.pack===home.pack))continue;
-        if(!home.fixed && live.size>=limit-6)continue;
+        if(!home.fixed&&!home.landmark && live.size>=limit-6)continue;
         if(!watch.some(p=>range(p,home)<(home.species==='whale'?250:home.fixed?160:105) &&
-          (p.mode==='field'||home.species==='whale'||p.landed||home.fixed)))continue;
+          (p.mode==='field'||home.species==='whale'||p.landed||home.fixed||home.landmark)))continue;
         const f=entity(home,world,now);
         if(f)live.set(f.id,f);
       }
@@ -207,8 +228,10 @@ export function createEcology(world,fallen=new Map()) {
       watch.some(p=>range(f.home,p)<(f.def.id==='whale'?260:135)));
     for(let i=0;i<Math.min(4,ambient.length);i++){
       const f=ambient[turn++%ambient.length],dt=Math.min(.55,(now-f.updated)/1000);
+      if(f.def.model&&dt<.48&&!watch.some(p=>range(f.peer.state,p)<46))continue;
       f.updated=now;
-      wander(f,now,dt,watch,world);
+      wander(f,now,dt,watch,world,ambient);
+      if(!night&&f.home.nocturnal)live.delete(f.id);
     }
     if(hit)for(const f of pack) {
       const dt=Math.min(.18,(now-f.updated)/1000);f.updated=now;

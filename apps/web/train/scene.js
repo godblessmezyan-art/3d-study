@@ -18,6 +18,7 @@ import {createNetwork} from './valley/network.js';
 import {createFrost} from './frost/district.js';
 import { createCivilization } from './civilization.js';
 import { createLife,artist } from './life.js';
+import {storyBlocked} from './ecology/frontier.js';
 import {createWildView} from './ecology/view.js';
 import {createAdventure,occupied} from './adventure/ledger.js';
 import {createRelics} from './adventure/relics.js';
@@ -126,7 +127,7 @@ export function createScene(canvas, train, audio, options, music) {
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
   const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
     (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
-    settlementsBlock(x,z,margin)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
+    storyBlocked(x,z,margin)||settlementsBlock(x,z,margin)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
   const magic=createMagicView(scene,options,audio);
   const war=createWarView(scene,audio,options);
   const air=createAirView(scene,audio,options);
@@ -137,7 +138,7 @@ export function createScene(canvas, train, audio, options, music) {
   const car=coach.group;
   const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
   const remoteTraveler = createTraveler();
-  const wild=createWildView(scene,audio,blocked);
+  const wild=createWildView(scene,audio,blocked,artist);
   const battle=createBattleView(scene,remoteTraveler,blocked,options,car),arena=createArena(scene);
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
@@ -274,7 +275,7 @@ export function createScene(canvas, train, audio, options, music) {
     rides.draw(dt,motion,mountedPeer,ox,oz);
     battle.draw(dt,motion,ox,oz);
     magic.draw(p,camera,ox,oz,motion,target);
-    wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train);
+    wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train,low);
     arena.update(p,ox,oz);
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
@@ -295,7 +296,7 @@ export function createScene(canvas, train, audio, options, music) {
     valley.update(p,ox,oz,low,motion.boatX,options.reduced?0:time);
     frost.update(p,ox,oz,time,night,low);
     const visitors=encounters.update(p,ox,oz,hour,options.reduced?0:time,low);
-    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera,hour,freightTime,visitors);
+    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera,hour,freightTime,visitors.concat(wild.visitors));
     creatures.lightRoad(terrain.patrol,ox,oz);
     relics.update(p,ox,oz,dt,time,options.reduced);
     cabin.intensity = .5+1.28*night;

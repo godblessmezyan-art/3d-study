@@ -22,8 +22,14 @@ const homes=s=>{
   return births(cx,cz,9,0).filter(h=>h.fixed);
 };
 for(const d of bestiary()){
-  const bytes=readFileSync(new URL('../apps/web/train/ecology/models/'+d.id+'.glb',import.meta.url));
+  const bytes=readFileSync(new URL('../apps/web/train/ecology/models/'+(d.model||d.id)+'.glb',import.meta.url));
   const glb=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+  if(d.model){
+    assert.ok(glb.skins[0].joints.length>=8);
+    for(const name of ['Idle','Stride','Strike','Fall',...(d.id==='bowman'?['Aim','Shoot']:[])])
+      assert.ok(glb.animations.some(a=>a.name===name&&a.channels.length>5),d.name+' '+name);
+    continue;
+  }
   assert.ok(glb.skins[0].joints.length>=8);
   for(const clip of ['Idle','Stride','Threat','Strike','Fall','Graze'])
     assert.ok(glb.animations.some(a=>a.name===clip&&a.channels.length>5),d.name+' '+clip);

@@ -1,0 +1,248 @@
+import {randomAt} from '../atlas.js';
+import {chunkOf} from '../world-config.js';
+import {SIZE,ground,region,woodland,WATER} from '../land.js';
+import {surface,rooftop} from '../airspace.js';
+import {positionOn} from '../valley/daily.js';
+import {caravan} from '../adventure/encounters.js';
+import {frontier,roadSegments,range,villages,nightAt} from './frontier.js';
+import {steer} from './simulation.js';
+
+const tau=2*Math.PI;
+const towns=[...villages,{x:-395,z:-48}];
+const angle=(p,q)=>Math.atan2(p.x-q.x,p.z-q.z);
+const timid=new Set(['rabbit','deer','squirrel','goat','chicken','frog','otter','spirit']);
+const predators=['fox','bear','boar'];
+const jobs=[
+  ['merchant','行商 · 今早装的盐袋破了一只，沿着白印就能找到车辙。',5],
+  ['traveler','旅行者 · 从湖心亭往东看，山口上有金色的翅膀。',2],
+  ['patrol','巡逻骑士 · 纪念碑东侧有人看见亡灵，别在那儿过夜。',0],
+  ['hunter','猎人 · 野狼会沿着林缘夹击，先听脚步。',6],
+  ['pilgrim','朝圣者 · 圣树开花时，林中有一头发光的鹿。',3],
+  ['farmer','农夫 · 天黑前得把牲口领回村。',1],
+  ['swordsman','流浪剑士 · 圣殿的石阶下，还留着一位骑士的誓言。',4]
+];
+
+// Centre and entire swept volume of a shoal are inside the triangulated
+// waterbed. Ground is piecewise linear on a two metre grid. Testing all
+// enclosing grid vertices bounds the depth even between animation frames.
+export function wetBasin(x,z,r=5){
+  for(let i=Math.floor((x-r)/2)*2;i<=Math.ceil((x+r)/2)*2;i+=2)
+    for(let j=Math.floor((z-r)/2)*2;j<=Math.ceil((z+r)/2)*2;j+=2)
+      if(ground(i,j)>WATER-1.28)return false;
+  return true;
+}
+export function swimmer(home,i,t,night){
+  const a=t*.41+home.seed*tau-i*.21;
+  const r=2.34+.46*(i%4),b=a*2+home.seed;
+  const x=home.x+r*Math.cos(a),z=home.z+1.7*Math.sin(a)+.36*Math.sin(b+i);
+  const u=(t+home.seed*22-i*.12+22)%22;
+  const jumping=i<3&&u<.88;
+  const y=WATER-.48-.13*Math.sin(b+i)+(jumping?4.8*u*(.88-u):0);
+  return {x,y,z,yaw:Math.atan2(-r*Math.sin(a),1.7*Math.cos(a)+.72*Math.cos(b+i)),
+    pitch:jumping?(u-.44)*2.6:.06*Math.sin(b),jumping,ripple:i<3&&u>.75&&u<1.76?u-.75:0,
+    species:night&&i===0?'moonfish':['carp','trout','bass','silver'][(home.variant+i%2)%4]};
+}
+
+// Cache the high points around the whole orbit. A bird crossing the
+// edge of a roof should not suddenly climb by the height of the house.
+function flightLevel(center){
+  let top=Math.max(WATER,surface(center.x,center.z));
+  for(let i=0;i<16;i++){
+    const x=center.x+28*Math.cos(i*tau/16),z=center.z+21*Math.sin(i*tau/16);
+    top=Math.max(top,surface(x,z),rooftop(x,z));
+  }
+  return top;
+}
+export function survey(cx,cz){
+  const x=cx*SIZE,z=cz*SIZE,center={x:x+64,z:z+64};
+  const cell={land:[],water:[],air:[],roads:[],stories:[],insects:[]};
+  if(!region(center.x,center.z).dawn)return cell;
+  const key=cx+','+cz,roll=n=>randomAt(cx,cz,n+7613);
+  function group(x,z,list,period,kind='wild'){
+    const habitat=cell.land.length;
+    for(const [i,species] of list.entries()){
+      const seed=randomAt(x,z,604+i);
+      cell.land.push({x:x+(i?Math.cos(i*2.4)*3.4:0),z:z+(i?Math.sin(i*2.4)*3.4:0),
+        id:'dawn/'+key+'/'+habitat+'/'+i,species,seed,period,kind,lead:randomAt(x,z,51)});
+    }
+  }
+  for(const v of villages)if(chunkOf(v.x,v.z).id===key){
+    const small=v.type==='house';
+    group(v.x-6,v.z+2,small?['cat','chicken']:['cow','chicken','chicken','cat'],'day','farm');
+    group(v.x+6,v.z-2,small?['shibainu']:['horse','donkey','shibainu'],null,'farm');
+  }
+  for(const r of roadSegments(cx,cz)){
+    if(r.path.length<48)continue;
+    const role=['wheatLane','market'].includes(r.key)?5:Math.floor(r.seed*7);
+    cell.roads.push({path:r.path,offset:r.seed,speed:1.06+r.seed*.34,lane:.72,dwell:4,role});
+    if(r.path.length>80)cell.roads.push({path:r.path,offset:(r.seed+.43)%1,speed:1.31,lane:.68,dwell:5,
+      role:r.key==='highway'?2:(role+2)%7});
+  }
+  cell.stories=frontier(cx,cz);
+  for(const s of cell.stories)if(s.kind==='den')group(s.x+6,s.z,['boar','boar']);
+  const city=towns.some(v=>range(v,center)<96);
+  const h=surface(center.x,center.z),high=h>74||Math.hypot(center.x-265,center.z+208)<76;
+  center.y=flightLevel(center);
+  const birds=high?'eagle':city?'dove':roll(5)<.46?'crow':'swallow';
+  cell.air.push({...center,species:birds,seed:roll(9),n:high?2:5,period:'day'});
+  cell.air.push({...center,species:'owl',seed:roll(7),n:1,period:'night'});
+  if(high&&(roll(1)<.09||Math.hypot(center.x-265,center.z+208)<76))
+    cell.air.push({...center,seed:roll(24),species:'griffin',n:1});
+  if(Math.hypot(center.x-253,center.z-708)<77)group(255,738,['spirit']);
+  // Sample water first, then look for actual shore transitions. This also
+  // finds tributaries outside the named lake and ferry.
+  for(let u=8;u<SIZE;u+=16)for(let v=8;v<SIZE;v+=16){
+    const px=x+u,pz=z+v,g=ground(px,pz);
+    const seed=randomAt(px,pz,767);
+    if(g<WATER-1.28&&wetBasin(px,pz)){
+      cell.water.push({x:px,z:pz,seed,variant:Math.floor(seed*4)});
+    }else if(g>WATER+.22&&g<WATER+5&&seed<.63){
+      for(const [a,b] of [[1,0],[0,1],[-1,0],[0,-1]])if(ground(px+a*9,pz+b*9)<WATER-.5){
+        group(px,pz,[seed<.19?'otter':seed<.43?'frog':'turtle'],'','bank');
+        break;
+      }
+    }
+  }
+  for(let i=0;i<9;i++){
+    const px=x+18+(i%3)*43+9*roll(i+43),pz=z+18+Math.floor(i/3)*43+9*roll(i+66);
+    const g=ground(px,pz),r=region(px,pz),cover=woodland(px,pz),k=roll(i+331);
+    if(!r.dawn||g<WATER+.5||r.d<350||towns.some(v=>Math.abs(v.x-px)<39&&Math.abs(v.z-pz)<39))continue;
+    if(cover>-.5){
+      const y=Math.max(g,ground(px+2,pz),ground(px-2,pz),ground(px,pz-2),ground(px,pz+2));
+      if(y-g<1.5)cell.insects.push({x:px,z:pz,seed:k,y});
+    }
+    if(g>75)group(px,pz,['goat','goat']);
+    else if(cover>.08){
+      if(k<.04)group(px,pz,['spirit'],'night');
+      else if(k<.18)group(px,pz,['bear']);
+      else if(k<.44)group(px,pz,['boar','boar']);
+      else if(k<.71)group(px,pz,['squirrel','fox','rabbit']);
+      else group(px,pz,['deer','deer','deer'],'day');
+    }else if(k<.76)group(px,pz,k<.32?['deer','deer','deer']:['rabbit','rabbit','fox'],'day');
+    if(k>.45)group(px+4,pz+4,['hedgehog','fox'],'night');
+  }
+  return cell;
+}
+
+function think(a,actors,observer,world,t,dt){
+  const {home,peer:{state:p}}=a,{species,seed}=home;
+  const d=range(observer,p);
+  const clock=(t+seed*24)%32;
+  const prey=species==='fox'&&actors.find(b=>b.home.species==='rabbit'&&range(p,b.peer.state)<13);
+  const threat=timid.has(species)&&actors.find(b=>predators.includes(b.home.species)&&range(p,b.peer.state)<8);
+  let target,speed=species==='frog'?.32:species==='turtle'?.23:.85;
+  if(range(home,p)>17){
+    target=home;a.state='return';
+  }else if(timid.has(species)&&(threat||d<6)){
+    const q=threat?threat.peer.state:observer;
+    target={x:2*p.x-q.x,z:2*p.z-q.z};speed*=4.2;a.state='flee';
+  }else if(prey){
+    target=prey.peer.state;speed=2.74;a.state='chase';
+  }else if(d<(predators.includes(species)?8:3)){
+    a.state='alert';p.yaw=angle(p,observer);return;
+  }else if(species==='deer'&&(t+home.lead*51)%51<19){
+    const k=(t+home.lead*51)%51-9;
+    target={x:home.x+k*Math.cos(home.lead*tau),z:home.z+k*Math.sin(home.lead*tau)};
+    a.state='migrate';speed=1.58;
+  }else if(clock<6||clock>25){a.state=clock<6?'rest':'forage';return;}
+  else {
+    if(!a.goal||range(a.goal,p)<.64||t>a.until){
+      const bearing=seed*31+t*1.41,r=home.kind==='farm'?4.5:6.7;
+      a.goal={x:home.x+r*Math.sin(bearing),z:home.z+r*Math.cos(bearing)};a.until=t+10;
+    }
+    target=a.goal;a.state='patrol';
+  }
+  const x=p.x,z=p.z;
+  steer(a,target,speed,dt,world,actors);
+  if(x===p.x&&z===p.z){a.state='alert';a.goal=null;}
+}
+
+export function createRange(blocked){
+  const cells=new Map(),live=new Map();
+  let clock=-1,last=-1,focus,queue=[],visitors=[],roads=[],land=[],turn=0;
+  const height=(x,z)=>surface(x,z)+1.65;
+  const valid=(x,z)=>ground(x,z)>WATER+.16&&!blocked(x,z,.28);
+  const world={height,clear:(p,q)=>valid(q.x,q.z)&&valid((p.x+q.x)/2,(p.z+q.z)/2)};
+  function update(t,observer,hour,entities,low){
+    const night=nightAt(hour),phase=night?'night':'day';
+    const {cx,cz,id}=chunkOf(observer.x,observer.z);
+    const changed=focus!==id+phase;
+    if(changed){
+      focus=id+phase;queue=[];
+      const keep=new Set();
+      for(const [i,j] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){
+        const k=(cx+i)+','+(cz+j);
+        keep.add(k);
+        if(!cells.has(k))queue.push([k,cx+i,cz+j]);
+      }
+      for(const k of cells.keys())if(!keep.has(k))cells.delete(k);
+    }
+    if(changed||t<clock||t>=clock+.31){
+      clock=t;
+      if(queue.length){
+        const [k,i,j]=queue.shift();
+        cells.set(k,survey(i,j));
+      }
+      const all=[...cells.values()];
+      const near=(a,b)=>range(a,observer)-range(b,observer);
+      roads=all.flatMap(c=>c.roads);
+      const candidates=all.flatMap(c=>c.land).filter(h=>(!h.period||h.period===phase)&&range(h,observer)<(low?58:81)).sort(near);
+      const keep=new Set();
+      for(const h of candidates){
+        if(keep.size>=(low?11:19))break;
+        if(!live.has(h.id)){
+          let pose;
+          for(let i=0;i<6;i++){
+            const x=h.x+i*Math.cos(i*2.41+h.seed),z=h.z+i*Math.sin(i*2.41+h.seed);
+            if(!valid(x,z))continue;
+            pose={x,z,y:height(x,z),yaw:h.seed*tau};break;
+          }
+          if(!pose)continue;
+          live.set(h.id,{home:h,ambient:true,health:1,peer:{state:pose},state:'rest',updated:t*1000});
+        }
+        keep.add(h.id);
+      }
+      for(const k of live.keys())if(!keep.has(k))live.delete(k);
+      land=[...live.values()];
+    }
+    if(t<last||t>=last+.07){
+      last=t;
+      for(let i=0;i<Math.min(6,land.length);i++){
+        const a=land[turn++%land.length],dt=Math.min(.47,t-a.updated*.001);
+        if(dt<.4&&range(observer,a.peer.state)>39)continue;
+        a.updated=t*1000;
+        think(a,land,observer,world,t,Math.max(0,dt));
+      }
+    }
+    visitors=[];
+    const draws=land.map(a=>({id:a.home.id,species:a.home.species,pose:a.peer.state,state:a.state,local:true}));
+    function walk(pos,job,key,alarm=false){
+      if(range(pos,observer)>83||blocked(pos.x,pos.z,.12)||ground(pos.x,pos.z)<WATER)return;
+      const [role,line,dye]=jobs[job],y=surface(pos.x,pos.z);
+      if(role==='patrol'||role==='swordsman'){
+        draws.push({id:'road/'+key,local:true,species:role,pose:{...pos,y:y+1.65,yaw:pos.yaw+Math.PI},state:pos.stride?'patrol':'alert'});
+      }else visitors.push({...pos,y,role:job===5?'farmer':job===0?'vendor':'shopper',index:920+job,
+        dye,line:alarm?'行商 · 强盗在车后！快去请巡逻队！':line,lantern:night,load:job===0?'tea':undefined});
+    }
+    let n=0;
+    for(const r of roads){
+      if(n>=10)break;
+      if(night&&r.role!==2&&r.role!==6)continue;
+      const pos=positionOn(r,t);
+      if(range(pos,observer)>83)continue;
+      walk(pos,r.role,r.offset);n++;
+    }
+    if(range(observer,{x:54,z:326})<145){
+      const q=caravan(t);
+      const alarm=entities.some(f=>f.species==='bandit'&&f.health&&range(f.pose,q)<12);
+      walk(q,0,'trade',alarm);
+      walk(caravan(t,3),1,'companion');
+      walk(caravan(t,6),2,'guard');
+      const pack=caravan(t,1.6);
+      if(!blocked(pack.x,pack.z,.2))draws.push({id:'road/donkey',local:true,species:'donkey',pose:{...pack,y:height(pack.x,pack.z),yaw:pack.yaw+Math.PI},
+        state:pack.stride?'patrol':'rest'});
+    }
+    return {draws,visitors,cells:[...cells.values()],night};
+  }
+  return {update};
+}

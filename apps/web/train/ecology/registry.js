@@ -36,3 +36,25 @@ register({id:'dragon',name:'熔焰古龙',rank:'世界首领',hp:620,speed:3.7,r
   loot:{item:'熔金龙鳞',coins:92,shards:4,relic:'烬翼之冠'},
   skills:[skill('焚天龙息','cone',15,16,28,1600,1800,{cos:.78}),
     skill('陨火','burst',6,6.4,36,1650,1750,{heavy:true})]});
+
+// The birthplace controls biome and time. A single coat/rig can serve several
+// ranks, while IDs, attacks, receipts and commissions stay species-specific.
+const frontier=[
+  ['wildwolf','林地野狼','wolf','flank',48,4.6,2,'狼牙',skill('夹击','leap',4.6,1.7,12,840,1700)],
+  ['bandit','拦路强盗','rogue_hooded','raid',57,3.4,2,'盗匪腰牌',skill('劫道斩','arc',3,3.35,14,840,1540,{cos:.22})],
+  ['goblin','荆棘哥布林','goblin','flank',36,3.4,2,'荆棘铜扣',skill('伏击','leap',4,1.7,10,780,1560)],
+  ['spider','巨型蜘蛛','spider','root',83,2.9,1,'蛛丝腺',skill('缚足蛛网','snare',8,2.25,13,1180,2050,{root:1200})],
+  ['skeleton','骷髅战士','warrior','counter',65,2.5,1,'古兵骨片',skill('断刃劈斩','arc',3.25,3.6,16,890,1600,{cos:.16})],
+  ['bowman','骷髅弓箭手','warrior','range',49,2.3,1,'苍白箭镞',skill('穿骨箭','snare',14,1.45,17,1400,1900)],
+  ['revenant','亡灵骑士','warrior','siege',126,3.2,1,'夜巡徽记',skill('碎魂斩','arc',4,4.2,22,1210,1800,{cos:-.1,heavy:true})],
+  ['ghost','幽灵','ghost','root',54,2.6,1,'幽蓝磷光',skill('怨灵恸哭','burst',5,5.3,15,1350,1830)],
+  ['sentinel','圣石守卫','titan','siege',146,1.8,1,'圣石残块',skill('碎石震击','burst',6,6.35,20,1460,2050)],
+  ['fallen','堕落圣骑士','knight','counter',164,3,1,'蒙尘日轮',skill('蚀日剑','arc',4.2,4.6,23,1180,1810,{cos:.02,heavy:true})],
+];
+for(const [id,name,model,temper,hp,speed,pack,item,attack] of frontier){
+  const elite=hp>100;
+  register({id,name,model,temper,hp,speed,pack,rank:elite?'精英':'敌对',marker:id==='sentinel'?3.7:2.4,
+    radius:id==='spider'||id==='sentinel'?1.12:.61,
+    habitat:p=>p.dawn&&p.altitude>-1&&(!['ghost','revenant'].includes(id)||p.night),
+    loot:{item,coins:elite?17:8,shards:elite?1:0},skills:[attack]});
+}

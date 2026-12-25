@@ -2,7 +2,7 @@ import {surface} from '../airspace.js';
 import {roads,identify} from '../valley/plan.js';
 import {roads as east} from '../marches/plan.js';
 import {paths} from '../saints/plan.js';
-import {onDuty} from '../valley/daily.js';
+import {onDuty,course,positionOn,legTiming} from '../valley/daily.js';
 import {carried,goods,period} from './economy.js';
 
 // Use the same foreground clock as the guild. Changing the sky never
@@ -12,6 +12,16 @@ function site(kind,name,area,x,z,road,index,verb,hours,radius=3.55) {
   const anchor=[...roads,...east,...paths].find(r=>r.key===road).points[index];
   const id=identify('encounter',kind+'/'+road+'/'+index,x,z);
   return {id,name,area,x,z,y:surface(x,z),anchor,verb,hours,radius};
+}
+const saltRoad={path:course(roads.find(r=>r.key==='highway').points.slice(50,61)),
+  lane:.5,speed:1.62,dwell:4,offset:.19};
+saltRoad.timing=legTiming(saltRoad);
+// Ambient encounter. The relay and the merchants use one route and clock.
+// No proximity bonus or local loot. Bandit receipts go through combat.
+export function caravan(t,delay=0){
+  const cycle=saltRoad.timing.leg*2;
+  const p=positionOn(saltRoad,((t-delay)%cycle+cycle)%cycle);
+  return {...p,ambush:Math.abs(p.x-60)<18};
 }
 export const traveler=site('help','南岭驿站 · 赶车的旅人','valley',245.9,304,'stationPath',1,'听听求助');
 const parcels=[224,220].map(x=>site('parcel','南岭酒馆西侧 · 蓝绳包裹','valley',x,301.4,

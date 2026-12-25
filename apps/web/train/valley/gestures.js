@@ -39,7 +39,7 @@ function hoe(a) {
 // from the tool, handle or crate. All instances share one mesh per part.
 export function gestures(root,artist,instances,upload) {
   const parts=[];
-  function make(key,build,n=12) {
+  function make(key,build,n=24) {
     const a=artist(true);
     build(a);
     const m=instances(a.finish(),n,'work-'+key,true);
@@ -51,12 +51,12 @@ export function gestures(root,artist,instances,upload) {
     a.piece(new T.CylinderGeometry(.077,.064,1,10),0xffedcb,0,0,0);
     a.oval(0,.4,0,.084,.26,.084,0xffedcb);
     a.piece(new T.CylinderGeometry(.079,.077,.179,12),0xcfa675,0,-.42,0);
-  },32);
+  },56);
   const forearm=make('forearm',a=>{
     a.piece(new T.CylinderGeometry(.06,.042,1,10),skin,0,0,0);
     a.piece(new T.CylinderGeometry(.051,.049,.12,10),oak,0,-.33,0);
     a.oval(0,-.48,0,.054,.22,.061,skin);
-  },32);
+  },56);
   const trousers=make('thigh',a=>a.oval(0,0,0,.091,.63,.088,0x383138));
   const boots=make('boots',a=>{
     a.piece(new T.CylinderGeometry(.077,.051,1,10),0x47302a,0,0,0);

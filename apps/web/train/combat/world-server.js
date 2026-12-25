@@ -1,3 +1,4 @@
+import {storyBlocked} from '../ecology/frontier.js';
 import {bridgeFloor} from '../magic/entities.js';
 import {surface} from '../airspace.js';
 import {caves,SIZE,WATER} from '../land.js';
@@ -72,7 +73,7 @@ export function battlefield(room) {
       }
       if(urbanObstacle(x,z))return true;
     }
-    return settlementsBlock(x,z)||occupied(x,z)||caves.blocked(x,z,0)||forest(x,z);
+    return storyBlocked(x,z)||settlementsBlock(x,z)||occupied(x,z)||caves.blocked(x,z,0)||forest(x,z);
   }
   function footing(p,space) {
     if(space) {

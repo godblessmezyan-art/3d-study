@@ -4,7 +4,44 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {createEcology} from './simulation.js';
 import {creature} from './registry.js';
 import {surface} from '../airspace.js';
-import {WATER} from '../land.js';
+import {WATER,region} from '../land.js';
+import {createRange} from './dawn.js';
+import {createField} from './field.js';
+
+const variants={spirit:'stag',patrol:'knight',swordsman:'rogue_hooded'};
+const modelKey=species=>creature(species)?.model||variants[species]||species;
+function equip(model,species,artist){
+  const archer=species==='bowman';
+  if(['skeleton','revenant','bowman'].includes(species)){
+    const a=artist(true);
+    if(archer){
+      a.curve([[0,-.71,.1],[0,0,-.22],[0,.71,.1]],.036,0x885033);
+      a.curve([[0,-.71,.1],[0,0,.11],[0,.71,.1]],.009,0xffd994);
+      a.piece(new T.CylinderGeometry(.013,.013,1.2,5),0xd6b676,0,.035,-.27,Math.PI/2);
+    }else{
+      a.piece(new T.BoxGeometry(.106,1.02,.041),0xabb4bf,0,.53,0);
+      a.piece(new T.ConeGeometry(.075,.21,4),0xe7eeff,0,1.13,0);
+      a.piece(new T.BoxGeometry(.38,.066,.069),0xdaaa68,0,.12,0);
+    }
+    const hand=model.getObjectByName('handslotr')||model.getObjectByName('handr');
+    hand?.add(a.finish());
+  }
+  const glow={ghost:0x478abc,spirit:0xe5b349,revenant:0x186787,sentinel:0x846721,fallen:0x7a1708};
+  model.traverse(n=>{
+    if(!n.isMesh)return;
+    if(/Offhand|2H_|Crossbow|Throwable|Rectangle_Shield|Spike_Shield|Round_Shield/.test(n.name)||
+       species==='bowman'&&n.name.includes('Helmet'))n.visible=false;
+    if(glow[species]||species==='bandit'||species==='wildwolf'){
+      n.material=n.material.clone();
+      if(glow[species])n.material.emissive.setHex(glow[species]).multiplyScalar(species==='sentinel'?.22:.51);
+      if(species==='bandit'||species==='fallen')n.material.color.setHex(0xb79384);
+      if(species==='wildwolf')n.material.color.setHex(0xab8766);
+      if(species==='ghost'){n.material.transparent=true;n.material.opacity=.73;n.material.depthWrite=false;}
+    }
+  });
+  if(species==='sentinel')model.scale.setScalar(.72);
+  if(species==='wildwolf')model.scale.setScalar(.8);
+}
 
 const files=import.meta.glob('./models/*.glb',{query:'?url',import:'default',eager:true});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -18,7 +55,9 @@ function release(root) {
   });
 }
 
-export function createWildView(scene,audio,blocked) {
+export function createWildView(scene,audio,blocked,artist) {
+  const field=createField(scene,artist),range=createRange(blocked);
+  let visitors=[],ambient=[];
   const active=new Map(),pool=new Map(),cache=new Map(),retryAt=new Map(),loader=new GLTFLoader(),zones=new Map();
   let entries=[],next=0,online=false,disposed=false,listener,paused=false,localAt=0,remoteAt=0;
   const height=(x,z)=>surface(x,z)+1.65;
@@ -40,7 +79,8 @@ export function createWildView(scene,audio,blocked) {
       sync({entities:[...merged.values()],at:e.at});
     }
   }
-  function borrow(species) {
+  function borrow(kind) {
+    const species=modelKey(kind);
     if(!cache.has(species)&&performance.now()>=(retryAt.get(species)||0)){
       cache.set(species,null);
       loader.load(files['./models/'+species+'.glb'],asset=>{
@@ -62,25 +102,26 @@ export function createWildView(scene,audio,blocked) {
     }
     const asset=cache.get(species);
     if(!asset)return;
-    const spare=pool.get(species)?.pop();
+    const spare=pool.get(kind)?.pop();
     if(spare)return spare;
     const model=clone(asset.scene),mixer=new T.AnimationMixer(model),fine=[];
+    equip(model,kind,artist);
     model.traverse(n=>{
       if(!n.isMesh)return;
       n.frustumCulled=false;n.castShadow=true;n.receiveShadow=true;
-      if(n.name.includes('detail')||n.parent.name.includes('detail'))fine.push(n);
+      if(n.name.includes('detail')||n.parent.name.includes('detail')||/Cape|Cloak|Badge_Shield/.test(n.name))fine.push(n);
     });
     const clips=Object.fromEntries(asset.animations.map(a=>[a.name,mixer.clipAction(a)]));
     const shadow=new T.Mesh(new T.CircleGeometry(1,30),new T.MeshBasicMaterial({
       color:0x221622,transparent:true,opacity:.3,depthWrite:false}));
     shadow.rotation.x=-Math.PI/2;
-    shadow.scale.setScalar(creature(species).radius*.95);
-    return {model,species,clips,mixer,fine,shadow};
+    shadow.scale.setScalar((creature(kind)?.radius??.4)*.95);
+    return {model,species:kind,clips,mixer,fine,shadow};
   }
   function sound(f,kind) {
     if(!listener)return;
     const p=f.pose,dx=p.x-listener.x,dz=p.z-listener.z,c=Math.cos(listener.yaw),s=Math.sin(listener.yaw);
-    audio.effect('wild',{x:dx*c-dz*s,z:dx*s+dz*c,y:p.y-listener.y,hz:pitch[f.species],kind});
+    audio.effect('wild',{x:dx*c-dz*s,z:dx*s+dz*c,y:p.y-listener.y,hz:pitch[f.species]??175,kind});
   }
   function floorMark(w) {
     const half=w.cos==null?Math.PI:Math.acos(w.cos),start=Math.PI/2-half;
@@ -135,7 +176,7 @@ export function createWildView(scene,audio,blocked) {
       motes.setColorAt(motes.count++,tint.setHex(color));
     }
   }
-  function draw(dt,p,ox,oz,hour,observer) {
+  function draw(dt,p,ox,oz,hour,observer,low) {
     motes.count=0;
     listener=p;
     const stamp=performance.now();
@@ -143,9 +184,17 @@ export function createWildView(scene,audio,blocked) {
       next=stamp+130;local.update(stamp,[observer],hour);entries=local.list();
     }
     const now=online?clock():stamp;
+    visitors=[];ambient=[];
+    if(region(p.x,p.z).dawn&&p.y-surface(p.x,p.z)<155){
+      const frame=range.update(now*.001,p,hour,entries,low);
+      field.draw(now*.001,p,ox,oz,frame,low);
+      visitors=frame.visitors;
+      ambient=frame.draws.filter(a=>!field.isSmall(a.species));
+    }else field.hide();
     const seen=new Set(),warning=new Set();
-    for(const f of entries) {
+    for(const f of [...entries,...ambient]) {
       const {id,pose:q,species,state}=f,d=distance(p,q);
+      if(!f.local&&!creature(species))continue;
       if(d>(species==='whale'?285:142))continue;
       seen.add(id);
       let a=active.get(id);
@@ -158,8 +207,9 @@ export function createWildView(scene,audio,blocked) {
       const k=1-Math.exp(-dt*(state==='attack'?25:10));
       for(const axis of ['x','y','z'])a[axis]+=(q[axis]-a[axis])*k;
       a.yaw+=Math.atan2(Math.sin(q.yaw-a.yaw),Math.cos(q.yaw-a.yaw))*k;
-      a.model.position.set(a.x-ox,a.y-1.65,a.z-oz);
-      a.model.rotation.y=a.yaw;
+      const floor=f.local||creature(species)?.model?surface(a.x,a.z):a.y-1.65;
+      a.model.position.set(a.x-ox,floor+(species==='ghost'?.43+.19*Math.sin(now*.003):0),a.z-oz);
+      a.model.rotation.y=a.yaw+(species==='cat'?Math.PI/2:0);
       const far=d>(species==='whale'?100:43);
       if(a.far!==far){
         a.far=far;
@@ -168,7 +218,9 @@ export function createWildView(scene,audio,blocked) {
       }
       a.shadow.visible=species!=='whale'&&!far;
       if(a.shadow.visible)a.shadow.position.set(a.x-ox,surface(a.x,a.z)+.045,a.z-oz);
-      const name=clipName(state);
+      const name=species==='bowman'&&state==='attack'?'Shoot':species==='bowman'&&state==='warn'?'Aim':
+        state==='hit'&&a.clips.Hit?'Hit':state==='flee'&&a.clips.Run?'Run':
+        species==='frog'&&clipName(state)==='Stride'?'Jump':clipName(state);
       if(name!==a.clip){
         const action=a.clips[name]||a.clips.Idle;
         a.action?.fadeOut(.14);
@@ -176,7 +228,7 @@ export function createWildView(scene,audio,blocked) {
         action.clampWhenFinished=name==='Fall'||name==='Strike';
         action.setLoop(action.clampWhenFinished?T.LoopOnce:T.LoopRepeat,Infinity).play();
         a.action=action;a.clip=name;
-        if(d<42&&['Strike','Threat','Fall'].includes(name))sound(f,state);
+        if(!f.local&&d<42&&['Strike','Threat','Fall'].includes(name))sound(f,state);
       }
       if(stamp>a.soundAt && d<(species==='whale'?135:25)&&f.health){
         a.soundAt=stamp+15000;sound(f,state);
@@ -225,18 +277,21 @@ export function createWildView(scene,audio,blocked) {
     }
   }
   function nearest(p,targets=entries) {
-    return (targets||entries).filter(f=>!f.military&&f.health&&creature(f.species).loot&&distance(p,f.pose)<=30)
+    return (targets||entries).filter(f=>!f.military&&f.health&&creature(f.species)?.loot&&distance(p,f.pose)<=30)
       .sort((a,b)=>distance(a.pose,p)-distance(b.pose,p))[0];
   }
   function migration() {
     const whale=entries.find(t=>t.species==='whale'&&t.fixed);
     return whale&&active.get(whale.id);
   }
-  return {nearest,impact,draw,sync,connect,migration,modelReady:species=>!!cache.get(species),
+  return {nearest,impact,draw,sync,connect,migration,modelReady:species=>!!cache.get(modelKey(species)),
+    get visitors(){return visitors;},
+    surroundings:()=>[...field.stats(),...visitors.map(v=>({...v,species:v.line.split(' · ')[0]})),
+      ...[...active.values()].map(a=>({species:a.species,x:a.x,y:a.y-1.65,z:a.z,state:a.clip}))],
     disconnect(){online=paused=false;entries=[];},
     stats:()=>[...active].map(([id,a])=>({id,species:a.species,clip:a.clip,far:a.far,details:a.fine.length})),
     dispose(){
-      disposed=true;motes.dispose();group.removeFromParent();release(group);
+      disposed=true;field.dispose();motes.dispose();group.removeFromParent();release(group);
       for(const asset of cache.values())if(asset)release(asset.scene);
       for(const list of pool.values())for(const a of list){release(a.model);release(a.shadow);}
     }};

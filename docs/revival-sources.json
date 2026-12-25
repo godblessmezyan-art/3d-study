@@ -1,0 +1,200 @@
+{
+  "license": "CC0-1.0",
+  "sources": {
+    "Cow": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/animals_pack/Cow.glb",
+      "creator": "Quaternius",
+      "sha256": "23f82a318dd3c05f94b8c4d377752a33d4dabefd244f6f4548102aee36be183e"
+    },
+    "Donkey": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/animals_pack/Donkey.glb",
+      "creator": "Quaternius",
+      "sha256": "79cbb14d88a2ca416a858f72dbca81e4280d62e00245116deec28902a08d5cd3"
+    },
+    "Fox": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/animals_pack/Fox.glb",
+      "creator": "Quaternius",
+      "sha256": "1785e9ce836107276853a8a8183d7c6fa14e5befbd105d79be1fb7e38de9f446"
+    },
+    "Horse": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/animals_pack/Horse.glb",
+      "creator": "Quaternius",
+      "sha256": "fbddb2c97179eca896ec69c985cd9cc74540484510776c400df64e088e9f2414"
+    },
+    "ShibaInu": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/animals_pack/ShibaInu.glb",
+      "creator": "Quaternius",
+      "sha256": "4c8d4d9361a3abd4ef08a9a09aeabf1eb5d4cbddfd4ce271aacf64a254f1dbc1"
+    },
+    "Deer": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/animals_pack/Deer.glb",
+      "creator": "Quaternius",
+      "sha256": "b6558249bfb225313c35dd1b6c91d832b2031d064039bb6b3600a624a882a174"
+    },
+    "Cart": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/medieval_village_pack/Cart.glb",
+      "creator": "Quaternius",
+      "sha256": "c98eee1d2a91a1a894bbbe5b54f0b262bfcfc268d4eab17fbbde5b0a40885f53"
+    },
+    "Crate": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/medieval_village_pack/Crate.glb",
+      "creator": "Quaternius",
+      "sha256": "57031e1b6102dd9bec3e27e966655588d18c3fdede34232a6b6497ce57030a85"
+    },
+    "Bonfire": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/medieval_village_pack/Bonfire.glb",
+      "creator": "Quaternius",
+      "sha256": "b574b0e83c6b49bd54330ab5cd648a6cc826d90c886ce4b6a791b6af3c2e951b"
+    },
+    "Barrel": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/medieval_village_pack/Barrel.glb",
+      "creator": "Quaternius",
+      "sha256": "acf56e7eb64e37ea4ab2a6b072dbbcfd315ba45a511bee141e5541421e2f2238"
+    },
+    "Shield_Heater": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/medieval_weapons_pack/Shield_Heater.glb",
+      "creator": "Quaternius",
+      "sha256": "457649d10c3e29555814ee796a6aa90f2a8f5bab33240ffd23f327de32c6ebe3"
+    },
+    "Sword": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/medieval_weapons_pack/Sword.glb",
+      "creator": "Quaternius",
+      "sha256": "c70d6eb917b8a740727e238e28b8c7d1a87dd1ee47d77faf6e5b78227039f28c"
+    },
+    "Banner": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/modular_dungeon_1/Banner.glb",
+      "creator": "Quaternius",
+      "sha256": "7e29fd7a4142ad3f174e7fd3ef91f7903ae6434e36e8a6d8865ddb9eb212f570"
+    },
+    "Skull": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/modular_dungeon_1/Skull.glb",
+      "creator": "Quaternius",
+      "sha256": "16ce719ed8770c9cf0a9d0680be5e727d398358f519c6d6792349b0c82f5aeb7"
+    },
+    "Helmet1": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/single_knight_pack/Helmet1.glb",
+      "creator": "Quaternius",
+      "sha256": "4ced9cee6ac296d6765484d5e652f899678a36d7c0df9d86cd798076b1b86ff7"
+    },
+    "Bone": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/rpg_items_pack/Bone.glb",
+      "creator": "Quaternius",
+      "sha256": "390d953550c2cc3fabe1cecd88b8e8dd803bdaa51e2d1fe6be609fef1beb2b35"
+    },
+    "Tent": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/survival_pack/Tent.glb",
+      "creator": "Quaternius",
+      "sha256": "2f3519156ebbd28ab47a3d8600cecfcbbea63cc25eba044effa154b280d87d48"
+    },
+    "Frog": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/easy_enemies_pack/Frog.glb",
+      "creator": "Quaternius",
+      "sha256": "92dc96c90e7228676f8c43dc7711ba5ed5505029ebb2f6d4ad198d9e35bdbfe0"
+    },
+    "Spider": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/easy_enemies_pack/Spider.glb",
+      "creator": "Quaternius",
+      "sha256": "d759e35f6cf5adc7eb7e3f70135cd2a808787fc36337a523015592ba840ccd6d"
+    },
+    "Fish1": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/fish_pack/Fish1.glb",
+      "creator": "Quaternius",
+      "sha256": "bfea34878b92eb05d9b2c584c3a9e97abe2b402141b9c7b4b3f1ecb55a29df02"
+    },
+    "Koi": {
+      "source": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/e47a86cdc6a7c57ea8c8e515602953da2e24c50e/public/glb/cute_fish_pack/Koi.glb",
+      "creator": "Quaternius",
+      "sha256": "b80d4ef576d6b632439ecf5a4cd40541186ad9005e34c0ac312dd02e1d13a71f"
+    },
+    "Rogue_Hooded": {
+      "source": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue_Hooded.glb",
+      "creator": "Kay Lousberg",
+      "sha256": "93e6e25213009952276d9cf34f5d96a243767334c66f280db0433ddfabb91545"
+    },
+    "Knight": {
+      "source": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
+      "creator": "Kay Lousberg",
+      "sha256": "60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168"
+    },
+    "Warrior": {
+      "source": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/15b62b9bad122f72926c10fb14d622c73819fa54/addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Warrior.glb",
+      "creator": "Kay Lousberg",
+      "sha256": "178b6fda810b814c250d8a2010c24dfd9b458b9006dd323353e620b7ff118bbe"
+    },
+    "goblin": {
+      "source": "https://raw.githubusercontent.com/Master-Coder-Sudo/Claude-gaming-world/511ee2e1fa541eaa4a7b6efb464e586d077084ad/public/models/creatures/goblin.glb",
+      "creator": "Quaternius",
+      "sha256": "a128051c0b5078e0f76f09ed0e15eafe102ae11ae62e984155ccfefa3b08fb92"
+    },
+    "ghost": {
+      "source": "https://raw.githubusercontent.com/Master-Coder-Sudo/Claude-gaming-world/511ee2e1fa541eaa4a7b6efb464e586d077084ad/public/models/creatures/ghost.glb",
+      "creator": "Quaternius",
+      "sha256": "553f37c4127b524bdf484e93acca4aeace00e100c7df0c7a7f4e5b5da4d54efc"
+    },
+    "Cat": {
+      "source": "https://speciesquest.com/assets/daily/animals/cat.glb",
+      "creator": "Quaternius",
+      "sha256": "a4c7628812427b30e3912182d707f36def7cf6943fb44ec00085e61990f2ba43"
+    },
+    "low-poly-bear": {
+      "source": "https://grab3d.com/dl/low-poly-bear/low-poly-bear.glb",
+      "creator": "Grab3D",
+      "sha256": "bcab69b5ec73a744f25e4c8a9654eef630dd2da779e56239dc7a464765f03f95"
+    },
+    "low-poly-rabbit": {
+      "source": "https://grab3d.com/dl/low-poly-rabbit/low-poly-rabbit.glb",
+      "creator": "Grab3D",
+      "sha256": "a1471c3992c1c0e4b17c6fd948142eac26753253f022135c5e177f666acc8115"
+    },
+    "low-poly-lion": {
+      "source": "https://grab3d.com/dl/low-poly-lion/low-poly-lion.glb",
+      "creator": "Grab3D",
+      "sha256": "d3aca749eec510c9e5ea6fa9cb32c819d0713baaedaadc613228b66200417df1"
+    },
+    "low-poly-chicken": {
+      "source": "https://grab3d.com/dl/low-poly-chicken/low-poly-chicken.glb",
+      "creator": "Grab3D",
+      "sha256": "f58174905035b529e6c612b8a4c52b69e96be304e3a130925de2a62fcc99cca7"
+    },
+    "goat-lite": {
+      "source": "https://grab3d.com/dl/goat/goat-light.glb",
+      "creator": "Grab3D",
+      "sha256": "1b9a69738c28e8d62a89d80e38986f204dffb2685b38ddeba9b989ab6a20ad86"
+    },
+    "duck-lite": {
+      "source": "https://grab3d.com/dl/duck/duck-light.glb",
+      "creator": "Grab3D",
+      "sha256": "5cee08709fa0317d6efb7daceee17b42025be363ac5a4e3a90533c0c4237e9f7"
+    },
+    "river-otter-lite": {
+      "source": "https://grab3d.com/dl/river-otter/river-otter-light.glb",
+      "creator": "Grab3D",
+      "sha256": "c11103cd11534b2aa19ed2f8b6254b2a01a3afb5b322d2a5474cbb556c65d913"
+    },
+    "hedgehog-lite": {
+      "source": "https://grab3d.com/dl/hedgehog/hedgehog-light.glb",
+      "creator": "Grab3D",
+      "sha256": "c23ba72379a750993522efae0fa4842c3de91e055550e9f7f9b1db8f1e542509"
+    },
+    "sea-turtle-lite": {
+      "source": "https://grab3d.com/dl/sea-turtle/sea-turtle-light.glb",
+      "creator": "Grab3D",
+      "sha256": "7478c4c40aa2694a49e087256582df49ecf86aee72e98c06fb47daea732c4e0d"
+    },
+    "squirrel-lite": {
+      "source": "https://grab3d.com/dl/squirrel/squirrel-light.glb",
+      "creator": "Grab3D",
+      "sha256": "e4e842167552174623cfaff79aee31729b39e9f9aabbde2e350e1c5e30b842e8"
+    },
+    "wild-boar-lite": {
+      "source": "https://grab3d.com/dl/wild-boar/wild-boar-light.glb",
+      "creator": "Grab3D",
+      "sha256": "6df2250e027d676c0e31ddc755ae17f05fd79b17335f3e842895cf3fe63fcb12"
+    },
+    "snowy-owl-lite": {
+      "source": "https://grab3d.com/dl/snowy-owl/snowy-owl-light.glb",
+      "creator": "Grab3D",
+      "sha256": "16a639d80df13236a49c10b00896f6af86e3da991c2c4bafcbac9992376f089d"
+    }
+  }
+}
