@@ -115,6 +115,27 @@ export function createTraveler() {
     for (const geometry of geometries) geometry.dispose();
   }
   pieces.clear();
+  // Recolour only the uniform when the shared remote rig represents an
+  // arena fighter. Weapons and skin keep their original vertex colours.
+  let uniform;
+  const cloth=new T.Color(teal),edging=new T.Color(trim);
+  function dress(role) {
+    if(role===uniform)return;
+    uniform=role;
+    const colours=role==='mage'?[0x6b42bc,0x2c2054]:role==='warrior'?[0xbd3e29,0x4b2027]:[teal,trim];
+    const base=new T.Color(colours[0]),edge=new T.Color(colours[1]);
+    model.traverse(mesh=>{
+      if(mesh.material!==fabric)return;
+      const attr=mesh.geometry.attributes.color;
+      const same=(i,c)=>Math.abs(c.r-attr.getX(i))+Math.abs(c.g-attr.getY(i))+Math.abs(c.b-attr.getZ(i))<.0001;
+      for(let i=0;i<attr.count;i++){
+        if(same(i,cloth))attr.setXYZ(i,base.r,base.g,base.b);
+        else if(same(i,edging))attr.setXYZ(i,edge.r,edge.g,edge.b);
+      }
+      attr.needsUpdate=true;
+    });
+    cloth.copy(base);edging.copy(edge);
+  }
 
   let phase=0, emote=null;
   function trigger(action) {
@@ -122,6 +143,7 @@ export function createTraveler() {
     cup.visible=false;
   }
   function update(dt,state={},headYaw=0) {
+    dress(state.vocation);
     const seated=['seat','look','cab','lounge'].includes(state.mode),lying=state.mode==='bed'||state.place==='innBed';
     const speed=state.speed||0, moving=speed>.08, jumping=state.grounded===false;
     phase+=dt*(moving?(state.running?10.5:7.4):2);

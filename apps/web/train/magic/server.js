@@ -1,13 +1,15 @@
 import {attach,control} from './reactions.js';
-import {gain,study,equipped} from './growth.js';
+import {gain,study,equipped,careerBonus} from './growth.js';
 import {elements} from './spells.js';
 import {academy,stationAt,stations} from './campus.js';
 import {manifest,lift} from './entities.js';
 import {chunkOf} from '../world-config.js';
 import {zone} from '../combat/zones.js';
+import {healthRatio} from '../vitals.js';
+import {fleeRadius} from '../ecology/simulation.js';
 
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const heal=(f,amount)=>{if(f.health)f.health=Math.min(100,f.health+amount);};
+const heal=(f,amount)=>{if(f.health)f.health=Math.min(f.caps.health,f.health+amount);};
 const order=Object.keys(elements);
 
 export function createSorcery({room,world,roster,group,relocate,animate,reset,publish,clock,mode,phase}){
@@ -48,8 +50,9 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
   }
   function practice(f,s) {
     const station=stationAt(f.peer.state),now=clock();
-    if(station==='range'||station==='trial'){
+    if(station==='range'||s&&station==='trial'){
       gain(f,4,s);
+      if(!s)return '武技修习 · +4 经验';
       if(station==='trial'&&f.trial?.end>now&&s.damage){
         const t=f.trial;
         t.count=t.steps[t.count]===s.element?t.count+1:0;
@@ -89,16 +92,16 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
       if(phase()==='peace')note=practice(f,s);
       if(s.shield||s.boost||s.veil)f.buff={end:now+s.duration,shield:s.shield,boost:s.boost,veil:s.veil,element:s.element};
       if(s.cleanse)f.rootUntil=0;
-      if(s.charge)f.mana=Math.min(100,f.mana+s.charge);
+      if(s.charge)f.mana=Math.min(f.caps.mana,f.mana+s.charge);
       if(s.heal) {
         const friends=(mode()==='hunt'?group():[f]).filter(g=>dist(p,g.peer.state)<=s.range&&
-          (g===f||world.clear(p,g.peer.state))).sort((a,b)=>a.health-b.health);
+          (g===f||world.clear(p,g.peer.state))).sort((a,b)=>healthRatio(a)-healthRatio(b));
         const down=friends.find(g=>!g.health);
         if(s.revive&&down) {
-          reset(down);down.health=s.revive;animate(down,'revive',720);f.rescued=true;
+          reset(down);down.health=Math.round(down.caps.health*s.revive/100);animate(down,'revive',720);f.rescued=true;
           note='复苏 · 旅伴重返战场';
         } else for(const g of friends)if(g.health){
-          if(g!==f&&g.health<100)f.rescued=true;
+          if(g!==f&&g.health<g.caps.health)f.rescued=true;
           heal(g,s.heal);
           if(!s.radius)break;
         }
@@ -108,7 +111,7 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
     publish({kind:'spell',id:f.id,spell:s.id,note,travelHeal:phase()==='peace'?s.heal:0,at:{x:p.x,y:p.y,z:p.z}});
   }
   function displace(target,caster,s,reaction){
-    if(target.def.rank.includes('首领'))return;
+    if(target.def.rank.includes('首领')||target.routed||target.def.animal&&target.def.flying)return;
     const p=target.peer.state,a=caster.peer.state,d=dist(p,a);
     if(d<.1)return;
     const pull=reaction?.name==='暗影旋涡'?3.2:s.pull;
@@ -117,6 +120,7 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
     for(let step=Math.abs(amount);step>.1;step-=.3){
       const k=step*Math.sign(amount)/d,x=p.x+k*(p.x-a.x),z=p.z+k*(p.z-a.z);
       const next={...p,x,z,y:world.height(x,z)};
+      if(target.def.animal&&(dist(next,target.home)>fleeRadius||target.anchor&&dist(next,target.anchor)>fleeRadius))continue;
       if(dist(next,target.home)>36||!world.clear(p,next,true))continue;
       Object.assign(p,next);
       target.path=null;
@@ -126,6 +130,7 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
   function resist(target,damage) {
     if(target.beast)return damage;
     const now=clock(),p=target.peer.state,b=target.buff;
+    damage*=1-careerBonus(target.learn).guard/100;
     if(equipped(target,'knight'))damage*=.88;
     if(target.learn.talents.includes('bark'))damage*=.94;
     if(mode()==='hunt'&&entities.some(e=>e.kind==='ward'&&dist(p,e)<=6&&Math.abs(p.y-e.y)<5))damage*=.65;
@@ -141,7 +146,7 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
     const reaction=attach(state,s.element,f.id,now);
     const root=control(state,now,Math.max(s.root||0,reaction?.root||0),target.def?.rank.includes('首领'));
     if(root)target.rootUntil=Math.max(target.rootUntil||0,now+root);
-    if(s.burn)state.burn={next:now+1000,left:s.burn,owner:f.id};
+    if(s.burn)state.burn={next:now+1000,left:s.burn,damage:s.burnDamage,owner:f.id};
     gain(f,3,s);
     if(reaction)for(const id of reaction.owners){
       const contributor=roster.get(id);
@@ -168,5 +173,5 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
     const rise=lift(entities,f.id,clock());
     if(rise&&p.grounded)p.y=world.height(p.x,p.z,'field')+rise;
   }
-  return {explore,lesson,allowed,release,hit,resist,displace,heal,tick,prune,entities,travel};
+  return {explore,lesson,practice,allowed,release,hit,resist,displace,heal,tick,prune,entities,travel};
 }

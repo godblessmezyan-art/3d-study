@@ -15,6 +15,19 @@ function start(saved) {
   return createAdventure(net,storage);
 }
 const items=g=>g.inventory.list();
+{
+  const {inventory}=start({version:2,bag:{山岳之冠:1},inventory:{shortcut:'staff'}});
+  assert.equal(inventory.shortcut,undefined);
+  assert.ok(inventory.equip('staff'));
+  for(const id of ['book','sword','staff','pear','unknown','群星之冕'])assert.equal(inventory.assign(id),false);
+  for(const id of ['glass','lantern','山岳之冠']){
+    assert.ok(inventory.assign(id));
+    assert.equal(start().inventory.shortcut.key,id);
+    assert.equal(start().inventory.weapon,'staff');
+  }
+  assert.ok(inventory.assign(null));
+  assert.equal(start().inventory.shortcut,undefined);
+}
 assert.equal(capacity,16);
 for(const version of [1,2]) {
   const old=start({version,bag:{silk:8}});

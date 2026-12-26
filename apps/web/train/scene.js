@@ -30,10 +30,11 @@ import { createSky } from './sky.js';
 import { createTable } from './table.js';
 import { createFlowers } from './flowers.js';
 import { createObjects } from './objects.js';
+import {createHeldBook} from './adventure/held-book.js';
 import { createMovement } from './movement.js';
 import { travelerPose, withinReach } from './companions.js';
 import { snapshotBuffer } from './snapshots.js';
-import { inRange,innPillow } from './cabin.js';
+import { doors,inRange,innPillow } from './cabin.js';
 import { createTraveler } from './traveler.js';
 import { dawnLight } from './heritage/daylight.js';
 import { createWorldBaseline } from './world-baseline.js';
@@ -86,7 +87,7 @@ function readingDesk(parent) {
   const lamp = new T.PointLight(0xffda97,1,3);
   lamp.position.set(-.72,3.34,.45);
   parent.add(lamp);
-  return {book, setTitle:objects.setTitle, update(time,pose,night,visible,shade) {
+  return {group:pivot,table:table.group,book,cover:objects.cover, setTitle:objects.setTitle, update(time,pose,night,visible,shade) {
     pivot.visible = visible;
     lamp.intensity = .54 + .97*night + .68*shade*(1-night);
     if(!visible) return;
@@ -125,6 +126,7 @@ export function createScene(canvas, train, audio, options, music) {
   const rooms=createRooms(scene,cities.masonry,daylight);
   const creatures = createLife(scene,stageTwo,adventure,rooms), weather = createWeather(scene);
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
+  let heldBook;
   const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
     (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
     storyBlocked(x,z,margin)||settlementsBlock(x,z,margin)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
@@ -153,12 +155,12 @@ export function createScene(canvas, train, audio, options, music) {
     return withinReach(local,target);
   }
   function drawPeer(dt,body,p,ox,oz) {
-    const remote=stream.sample();
+    const remote=battle.opponent||stream.sample();
     const visible=remote && body.mode!=='view' && remote.outside===(body.mode==='field');
     const wasVisible=avatar.visible;
     avatar.visible=false;
     if(!visible) return;
-    if(performance.now()-lastArrival>400)remote.speed=0;
+    if(!battle.opponent&&performance.now()-lastArrival>400)remote.speed=0;
     const {x,y,z,yaw,outside}=remote;
     if(outside && wasVisible) {
       avatar.position.x+=originX-ox;
@@ -193,6 +195,12 @@ export function createScene(canvas, train, audio, options, music) {
   }
   scene.add(car);
   const ray = new T.Raycaster();
+  ray.far=4.5;
+  const targets=new Map([
+    [coach.cabDoor.group,'cabDoor'],[coach.bedDoor.group,'bedDoor'],[coach.door,'door'],
+    [coach.curtains,'curtains'],[coach.radio.group,'music'],[desk.book,'read'],
+    [desk.table,'desk'],[avatar,'coop'],
+  ]);
   const cabin = new T.PointLight(0xffbc69,.58,6);
   cabin.position.set(.06,3.13,-7.7);
   const bedside = new T.PointLight(0xffb969,.6,5);
@@ -225,7 +233,7 @@ export function createScene(canvas, train, audio, options, music) {
       battle.camera(p,motion);
       rides.camera(p,motion);
     }
-    const lens=!cockpit && inventory.zoom && !pose.close && !pose.quiet ? 2.8 : 1;
+    const lens=!cockpit && !battle.opponent && inventory.zoom && !pose.close && !pose.quiet ? 2.8 : 1;
     magnification=options.reduced?lens:T.MathUtils.damp(magnification,lens,12,dt);
     if(Math.abs(magnification-lens)<.001)magnification=lens;
     p.fov/=magnification;
@@ -273,7 +281,7 @@ export function createScene(canvas, train, audio, options, music) {
     if(air.state)air.draw(dt,time,air.state,camera,ox,oz);
     const mountedPeer=drawPeer(dt,body,p,ox,oz);
     rides.draw(dt,motion,mountedPeer,ox,oz);
-    battle.draw(dt,motion,ox,oz);
+    battle.draw(dt,motion,ox,oz,camera);
     magic.draw(p,camera,ox,oz,motion,target);
     wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train,low);
     arena.update(p,ox,oz);
@@ -282,7 +290,7 @@ export function createScene(canvas, train, audio, options, music) {
     scene.userData.inCoach=!cockpit&&(['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2);
     scene.userData.onStreet=body.mode==='field' && basin>0;
     scene.userData.groundLevel=blended(climate,levels);
-    const night = sky.update(camera,time,hour,low,ox,oz);
+    const night = sky.update(camera,time,hour,low,ox,oz,battle.inArena);
     rooms.update(p,ox,oz,dt,time,night,options.reduced);
     const vessel=air.state?.ship;
     const shelter=vessel&&air.state.inside?{lot:{...vessel.position,angle:vessel.yaw,scale:1},width:3.45,depth:8.7}:rooms.room;
@@ -296,7 +304,7 @@ export function createScene(canvas, train, audio, options, music) {
     valley.update(p,ox,oz,low,motion.boatX,options.reduced?0:time);
     frost.update(p,ox,oz,time,night,low);
     const visitors=encounters.update(p,ox,oz,hour,options.reduced?0:time,low);
-    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera,hour,freightTime,visitors.concat(wild.visitors));
+    creatures.update(p.x,p.z,ox,oz,time,night,low,region,camera,hour,freightTime,visitors.concat(wild.visitors),wild);
     creatures.lightRoad(terrain.patrol,ox,oz);
     relics.update(p,ox,oz,dt,time,options.reduced);
     cabin.intensity = .5+1.28*night;
@@ -306,6 +314,11 @@ export function createScene(canvas, train, audio, options, music) {
     bedside.intensity = coach.glow*(.7+1.68*night+1.05*coach.curtainShade*(1-night));
     coach.radio.update(music?.update(motion.eye,outside,options.reduced,pose.quiet) || 0);
     desk.update(time,pose,night,dist<13,coach.curtainShade);
+    if(body.holdingBook){
+      heldBook??=createHeldBook(scene,desk.cover);
+      desk.book.visible=false;
+    }
+    heldBook?.draw(camera,body,dt,time,options.reduced);
     if(!prepared){
       coach.prepare(renderer);
       const model=cities.capitalModel();
@@ -320,41 +333,43 @@ export function createScene(canvas, train, audio, options, music) {
     return false;
   }
   function hit(x,y) {
-    ray.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
-    if(motion.body.mode==='field') {
+    const {body}=motion;
+    if(body.mode==='view')return null;
+    const rect=canvas.getBoundingClientRect();
+    ray.setFromCamera({x:(x-rect.left)*2/rect.width-1,y:1-(y-rect.top)*2/rect.height},camera);
+    if(body.mode==='field') {
       if(!motion.onFoot)return null;
       const door=rooms.hitDoor(ray,motion.location());
       if(door)return door;
     }
-    if(motion.body.mode==='cab') {
-      for(const [i,lever] of coach.levers.entries()) {
-        if(ray.intersectObject(lever,true).length) return i?'helm':'master';
-      }
+    // Only the frontmost visible surface can receive the tap. Walls, glass
+    // and furniture outside interaction range still block objects behind them.
+    const meshes=[];
+    const collect=node=>{if(node.isMesh)meshes.push(node);};
+    if(body.mode!=='field') {
+      coach.interior.traverseVisible(collect);
+      desk.group.traverseVisible(collect);
     }
-    const inside=!['field','view'].includes(motion.body.mode);
-    const first=inside && ray.intersectObjects(coach.curtains.parent.children,false)[0];
-    const leaf=inside && ray.intersectObjects([coach.cabDoor.group,coach.bedDoor.group],true)[0];
-    const doorDistance=leaf && (!first || leaf.distance<first.distance) ? leaf.distance : Infinity;
-    if(['walk','door'].includes(motion.body.mode) && inRange(motion.body,'door') &&
-      ray.intersectObject(coach.door,true).some(i=>i.distance<Math.min(2.5,doorDistance)))return 'door';
-    if (motion.eye.z>-6 && ray.intersectObject(coach.radio.group,true).some(i=>i.distance<Math.min(3.6,doorDistance))) return 'music';
-    if (avatar.visible && ray.intersectObject(avatar,true).some(i=>i.distance<Math.min(4,doorDistance))) return 'coop';
-    if (ray.intersectObject(desk.book,true).some(i=>i.distance<Math.min(2.4,doorDistance))) return 'read';
-    if(doorDistance<Infinity) {
-      const id=leaf.object.parent.parent===coach.bedDoor.group?'bedDoor':'cabDoor';
-      if(inRange(motion.body,id))return id;
+    avatar.traverseVisible(collect);
+    const first=ray.intersectObjects(meshes,false)[0];
+    if(!first)return null;
+    const {object,faceIndex,distance}=first;
+    let id=object.userData.targets?.find(t=>faceIndex>=t.start && faceIndex<t.end)?.id;
+    for(let node=object;node && !id;node=node.parent) {
+      if(body.mode==='cab' && node===coach.levers[0])return 'master';
+      if(body.mode==='cab' && node===coach.levers[1])return 'helm';
+      id=targets.get(node);
     }
-    if(first && first.distance<3 && motion.body.mode==='walk') {
-      const {x,z}=car.worldToLocal(first.point.clone());
-      const id=first.object.name==='Coach / bedside'?'lamp':
-        z < -7.65 && Math.abs(x)<1.2?'helm':
-        z>5.87 && z<8.8 && x<.1?'bed':
-        z>5.8 && z<8.25 && x>.6?'sofa':
-        z> -5.48 && z< -3 && Math.abs(x)>.62?(x<0?'port':'starboard'):null;
-      if(id && inRange(motion.body,id))return id;
-    }
-    if (first?.object===coach.curtains && first.distance<4.5) return 'curtains';
-    return null;
+    if(id==='music')return motion.eye.z>-6 && distance<3.6 ? id : null;
+    if(id==='coop')return distance<4 ? id : null;
+    if(id==='read')return distance<2.4 ? id : null;
+    // A visible door can fill the phone screen just beyond arm's reach.
+    // Report the leaf so the input handler can tell the player to come closer.
+    if(id in doors)return id;
+    if(!id || !inRange(body,id))return null;
+    if(id==='door')return ['walk','door'].includes(body.mode)&&distance<2.5?id:null;
+    if(id==='curtains')return id;
+    return body.mode==='walk' && distance<3 ? id : null;
   }
   function remoteAction(action) {
     if (typeof action === 'string') remoteTraveler.trigger(action);
@@ -383,6 +398,7 @@ export function createScene(canvas, train, audio, options, music) {
       free(m);
     });
     war.dispose();air.dispose();rides.dispose();magic.dispose();wild.dispose();battle.dispose();arena.dispose();
+    heldBook?.dispose();
     remoteTraveler.dispose();
     film.dispose();
     renderer.dispose();

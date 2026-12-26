@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import {localBookFixture} from './skybound-fixture.mjs';
+import {equipFromPack} from './skybound-controls.mjs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const url=process.env.SKYBOUND_URL||'http://127.0.0.1:5188/train-3D-2/';
 const room='WAR'+Date.now().toString(36);
@@ -95,7 +96,7 @@ try{
     const id=await b.evaluate(()=>{link.close();return journey.multiplayer.id;});
     await b.waitForFunction(id=>journey.multiplayer.connected&&journey.war.units.length&&journey.multiplayer.id===id,id);
     await a.keyboard.press('v');
-    await a.locator('[data-weapon=bow]').click();
+    await equipFromPack(a,'bow');
     await wait(a,()=>journey.war.state.war?.phase==='争夺');
     await a.locator('#duel-hunt').click();
     await wait(a,()=>journey.combat.state?.targets?.[0]?.military,4000);

@@ -89,8 +89,8 @@ export function grazing(hour,time,x,z) {
   });
 }
 
-export function workday(local,hour,time,x,z,room) {
-  local.sheep=grazing(hour,time,x,z);
+export function workday(local,hour,time,x,z,room,animalTime=time) {
+  local.sheep=grazing(hour,animalTime,x,z);
   if(near(village,x,z,205))for(const row of rows) {
     if(!onDuty(hour,row.am) && !onDuty(hour,row.pm))continue;
     const p=tend(row,time);

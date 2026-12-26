@@ -22,11 +22,15 @@ const homes=s=>{
   return births(cx,cz,9,0).filter(h=>h.fixed);
 };
 for(const d of bestiary()){
+  assert.ok(d.hp>0&&d.radius>0&&d.respawn>0,d.id);
+  if(d.render==='batch'||d.render==='pasture')continue;
   const bytes=readFileSync(new URL('../apps/web/train/ecology/models/'+(d.model||d.id)+'.glb',import.meta.url));
   const glb=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
   if(d.model){
     assert.ok(glb.skins[0].joints.length>=8);
-    for(const name of ['Idle','Stride','Strike','Fall',...(d.id==='bowman'?['Aim','Shoot']:[])])
+    const clips=d.animal?['Idle',d.id==='frog'?'Jump':'Stride',...(d.id==='cat'?[]:['Fall'])]:
+      ['Idle','Stride','Strike','Fall',...(d.id==='bowman'?['Aim','Shoot']:[])];
+    for(const name of clips)
       assert.ok(glb.animations.some(a=>a.name===name&&a.channels.length>5),d.name+' '+name);
     continue;
   }

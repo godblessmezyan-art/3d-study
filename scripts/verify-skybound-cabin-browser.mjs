@@ -75,7 +75,15 @@ try {
   await wait(a,()=>journey.life.cabin.people.length===2 && journey.world.peer().target);
   await place(a,'desk');
   await Promise.all(pages.map(p=>wait(p,()=>journey.world.peer().visible)));
-  await mode(b,'walk');
+  // At the radio-side edge of the doorway the relay must accept the same
+  // reach as the touch client, even though the centre is farther away.
+  await aisle(b,-.42,-4.55,0);
+  await wait(b,()=>journey.world.hit(innerWidth/2,innerHeight/2)==='cabDoor');
+  await b.locator('#scene').tap();
+  await Promise.all(pages.map(p=>wait(p,()=>journey.world.cabDoorOpen && journey.world.coach.cabDoor.gap>.6)));
+  await b.locator('#context-action[data-action="cabDoor"]').tap();
+  await Promise.all(pages.map(p=>wait(p,()=>!journey.world.cabDoorOpen && journey.world.coach.cabDoor.gap===0)));
+  step('touch cab door at left leaf, shared opening and closing OK');
   await button(a,'walk').click();
   await aisle(a,0,-4.2,-Math.PI/2);
   await aisle(b,0,-4.2,-Math.PI/2);

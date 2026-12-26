@@ -265,7 +265,7 @@ export function createSky(scene) {
   const tint = new T.Color(), forward=new T.Vector3();
   const {smoothstep,lerp} = T.MathUtils;
 
-  function update(camera,time,hour,low,originX=0,originZ=0) {
+  function update(camera,time,hour,low,originX=0,originZ=0,arena=false) {
     const a = (hour-6)*Math.PI/12;
     solar.set(Math.cos(a),.84*Math.sin(a),-.64-.29*Math.sin(a)).normalize();
     const night = 1-smoothstep(solar.y,-.22,.045);
@@ -308,7 +308,9 @@ export function createSky(scene) {
     camera.getWorldDirection(forward);
     const altitude=Math.max(0,eye.y-(scene.userData.groundLevel||0));
     const street=scene.userData.onStreet && altitude<16;
-    const radius=inside?22:street?104:altitude<28?154:altitude<130?328:512;
+    // A whole duel fits in the central courtyard. Keep detailed moving
+    // shadows on the fighters and arches without casting the distant town.
+    const radius=inside?22:arena?50:street?104:altitude<28?154:altitude<130?328:512;
     const sc=sun.shadow.camera;
     if(sc.right!==radius) {
       Object.assign(sc,{left:-radius,right:radius,top:radius,bottom:-radius});
@@ -322,7 +324,7 @@ export function createSky(scene) {
     const step = radius*2 / sun.shadow.mapSize.x;
     right.set(light.z,0,-light.x).normalize();
     up.crossVectors(light,right);
-    const target = sun.target.position.copy(eye).addScaledVector(forward,radius*(street?.48:.68));
+    const target = sun.target.position.copy(eye).addScaledVector(forward,radius*(arena?.23:street?.48:.68));
     target.x += originX;
     target.z += originZ;
     for (const axis of [right,up]) {

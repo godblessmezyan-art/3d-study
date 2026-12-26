@@ -4,6 +4,74 @@ import { leaveTrain,menuTool } from './skybound-controls.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
+
+async function verifyCabinTaps(page) {
+  const centre=()=>page.touchscreen.tap(page.viewportSize().width/2,page.viewportSize().height/2);
+  async function aim(x,z,yaw,pitch,hit,prompt) {
+    await page.evaluate(pose=>journey.motion.restore(pose),{x,z,yaw,pitch});
+    await page.waitForFunction(([hit,prompt])=>
+      journey.world.hit(innerWidth/2,innerHeight/2)===hit &&
+      document.querySelector('#context-action').dataset.action===prompt,
+      [hit,prompt],{timeout:6000});
+  }
+  async function miss() {
+    await centre();
+    assert.deepEqual(await page.evaluate(()=>[
+      journey.motion.body.mode,journey.life.me.place,document.querySelector('dialog[open]')?.id,
+      journey.world.cabDoorOpen,journey.world.lampOn,journey.world.curtainsClosed,
+    ]),['walk',null,undefined,false,true,false]);
+  }
+  await page.waitForFunction(()=>journey.world.coach.cabDoor.gap===0);
+  // Standing to the left of the aisle used to open the radio on a door tap.
+  await aim(-.42,-4.55,0,-.1,'cabDoor','cabDoor');
+  await centre();
+  await page.waitForFunction(()=>journey.world.cabDoorOpen && journey.world.coach.cabDoor.gap>.62);
+  await centre(); // The open gap is not a door leaf.
+  assert.ok(await page.evaluate(()=>journey.world.cabDoorOpen && !document.querySelector('dialog[open]')));
+  await page.locator('#context-action').tap();
+  await page.waitForFunction(()=>journey.world.coach.cabDoor.gap===0);
+  await aim(-.42,-4.55,.54,-.32,'music','music');
+  await centre();
+  await page.locator('#music-panel .dismiss').tap();
+  await aim(-.42,-4.55,.23,-.1,null,'music'); // door jamb
+  await miss();
+  await aim(-.42,-4.45,0,-.1,'cabDoor','music'); // door beyond reach
+  await miss();
+  assert.match(await page.locator('#tip').textContent(),/靠近门/);
+  await aim(0,-7.14,0,-.85,'helm','helm');
+  await aim(.25,.7,Math.PI/2,-.54,'desk','desk');
+  await aim(.25,.13,Math.PI/2,-.5,'read','desk');
+  await aim(.25,3,-Math.PI/2,-.1,'door','door');
+  // The upper windows share floor coordinates with the seats and bed.
+  for(const [x,z,yaw,id,pitch] of [[0,-4.2,-Math.PI/2,'starboard',-.76],[.35,7,Math.PI/2,'bed',-.67]]) {
+    await aim(x,z,yaw,pitch,id,id);
+    await aim(x,z,yaw,.1,null,id);
+    await miss();
+  }
+  await aim(0,5.3,Math.PI/2,-.31,'lamp','lamp');
+  await centre();
+  assert.equal(await page.evaluate(()=>journey.world.lampOn),false);
+  await centre();
+  await aim(0,5.3,Math.PI/2,.25,null,'lamp');
+  await miss();
+  await aim(.35,7,-Math.PI/2,-.85,'sofa','sofa');
+  const original=page.viewportSize();
+  for(const [width,height] of [[320,640],[844,390],[667,375]]) {
+    await page.setViewportSize({width,height});
+    const clear=await page.evaluate(()=>{
+      const button=document.querySelector('#context-action');
+      const r=button.getBoundingClientRect();
+      return r.top>innerHeight*.6 && r.bottom<=innerHeight &&
+        r.left>document.querySelector('#joystick').getBoundingClientRect().right &&
+        r.right<document.querySelector('#jump').getBoundingClientRect().left &&
+        button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    });
+    assert.ok(clear,'action prompt overlaps the scene or controls at '+width);
+  }
+  await page.setViewportSize(original);
+  console.log('Door, gap, jamb, windows, furniture and touch prompts OK');
+}
+
 const address=process.env.SKYBOUND_URL || 'http://127.0.0.1:5194/train-3D-2/';
 const url=new URL(address);
 const local=['127.0.0.1','localhost'].includes(url.hostname);
@@ -97,7 +165,7 @@ try{
     await until(()=>!journey.world.curtainsClosed && journey.world.hit(innerWidth*.5,innerHeight*.35)!=='curtains');
 
     // Face the closed partition from the cab, then cross it on foot.
-    await p.keyboard.press('3');await settle();await act('walk');await settle();
+    await p.keyboard.press('Shift+3');await settle();await act('walk');await settle();
     await until(()=>journey.world.hit(innerWidth/2,innerHeight/2)==='cabDoor');
     await shot('cab-door');
     if(mobile) await p.touchscreen.tap(width/2,height/2);
@@ -110,7 +178,8 @@ try{
     await p.evaluate(()=>journey.motion.drag(Math.PI,0));
     await act('cabDoor');
     await until(()=>!journey.world.cabDoorOpen);
-    await p.keyboard.press('1');await settle();
+    if(mobile)await verifyCabinTaps(p);
+    await p.keyboard.press('Shift+1');await settle();
   }
   if(process.argv.includes('--realms')){
     for(const [index,id] of ['0,-1','-1,0','-1,-1','1,0','1,1','0,1','-1,1'].entries()){
@@ -139,7 +208,7 @@ try{
         await until(()=>journey.train.drift<-.5);
         await touch('touchEnd');await until(()=>journey.train.drift===0);
       }
-      await p.keyboard.press('3');await settle();await shot('cab');
+      await p.keyboard.press('Shift+3');await settle();await shot('cab');
       await click('#drive-more');
       await click('#power');
       for(const [width,height] of [[320,640],[844,390],[667,375]]){
@@ -177,7 +246,7 @@ try{
         await click('#route .dismiss');
       }
     }else{
-      await p.keyboard.press('3');await settle();await shot('cab');
+      await p.keyboard.press('Shift+3');await settle();await shot('cab');
       await click('#power'); await until(()=>document.querySelector('#airspeed').textContent!=='0 km/h');
       await click('#brake');
       await click('#destination');await click('#home');await click('[data-id="0,0"]');await click('#depart');
@@ -244,7 +313,7 @@ try{
         await p.evaluate(()=>Object.assign(journey.motion.body,{x:0,z:-4.2,yaw:-Math.PI/2}));
         await act('starboard');await settle();await shot('lounge');
       }
-      await p.keyboard.press('4');await settle();await shot('bed');
+      await p.keyboard.press('Shift+4');await settle();await shot('bed');
       if(local){
         await act('sleep');await until(()=>journey.pose.quiet>.99);
         await click('#wake');await settle();
@@ -267,7 +336,7 @@ try{
         } finally {await p.keyboard.up('w');}
         await shot('walk-from-bed');
       }
-      await p.keyboard.press('1');await settle();
+      await p.keyboard.press('Shift+1');await settle();
       await p.mouse.click(p.viewportSize().width*.49,p.viewportSize().height*.78);
       await until(()=>document.querySelector('.tr-reader.tr-reading:not([hidden])'));await p.waitForTimeout(1600);
       if(process.env.SKYBOUND_FIXTURE) await p.locator('.tr-body article h1').waitFor();

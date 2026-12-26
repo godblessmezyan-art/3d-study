@@ -19,7 +19,7 @@ function itemsPage(adventure,filter,item) {
   const tiles=items.map(i=>{
     const active=i.key===inventory.crown||i.key===inventory.weapon || (i.key==='lantern'?inventory.data.lantern:i.key==='glass'?inventory.zoom:false);
     return `<button id="item-${i.key}" data-item="${i.key}" aria-pressed="${i===selected}">
-      ${itemArt(i.key)}<span>${i.name}</span>${i.count?`<b>×${i.count}</b>`:active?'<b>使用中</b>':''}</button>`;
+      ${itemArt(i.key)}<span>${i.name}</span>${i.key===inventory.data.shortcut?'<b>第 4 格</b>':i.count?`<b>×${i.count}</b>`:active?'<b>'+(weaponFor(i.key)?'已装备':'使用中')+'</b>':''}</button>`;
   });
   while(tiles.length<8)tiles.push('<span aria-hidden="true"></span>');
   const filters=groups.map((name,i)=>`<button id="group-${i}" data-group="${i}" aria-pressed="${filter===i}">${name}</button>`).join('');
@@ -39,14 +39,15 @@ function inspectItem(item,inventory) {
     glass:inventory.zoom?'收起远望镜':'使用远望镜',pear:'吃一枚青梨',tea:'饮用春茶'};
   if(item.relic)labels[key]=inventory.crown===key?'摘下头饰':'佩戴头饰';
   if(key==='神器碎片')labels[key]='合成星冕';
-  if(weaponFor(key))labels[key]=inventory.weapon===key?'卸下武器':'装备武器';
+  if(weaponFor(key))labels[key]=inventory.weapon===key?'卸下武器':'装备到第 2 格';
   const remaining=(key==='pear'||key==='tea') && inventory.data[key]>0;
+  const shortcut=inventory.bindable(item)?button('pin-item',inventory.data.shortcut===key?'移出第 4 格':'设为第 4 格'):'';
   const action=quest?button('pack-quest','查看委托'):labels[key]?
     button('use-item',remaining?'效果生效中':labels[key],remaining,'primary'):item.trophy?'':button('pack-market','查看行情');
   return `<div class="item-portrait">${itemArt(key)}</div>
     <div><small>${type}${count?'　·　持有 '+count+' 份':''}</small><h3>${name}</h3></div>
     ${weaponFor(key)?'<small>'+inventory.honors.caption+'</small>':''}
-    <p>${description}</p><div class="pack-actions">${action}</div>`;
+    <p>${description}</p><div class="pack-actions">${inventory.weapon===key?button('pack-draw','拔出使用',false,'primary'):''}${action}${shortcut}</div>`;
 }
 
 function travelControls(motion,landed) {
@@ -87,7 +88,7 @@ function fleetPage(fleet,model,paint,canSwitch,motion,train) {
       <div class="ride-stats"><span>巡航 <b>${model.speed}</b> m/s</span><span>加速 <b>${model.boost}</b> m/s</span>
         <span>跳高 <b>${(model.jump**2/33).toFixed(1)}</b> m</span></div>
       <p>${model.description}可在水面通行，不消耗精力。</p>
-      <small>户外按 Z 或点载具按钮上下车。按住 Shift 或将摇杆推至外圈加速。</small>
+      <small>户外按 3 或点物品栏第 3 格上下车。按住 Shift 或将摇杆推至外圈加速。</small>
       <div class="pack-actions">${button('ride-vehicle',label,field?!motion.onFoot: selected,'primary')}</div></section>`;
   }
   const paints=(model.paints||[]).map(p=>`<button data-paint="${p.id}" id="paint-${p.id}" aria-pressed="${paint===p}">
@@ -131,15 +132,17 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       (next&&!next.disabled?next:body.querySelector('[aria-pressed=true][data-item],[aria-pressed=true][data-model]'))?.focus({preventScroll:true});
     }
   }
-  function open(next='items') {
+  function open(next='items',focus) {
     if(!world() || life.rest || life.pending)return;
     release();
     page=next;
     const {fleet}=world().adventure;
-    model=vehicles.find(v=>v.id===(world().motion.body.mount||fleet.data.active));
+    model=vehicles.find(v=>v.id===(focus==='ground'?fleet.data.ground:world().motion.body.mount||fleet.data.active));
     paint=trainPaint(fleet.data.paint);
-    filter=0;
-    render();
+    filter=focus==='weapon'||focus==='custom'?1:0;
+    if(focus==='weapon')item=world().adventure.inventory.weapon||'sword';
+    if(focus==='custom')item=world().adventure.inventory.data.shortcut||'lantern';
+    render(focus==='custom'?'选择提灯、远望镜或已获得的头饰，设为第 4 格':undefined);
     if(!panel.open)panel.showModal();
     panel.scrollTop=0;
     $(page+'-tab').focus({preventScroll:true});
@@ -208,6 +211,15 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       model=vehicles.find(v=>v.id===dataset.model);
       paint=model.paints?.find(p=>p.id===fleet.data.paint)||model.paints?.[0];
     } else if(dataset.paint)paint=model.paints.find(p=>p.id===dataset.paint);
+    else if(id==='pin-item'){
+      const next=inventory.data.shortcut===item?null:item;
+      if(inventory.assign(next))render(next?'已放入第 4 格 · 按 4 使用':'第 4 格已清空');
+      return;
+    }
+    else if(id==='pack-draw'){
+      if(!combat.selected)act('combat');
+      return panel.close();
+    }
     else if(id==='use-item')return use(item);
     else if(id==='ride-vehicle')return ride(model.id);
     else if(id==='equip-vehicle') {
@@ -233,15 +245,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     const {adventure,motion}=world();
     const {fleet,inventory}=adventure,{data}=inventory;
     const pilot=canSwitch();
-    const toggle=$('ride-toggle'),b=motion.body;
-    toggle.hidden=!motion.onFoot||!!life.rest||combat.armed||!!world().rooms.inside(motion.location());
-    if(!toggle.hidden) {
-      const v=groundVehicle(b.mount||fleet.data.ground);
-      const title=b.mount?'收起'+v.name:v.name;
-      if(toggle.firstElementChild.textContent!==title)toggle.firstElementChild.textContent=title;
-      const speed=b.mount?Math.round(b.speed*3.6)+' km/h':'';
-      if($('ride-speed').textContent!==speed)$('ride-speed').textContent=speed;
-    }
+    const b=motion.body;
     if(pilot)train.paint=fleet.data.paint;
     const source=life.shared?client.room+'/'+life.cabin.pilot:'solo';
     const earned=fleet.record(train.odometer,source,!life.me.vehicleId&&motion.body.mode!=='field' && (!life.shared||client.connected));
@@ -276,6 +280,5 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       }
     }
   }
-  $('ride-toggle').onclick=()=>ride();
-  return {open,update,ride,stow(){if(world().adventure.inventory.zoom){use('glass');return true;}}};
+  return {open,update,ride,use,stow(){if(world().adventure.inventory.zoom){use('glass');return true;}}};
 }

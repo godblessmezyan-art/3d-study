@@ -13,10 +13,15 @@ import {createDailyLife,counters,marketOpen,marketSign} from './valley/daily.js'
 import {createFreight,patrolLight} from './valley/freight.js';
 import {workday,additionalPeople} from './valley/workday.js';
 import {createFlock} from './valley/sheep.js';
+import {skyAnimal} from './ecology/pasture.js';
 import {gestures} from './valley/gestures.js';
 import {countryLife} from './country/daily.js';
 
 const sin=Math.sin,cos=Math.cos,pi=Math.PI;
+function recoil(animal,time) {
+  const ms=time*1000-animal?.flash;
+  return ms>=0 && ms<185?.11*sin(ms*.028):0;
+}
 // Bake the detailed static parts of each creature into a single draw. Moving
 // membranes, tails and legs are posed independently around their joints.
 export function artist(coarse=false) {
@@ -659,7 +664,7 @@ export function createLife(scene,network,adventure,rooms) {
       }
       return nearest;
     },
-    update(x,z,ox,oz,time,night,low,s,camera,hour=9,freightTime=time,visitors=[]) {
+    update(x,z,ox,oz,time,night,low,s,camera,hour=9,freightTime=time,visitors=[],wild) {
       cull=!!camera;
       if(camera) {
         camera.updateMatrixWorld();
@@ -682,14 +687,16 @@ export function createLife(scene,network,adventure,rooms) {
         avenue.position.set(dx,s.y,dz);
         flora.update(time,ox,oz);
       }
-      const species=[[0,2],[0,2],[2],[0,2],[2],[1,2],[0,2],[1]][s.kind];
+      const animalTime=wild?.animalTime??time;
       for(const [idx,f] of flock.entries()){
-        f.root.visible=species.includes(idx) && len<970;
+        const route=len<970 && skyAnimal(s,idx,animalTime);
+        const animal=route && wild?.animal(route.id);
+        f.root.visible=!!route && animal?.health!==0;
         if(!f.root.visible) continue;
-        const t=time*(idx===0?.026:idx===1?.104:.181)+[.33,1.47,-1.08][idx], radius=[251,224,168][idx];
-        f.root.position.set(dx+radius*cos(t),s.y+[86,129,78][idx]+11*sin(t*2),dz+radius*sin(t));
-        f.root.rotation.set(0,-t-pi/2,.09*cos(2*t),'YXZ');
-        f.animate(time);
+        const q=animal?.pose||route.pose;
+        f.root.position.set(q.x-ox,q.y,q.z-oz);
+        f.root.rotation.set(0,q.yaw,-.09*cos(2*q.yaw)+recoil(animal,animalTime),'YXZ');
+        f.animate(animalTime);
       }
       // Prepare the home crowd during the same load as the tree avenue.
       // The longer outer roads need the crowd beyond the old city limit.
@@ -697,7 +704,13 @@ export function createLife(scene,network,adventure,rooms) {
       if(daily) {
         localHour=hour;elapsed=freightTime;
         local=daily.sample(hour,time,x,z,230,freightTime);
-        workday(local,hour,time,x,z,rooms?.room);
+        workday(local,hour,time,x,z,rooms?.room,animalTime);
+        if(wild && local.sheep.length)local.sheep=local.sheep.flatMap(p=>{
+          const animal=wild.animal('pasture/'+p.id);
+          if(!animal)return p;
+          if(!animal.health)return [];
+          return {...p,...animal.pose,y:animal.pose.y-1.65,walk:0,graze:0,rest:0,recoil:recoil(animal,animalTime)};
+        });
         if(s.id==='0,0')countryLife(local.people,x,z,hour,time);
         local.people.push(...visitors);
         if(!sheep && local.sheep.length)sheep=createFlock(root,artist,instances,upload,contactShadows);

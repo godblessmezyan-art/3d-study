@@ -1,5 +1,5 @@
 import {chunkOf} from '../world-config.js';
-import {createVitals} from '../vitals.js';
+import {baseCaps,createVitals} from '../vitals.js';
 import {births,sanctuary} from './habitat.js';
 import {nightAt} from './frontier.js';
 import {caravan} from '../adventure/encounters.js';
@@ -9,16 +9,24 @@ import {detour} from './path.js';
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angle=(a,b)=>Math.atan2(a.x-b.x,a.z-b.z);
 const limit=22;
+export const fleeRadius=28;
 const ground=(x,z,y)=>({mode:'field',grounded:true,x,y,z,yaw:0});
 export function entity(home,world,now,def=creature(home.species)) {
   const {x,z}=home;
   const p=ground(x,z,world.height(x,z));
   if(def.id==='whale')p.y=Math.max(p.y+40,233);
   else if(!world.footing(p)||sanctuary(x,z))return;
+  return body(home,p,now,def);
+}
+function body(home,p,now,def) {
   const f={id:home.id,home,def,beast:true,peer:{state:p},state:'rest',since:now,updated:now,
     threat:new Map(),credit:new Map(),cycle:0,ready:now,phase:1};
-  createVitals(f);
-  f.health=def.hp;
+  createVitals(f,{...baseCaps,health:def.hp});
+  return f;
+}
+export function animal(home,pose,now) {
+  const f=body({pack:home.id,danger:1,seed:0,...home},pose,now,creature(home.species));
+  f.ambient=true;
   return f;
 }
 function set(f,state,now) {
@@ -27,20 +35,30 @@ function set(f,state,now) {
 }
 function packet(f) {
   const {id,home,health,state,since,phase,warning,flash,def}=f;
-  return {id,species:def.id,military:f.military,label:def.name,pack:home.pack,fixed:home.fixed,health,max:def.hp,pose:{...f.peer.state},
+  return {id,species:def.id,index:f.index,military:f.military,label:def.name,pack:home.pack,fixed:home.fixed,health,max:def.hp,pose:{...f.peer.state},
     state,since,phase,warning,flash,mark:f.aura?.mark,rootUntil:f.rootUntil,danger:home.danger,target:f.target};
 }
 
-// Steer around trunks, corners, slopes and other pack members. Probe forward
-// first, then fan out on both sides. Remember the chosen side around corners.
+function stepTo(f,from,x,z,world) {
+  if((!f.ambient&&sanctuary(x,z))||Math.hypot(x-f.home.x,z-f.home.z)>42)return;
+  const next=ground(x,z,world.height(x,z));
+  if(Math.abs(next.y-from.y)>.48+range(from,next)*.84||!world.clear(from,next,true))return;
+  return next;
+}
+// Spawn points and moving actors can briefly overlap. Always allow separation.
+function crowded(f,next,neighbours) {
+  return neighbours.some(b=>{
+    if(b===f||!b.health)return false;
+    const q=b.peer.state,d=range(q,next);
+    return d<1.15&&d<=range(q,f.peer.state);
+  });
+}
+
+// Steer around trunks, corners, slopes and other pack members. Keep the
+// chosen side through brief gaps and avoid stepping backwards on patrol.
 export function steer(f,goal,speed,dt,world,neighbours) {
   const p=f.peer.state;
-  const allowed=(from,x,z)=>{
-    if((!f.ambient&&sanctuary(x,z))||Math.hypot(x-f.home.x,z-f.home.z)>42)return;
-    const next=ground(x,z,world.height(x,z));
-    if(Math.abs(next.y-from.y)>.48+range(from,next)*.84||!world.clear(from,next,true))return;
-    return next;
-  };
+  const allowed=(from,x,z)=>stepTo(f,from,x,z,world);
   const route=f.state==='chase'||f.state==='return';
   if(route&&f.path) {
     const waypoint=detour(f,goal,allowed,f.updated);
@@ -49,7 +67,7 @@ export function steer(f,goal,speed,dt,world,neighbours) {
   }
   const base=angle(p,goal),step=Math.min(range(p,goal),dt*speed);
   if(step<.01)return;
-  for(const turn of [0,.5,-.5,1,-1,1.53,-1.53,2.16,-2.16]) {
+  for(const turn of [0,.5,-.5,1,-1,1.53,-1.53]) {
     const a=base+turn*(f.side||1),x=p.x-step*Math.sin(a),z=p.z-step*Math.cos(a);
     const next=allowed(p,x,z);
     if(!next) {
@@ -59,11 +77,95 @@ export function steer(f,goal,speed,dt,world,neighbours) {
       }
       continue;
     }
-    if(neighbours.some(b=>b!==f && b.health && range(b.peer.state,next)<1.15))continue;
-    f.side=turn?Math.sign(turn)*(f.side||1):0;
+    if(crowded(f,next,neighbours))continue;
+    if(turn)f.side=Math.sign(turn)*(f.side||1);
     Object.assign(p,next,{yaw:a});
     return;
   }
+}
+
+function unsafeReturn(p,home,q,radius) {
+  const x=home.x-p.x,z=home.z-p.z;
+  const u=Math.max(0,Math.min(1,((q.x-p.x)*x+(q.z-p.z)*z)/(x*x+z*z||1)));
+  const roam=home.species==='deer'?10:home.species==='stag'?5:6.7;
+  return Math.hypot(p.x+u*x-q.x,p.z+u*z-q.z)<radius+2 || range(home,q)<radius+roam;
+}
+
+// When home is occupied, alternate grazing with short walks around the
+// refuge. Skip a blocked patch rather than wandering back toward danger.
+function graze(f,margin,speed,dt,world,neighbours) {
+  const {escape,updated:now}=f,p=f.peer.state,t=(now-escape.safe)*.001;
+  if(f.anchor||t<3)return set(f,'alert',now);
+  if(t>=6&&margin>1){
+    const a=f.home.seed*6+Math.floor((t-6)/7)*2.4;
+    const goal={x:escape.x+1.5*Math.cos(a),z:escape.z+1.5*Math.sin(a)};
+    const gap=range(p,goal);
+    if(gap>.25&&range(goal,f.home)<=fleeRadius){
+      const k=Math.min(1,Math.min(.85,speed*.3)*dt/gap);
+      const next=stepTo(f,p,p.x+(goal.x-p.x)*k,p.z+(goal.z-p.z)*k,world);
+      if(next&&!crowded(f,next,neighbours)){
+        Object.assign(p,next,{yaw:angle(p,goal)});
+        return set(f,'patrol',now);
+      }
+    }
+  }
+  set(f,'forage',now);
+}
+
+// Flee before considering the home leash. After reaching safety, keep watch
+// until the route home is clear, even when a player camps on the birthplace.
+export function flee(f,threats,speed,dt,world,neighbours=[],radius=7) {
+  const p=f.peer.state,now=f.updated;
+  let near,d=Infinity;
+  for(const q of threats){
+    const gap=range(p,q);
+    if(gap<d){near=q;d=gap;}
+  }
+  if(d>=radius+(f.escape&&f.escape.safe==null?4:0)){
+    if(!f.escape)return false;
+    if(f.escape.safe==null)f.escape={safe:now,x:p.x,z:p.z};
+    if(near&&(now-f.escape.safe<1400||threats.some(q=>unsafeReturn(p,f.home,q,radius)))){
+      graze(f,d-radius,speed,dt,world,neighbours);
+      return true;
+    }
+    f.escape=null;
+    return false;
+  }
+  if(!f.escape||f.escape.safe!=null){
+    f.escape={best:d,progress:now};f.goal=null;
+  }
+  const escape=f.escape;
+  if(d>escape.best+.35){escape.best=d;escape.progress=now;}
+  const step=dt*speed;
+  if(step<.001){set(f,'flee',now);return true;}
+  // Score a small fan by the worst clearance from any threat. Heading
+  // continuity breaks ties between opposite players and along walls.
+  const away=d>.001?angle(near,p):escape.yaw??(f.home.seed||0)*2*Math.PI;
+  const options=[];
+  for(const turn of [0,.5,-.5,1,-1,Math.PI/2,-Math.PI/2,1.95,-1.95,2.3,-2.3]){
+    const yaw=away+turn,x=p.x-step*Math.sin(yaw),z=p.z-step*Math.cos(yaw);
+    const next={x,z};
+    if(range(next,f.home)>fleeRadius||f.anchor&&range(next,f.anchor)>fleeRadius||crowded(f,next,neighbours))continue;
+    let clearance=Infinity;
+    for(const q of threats)clearance=Math.min(clearance,range(q,next));
+    // Sliding sideways can open an escape route, but in an enclosed corner
+    // stop retracing the same steps. Retry a clear outward step each tick.
+    const alignment=Math.cos(yaw-(escape.yaw??away));
+    const reverse=alignment<-.15;
+    if((now-escape.progress>900||reverse&&now<escape.turnUntil)&&clearance<=d+.15*step)continue;
+    const score=clearance+.45*step*alignment;
+    options.push({x,z,yaw,score,reverse});
+  }
+  for(const {x,z,yaw,reverse} of options.sort((a,b)=>b.score-a.score)){
+    const next=stepTo(f,p,x,z,world);
+    if(!next)continue;
+    if(reverse)escape.turnUntil=now+1100;
+    Object.assign(p,next,{yaw});escape.yaw=yaw;
+    set(f,'flee',now);
+    return true;
+  }
+  set(f,'alert',now);
+  return true;
 }
 
 function wander(f,now,dt,visitors,world,pack) {
@@ -75,6 +177,7 @@ function wander(f,now,dt,visitors,world,pack) {
     p.y=Math.max(234+11*Math.cos(a*3),world.height(x,z)+22);
     return set(f,'migrate',now);
   }
+  if(def.temper==='timid'&&flee(f,visitors,def.speed,dt,world,pack,13))return;
   if(f.state==='return'&&range(home,p)>1.2&&def.id!=='dragon') {
     steer(f,home,def.speed,dt,world,[]);return;
   }
@@ -93,14 +196,9 @@ function wander(f,now,dt,visitors,world,pack) {
     }
     if(range(home,p)>8)return set(f,'return',now);
   }
-  const near=visitors.find(v=>range(v,p)<(def.temper==='timid'?13:10));
+  const near=visitors.find(v=>range(v,p)<10);
   if(near) {
-    if(def.temper==='timid') {
-      set(f,'flee',now);
-      steer(f,{x:2*p.x-near.x,z:2*p.z-near.z},def.speed,dt,world,[]);
-    } else {
-      set(f,'alert',now);p.yaw=angle(p,near);
-    }
+    set(f,'alert',now);p.yaw=angle(p,near);
     return;
   }
   const clock=(t+seed*18)%24;
@@ -128,6 +226,21 @@ function warn(f,attack,target,now) {
 export function fight(f,now,dt,heroes,pack,world,hit) {
   const {def,home}=f,p=f.peer.state;
   if(!f.health||now<f.rootUntil)return;
+  // A passive animal has no attack rotation. Flyers break their high orbit
+  // and descend into bow range, swimmers stay in their own basin.
+  if(def.animal){
+    if(def.hover){
+      const y=world.height(p.x,p.z,'field')+def.hover;
+      p.y+=Math.max(-32*dt,Math.min(32*dt,y-p.y));
+      set(f,'migrate',now);
+    }else if(f.routed){
+      set(f,'alert',now);
+    }else if(now>=f.ready){
+      const threats=heroes.filter(h=>h.health).map(h=>h.peer.state);
+      if(!flee(f,threats,def.speed,dt,f.terrain||world,pack,def.id==='stag'?13:7))set(f,'alert',now);
+    }
+    return;
+  }
   if(def.id==='dragon') {
     f.phase=f.health<=def.hp*.5?2:1;
     const air=now%10500<3600&&!f.warning;
@@ -239,8 +352,9 @@ export function createEcology(world,fallen=new Map()) {
     }
   }
   function start(target,hero,now) {
-    pack=target.military?[target]:[...live.values()].filter(f=>f.health && f.home.pack===target.home.pack);
+    pack=target.military||target.def.animal?[target]:[...live.values()].filter(f=>f.health && f.home.pack===target.home.pack);
     for(const f of pack) {
+      if(f.def.animal)f.anchor={x:f.peer.state.x,z:f.peer.state.z};
       f.threat.set(hero.id,4);f.ready=now+850;f.updated=now;f.cycle=0;
       set(f,'alert',now);
     }
@@ -253,16 +367,17 @@ export function createEcology(world,fallen=new Map()) {
     if(guard){f.counter=true;f.ready=now;set(f,'chase',now);}
     if(!f.health) {
       set(f,'dead',now);f.warning=null;
-      if(f.def.flying)f.peer.state.y=world.height(f.peer.state.x,f.peer.state.z);
+      if(f.def.flying&&!f.routed)f.peer.state.y=world.height(f.peer.state.x,f.peer.state.z);
       if(!f.military)fallen.set(f.id,now+f.def.respawn);
       return;
     }
-    if(!guard && !f.warning && f.def.rank==='敌对') {
+    if(!guard && !f.warning && (f.def.rank==='敌对'||f.def.animal)) {
       set(f,'hit',now);f.ready=Math.max(f.ready,now+210);
     }
   }
   function stop(now) {
     for(const f of pack)if(f.health){
+      f.anchor=null;
       f.aura=null;f.rootUntil=0;if(!f.military)f.health=f.def.hp;f.updated=now;f.warning=null;f.phase=1;f.target=null;f.counter=false;
       f.threat.clear();f.credit.clear();set(f,'return',now);
     }

@@ -282,7 +282,7 @@ export function createMagicView(scene,options,audio){
     }
     for(const shot of snapshot?.shots||[])if(shot.attack?.spell){
       const d=Math.min(shot.remaining,Math.min(90,now-snapshot.at)*shot.attack.velocity/1000);
-      paint(spellFor(shot.attack.spell),{x:shot.x+d*shot.dx,z:shot.z+d*shot.dz,y:shot.y+d*shot.slope},
+      paint(spellFor(shot.attack.spell),{x:shot.x+d*shot.dx,z:shot.z+d*shot.dz,y:shot.y+d*shot.slope+(shot.attack.manual?.55:0)},
         now*.002%1,'shot',Math.atan2(-shot.dx,-shot.dz));
     }
     while(bursts.length&&now-bursts[0].start>=850)bursts.shift();

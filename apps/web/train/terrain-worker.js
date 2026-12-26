@@ -423,7 +423,8 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
     broad:new Float32Array(broad), rocks:new Float32Array(rocks), grass:new Float32Array(grass), wet};
 }
 
-if (typeof self!=="undefined") self.onmessage = ({data})=>{
+// The offline sparring match also imports generate() on the main thread.
+if (typeof WorkerGlobalScope!=="undefined" && self instanceof WorkerGlobalScope) self.onmessage = ({data})=>{
   const tile = generate(data.cx,data.cz,data.lod,data.seams,data.coverLod);
   self.postMessage({...data,...tile}, Object.values(tile).filter(ArrayBuffer.isView).map(a=>a.buffer));
 };

@@ -100,7 +100,10 @@ function engine() {
       }
     } else if(id==='combat') {
       const target=value.self?mix:companion;
-      if(value.kind==='swing'||value.kind==='miss')pulse(target,'bandpass',440,2100,.16,now,.08,.27);
+      if(value.kind==='heavy'||value.kind==='tech'){
+        pulse(target,'bandpass',280,1750,.22,now,.16,.43);
+        pulse(target,'lowpass',330,62,.36,now+value.delay,.01,.26);
+      } else if(value.kind==='swing'||value.kind==='miss')pulse(target,'bandpass',440,2100,.16,now,.08,.27);
       else {
         pulse(target,'lowpass',630,86,.42,now,.005,.21);
         for(const hz of [940,1517,2450])pulse(target,'sine',hz,hz*.87,value.kind==='guard'?.042:.017,now,.004,.38);

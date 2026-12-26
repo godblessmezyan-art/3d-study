@@ -5,11 +5,22 @@ export async function menuTool(page,selector,touch=false) {
   await press('#travel-menu '+selector);
 }
 
+// The second slot always represents the sole weapon selected in the pack.
+export async function equipFromPack(page,key,touch=false){
+  const click=s=>touch?page.tap(s):page.click(s);
+  await page.waitForFunction(()=>journey.combat.visible&&!document.querySelector('#duel-attack').disabled);
+  await click('#duel-pack');
+  await click('#item-'+key);
+  await click('#use-item');
+  await page.waitForFunction(key=>journey.world.adventure.inventory.weapon===key,key);
+  await click('#pack .dismiss');
+}
+
 export async function openSideDoor(page,touch=false) {
   if(await page.locator('#tour [data-action=walk]').isVisible()) {
     const stand=page.locator('#tour [data-action=walk]');
     if(touch)await stand.tap();else await stand.click();
-  } else if(!await page.locator('#train[data-view=walk]').count())await page.keyboard.press('2');
+  } else if(!await page.locator('#train[data-view=walk]').count())await page.keyboard.press('Shift+2');
   const local=await page.evaluate(()=>!!window.journey);
   if(local) {
     await page.waitForFunction(()=>journey.motion.body.mode==='walk' && !journey.motion.transitioning);
@@ -24,9 +35,9 @@ export async function openSideDoor(page,touch=false) {
     else await page.mouse.click(width/2,height/2);
     await page.waitForFunction(()=>journey.motion.canExit);
   } else {
-    await page.keyboard.press('1');
+    await page.keyboard.press('Shift+1');
     await page.waitForSelector('#train[data-view=seat]');
-    await page.keyboard.press('2');
+    await page.keyboard.press('Shift+2');
     await page.keyboard.down('s');
     try {await page.waitForSelector('#context-action[data-action=door]');}
     finally {await page.keyboard.up('s');}

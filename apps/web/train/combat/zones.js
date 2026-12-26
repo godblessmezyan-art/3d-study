@@ -14,6 +14,7 @@ export function zone(p) {
 
 export function inBounds(p,mode,center) {
   if(mode==='free')return true;
+  if(mode==='hunt'&&center.animal)return Math.hypot(p.x-center.x,p.z-center.z)<=modes.hunt.leash;
   return mode==='arena'?arenaDistance(p.x,p.z)<=arena.radius:
     Math.hypot(p.x-center.x,p.z-center.z)<=(modes[mode]||modes.field).leash && zone(p)==='field';
 }

@@ -1,10 +1,14 @@
 import {createSorcery} from '../magic/server.js';
+import {control} from '../magic/reactions.js';
 import {spellFor} from '../magic/spells.js';
-import {has,newProgress,resolve,gain} from '../magic/growth.js';
-import {createVitals,sprintSpeed,cabinSprintSpeed,teaMultiplier} from '../vitals.js';
+import {has,newProgress,resolve,gain,careerBonus,weaponDamage,vitalCaps} from '../magic/growth.js';
+import {createVitals,healthRatio,sprintSpeed,cabinSprintSpeed,teaMultiplier} from '../vitals.js';
 import {weaponFor,skill} from './armory.js';
+import {aimScore} from './target.js';
 import {modes,zone,inBounds,crossesFighter} from './zones.js';
 import {createEcology} from '../ecology/simulation.js';
+import {createRange} from '../ecology/dawn.js';
+import {region} from '../land.js';
 import {sanctuary} from '../ecology/habitat.js';
 import {battlefield} from './world-server.js';
 import {aislePoint,places,stand} from '../cabin.js';
@@ -12,17 +16,19 @@ import {aislePoint,places,stand} from '../cabin.js';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const faces=(a,b,cos)=>-(b.x-a.x)*Math.sin(a.yaw)-(b.z-a.z)*Math.cos(a.yaw)>=distance(a,b)*cos;
 const reset=f=>{
-  f.vitals=createVitals(f);
-  Object.assign(f,{mana:100,rootUntil:0,buff:null,aura:null,travel:0,window:0,action:null,ready:0,cd:{},windup:null,credit:0,breath:0,running:false});
+  f.vitals=createVitals(f,vitalCaps(f.learn));
+  Object.assign(f,{rootUntil:0,buff:null,aura:null,travel:0,window:0,action:null,ready:0,cd:{},windup:null,credit:0,breath:0,running:false});
 };
 
 // Only the relay owns this clock. An offline participant freezes the whole
 // encounter, including windups, projectiles, resource regeneration and expiry.
-export function createCombat(room,emit,relocate,world=battlefield(room)) {
-  const roster=new Map(),wild=room.cabin?createEcology(world,room.fallen):null;
+export function createCombat(room,emit,relocate,world=battlefield(room),local) {
+  const fallen=room.fallen||new Map();
+  const roster=new Map(),wild=local?.wild??(room.cabin?createEcology(world,fallen):null);
+  const herd=local?.herd??(wild&&createRange((x,z)=>!world.footing({x,z,y:world.height(x,z,'field'),mode:'field',grounded:true},'field')));
   let nextBrain=0,nextWild=0,populated=false;
   function ecology() {
-    if(!wild||now<nextBrain)return;
+    if(!wild||now<nextBrain||local&&mode!=='hunt')return;
     nextBrain=now+(mode==='hunt'?50:110);
     const watch=[];
     for(const {peer} of roster.values()) {
@@ -40,24 +46,31 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     }
     if(mode==='hunt'&&wild.pack[0]?.military&&phase==='fight'&&!room.war.active(wild.pack[0]))finish(null,'部队已撤离');
     wild.update(now,watch,room.cabin.hour,group(),phase==='fight'&&mode==='hunt'?strike:null);
+    // The local view owns its own visibility budget, route clock and herd.
+    if(local)return;
+    const observers=watch.filter(p=>(p.mode==='field'||p.landed)&&region(p.x,p.z).dawn);
+    const animals=herd.step(now*.001,observers,room.cabin.hour,false,fallen,wild.pack);
     if(now>=nextWild) {
-      const entities=wild.list();
-      if(entities.length||populated)emit({type:'wild',at:now,entities});
-      populated=!!entities.length;nextWild=now+175;
+      const entities=wild.list().concat(animals.map(wild.packet));
+      const hidden=[...fallen.keys()].filter(id=>id.startsWith('orbit/')||id.startsWith('pasture/'));
+      const visible=!!(entities.length||hidden.length);
+      if(visible||populated)emit({type:'wild',at:now,entities,hidden});
+      populated=visible;nextWild=now+175;
     }
   }
-  let now=0,last=room.at,sent=-Infinity,match=0,phase='peace',mode,until,center,winner,reason;
+  let now=local?room.at:0,last=room.at,sent=-Infinity,match=0,phase='peace',mode,until,center,winner,reason;
   let members=[],shots=[],paused=false,serial=0,dirty=false;
-  // Only free combat has an explicit space. Never mix train and world poses.
+  // Animal encounters use field collisions even in a village. They never
+  // grant damage against a player, resident or a different hunt target.
   let space,lastAttack=0;
   const active=()=>['countdown','fight','result'].includes(phase);
   const engaged=p=>active() && members.includes(p.id);
   const group=()=>members.map(id=>roster.get(id));
   const crowded=(f,p)=>group().some(g=>g!==f && crossesFighter(f.peer.state,p,g.peer.state));
-  const valid=(p,area)=>area==='free'?world.footing(p,space):
+  const valid=(p,area)=>area==='free'||area==='hunt'&&center?.animal?world.footing(p,space):
     zone(p)===(area==='hunt'?'field':area) && world.footing(p);
   const clear=(a,b,walking=false)=>world.clear(a,b,walking,space);
-  const inside=p=>inBounds(p,mode,center) && (mode!=='hunt'||!sanctuary(p.x,p.z));
+  const inside=p=>inBounds(p,mode,center) && (mode!=='hunt'||center.animal||!sanctuary(p.x,p.z));
   const enemies=f=>mode==='hunt'?wild.pack.filter(g=>g.health).sort((a,b)=>
     distance(f.peer.state,a.peer.state)-distance(f.peer.state,b.peer.state)):group();
   const magic=createSorcery({room,world,roster,group,relocate,animate,reset,publish,
@@ -67,8 +80,8 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     dirty=false;
     const fighters=Array.from(roster.values(),f=>({
       id:f.id,seq:f.seq,weapon:f.weapon,drawn:f.drawn,action:f.action,revision:f.revision,free:f.free,
-      health:f.health,stamina:f.stamina,exhausted:f.exhausted,mana:f.mana,cd:f.cd,ready:f.ready,
-      score:f.score,rootUntil:f.rootUntil,receipts:f.receipts.length?f.receipts:undefined,
+      health:f.health,stamina:f.stamina,exhausted:f.exhausted,mana:f.mana,caps:f.caps,cd:f.cd,ready:f.ready,
+      score:f.score,direct:f.resumeDraw||undefined,rootUntil:f.rootUntil,receipts:f.receipts.length?f.receipts:undefined,
       learn:{...f.learn,visited:undefined},trial:f.trial,buff:f.buff,mark:f.aura?.mark,warp:f.warp,
       pose:engaged(f.peer)||f.warp||f.action?.spell?f.peer.state:undefined
     }));
@@ -83,9 +96,12 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
   function peace(disengage=false) {
     if(mode==='hunt')wild.stop(now);
     for(const f of group()) {
+      const cooldowns=f.resumeDraw?f.cd:null;
       reset(f);
+      if(cooldowns)f.cd=cooldowns;
       if(!disengage) {
-        f.drawn=f.free=false;
+        f.drawn=!!f.resumeDraw&&mode==='hunt'&&!!f.weapon;
+        f.free=f.resumeDraw=false;
         if(mode==='free')f.nextFree=now+2500;
       } else f.drawn=f.free;
     }
@@ -94,16 +110,38 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     phase='peace';
     dirty=true;
   }
-  function finish(victor,why) {
+  function finish(victor,why,event) {
     if(phase==='result')return;
-    phase='result';winner=victor?.id;reason=why;until=now+4200;shots=[];
+    phase='result';winner=victor?.id;reason=why;until=now+(mode==='hunt'&&group().every(f=>f.resumeDraw&&f.health)?1050:4200);shots=[];
     if(victor&&mode!=='free'){victor.score++;gain(victor,35);}
     for(const f of group()){
       f.windup=null;
+      if(f.resumeDraw&&f.health)continue;
       animate(f,f.health<=0?'down':'sheathe',f.health<=0?2600:520);
       f.drawn=false;
     }
-    publish();
+    publish(event);
+  }
+  function withdraw(f) {
+    // Leave the other hunter in control of the encounter. A walking exit
+    // keeps the weapon drawn and its cooldowns, but cancels pending attacks.
+    members=members.filter(id=>id!==f.id);
+    const event={kind:'withdraw',id:f.id},cd=f.cd;
+    reset(f);
+    f.cd=cd;
+    f.resumeDraw=false;
+    if(!members.length) {
+      peace();
+      match++;
+    } else {
+      shots=shots.filter(s=>s.owner!==f.id);
+      for(const target of wild.pack) {
+        if(target.aura?.burn?.owner===f.id)target.aura.burn=null;
+        if(target.aura?.mark?.owner===f.id)target.aura.mark=null;
+      }
+      if(!group().some(g=>g.health))return finish(null,'讨伐失败',event);
+    }
+    publish(event);
   }
   function leave(peer,permanent) {
     if(members.includes(peer.id)) {
@@ -150,7 +188,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       magic.travel(f,p);
       if(magic.explore(f,p))dirty=true;
       if(f.drawn && (p.mode!==peer.state?.mode||p.passing||p.place||p.rest||p.dropping)){
-        f.drawn=f.free=false;f.action=f.windup=null;dirty=true;
+        f.drawn=f.free=false;f.action=f.windup=null;f.ready=0;dirty=true;
       }
       if(phase==='invite' && members.includes(peer.id) && zone(p)!==mode)peace();
       return true;
@@ -158,17 +196,23 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     if(paused || revision!==f.revision)return false;
     const a=peer.state,d=distance(p,a);
     const frozen=phase!=='fight' || now<f.rootUntil || ['hit','dodge','down','revive'].includes(f.action?.kind);
+    const outside=!inside(p);
+    const leaving=outside && mode==='hunt' && !frozen && f.health>0 && d>0;
+    // Validate the crossing as ordinary field movement, including at the
+    // edge of a sanctuary. Only an accepted step can end participation.
+    const passage=leaving?'field':space;
     if(p.mode!==(space||'field')||!p.grounded||p.passing||d>(frozen?.001:f.credit+.001)||
-       !inside(p) || (d>0 && (crowded(f,p)||!world.footing(p,space)||!clear(a,p,true))) ||
+       (outside&&!leaving) || (d>0 && (crowded(f,p)||!world.footing(p,passage)||!world.clear(a,p,true,passage))) ||
        (!d && Math.abs(p.y-a.y)>.02)) {
       f.revision++;
       dirty=true;
       return false;
     }
-    p.y=d?world.height(p.x,p.z,space):a.y;
+    p.y=d?world.height(p.x,p.z,passage):a.y;
     f.credit=Math.max(0,f.credit-d);
     // Sprint consumption depends on accepted displacement, not the running bit.
     f.travel+=d;
+    if(leaving)withdraw(f);
     return true;
   }
   function award(target) {
@@ -200,9 +244,14 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     const raw=guard?(target.weapon==='shield'?0:Math.round(attack.damage*.16)):attack.damage+bonus;
     const damage=magic.resist(target,raw);
     const points=Math.min(damage,target.health);
+    if(!guard&&attack.tech&&attack.root&&points){
+      const hold=control(target.aura??={},now,attack.root,target.def?.rank.includes('首领'));
+      if(hold)target.rootUntil=Math.max(target.rootUntil||0,now+hold);
+    }
     target.health-=points;
+    if(points&&!guard&&!attack.spell&&!attack.secondary&&!f.beast)gain(f,3);
     if(attack.leech&&f.health)magic.heal(f,Math.round(points*attack.leech));
-    const event={kind:guard?'guard':'hit',id:target.id,damage:points,spell:attack.spell,reaction,
+    const event={kind:guard?'guard':'hit',id:target.id,owner:f.id,damage:points,spell:attack.spell,reaction,
       at:attack.spell?{x:b.x,y:b.y,z:b.z}:undefined};
     if(target.beast) {
       // Split the effective bonus before awarding a lethal hit. Total credit
@@ -211,13 +260,13 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       const share=ally?Math.min(points,Math.ceil(Math.min(points,bonus)/2)):0;
       if(share)target.credit.set(ally.id,(target.credit.get(ally.id)||0)+share);
       wild.damage(target,f,points-share,now,guard);
-      if(!guard&&target.health&&attack.spell)magic.displace(target,f,attack,reaction);
+      if(!guard&&target.health&&(attack.spell||attack.tech))magic.displace(target,f,attack,reaction);
       if(target.military) {
         room.war.wound(target,f.peer,points-share);
         if(share)room.war.credit(ally.peer,share);
-      } else if(!target.health)award(target);
+      } else if(!target.health&&target.def.loot)award(target);
       publish({...event,beast:true});
-      if(wild.pack.every(g=>!g.health))finish(null,'讨伐成功');
+      if(wild.pack.every(g=>!g.health))finish(null,target.def.animal?'狩猎成功':'讨伐成功');
       return reaction;
     }
     if(guard) {
@@ -225,7 +274,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       target.breath=now+650;
     } else if(!attack.secondary&&damage) {
       target.windup=null;
-      if(!attack.spell&&attack.root)target.rootUntil=now+attack.root;
+      if(!attack.spell&&!attack.tech&&attack.root)target.rootUntil=now+attack.root;
       animate(target,'hit',attack.heavy?510:300);
       const d=distance(b,source)||1;
       const sign=attack.pull?-1:1;
@@ -262,20 +311,36 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       if(attack.practice||!attack.damage)return;
     }
     if(!f.drawn || (mode==='free'&&!f.free) || !inside(a) || !valid(a,mode))return;
+    if(attack.lunge&&now>=f.rootUntil){
+      let reach=attack.lunge;
+      if(mode==='hunt')for(const enemy of enemies(f)){
+        const b=enemy.peer.state;
+        if(faces({...a,yaw:attack.yaw},b,attack.cos))reach=Math.min(reach,distance(a,b)-.9);
+      }
+      if(reach>0)shift(f,-Math.sin(attack.yaw),-Math.cos(attack.yaw),reach);
+    }
+    const origin=f.peer.state;
     if(attack.velocity) {
-      const target=(mode==='hunt'?wild.get(attack.target)||room.war?.get(attack.target):roster.get(attack.target))?.peer.state;
-      const slope=target?Math.max(-.5,Math.min(.5,(target.y-a.y)/Math.max(.5,distance(target,a)))):0;
-      shots.push({owner:f.id,x:a.x,y:a.y,z:a.z,dx:-Math.sin(attack.yaw),dz:-Math.cos(attack.yaw),
+      const target=(mode==='hunt'?wild.pack.find(g=>g.id===attack.target):roster.get(attack.target))?.peer.state;
+      // A steep shot at a bird or fish still has to travel the full 3D
+      // distance. Preserve the established level-ground PvP and boss aim.
+      const steep=mode==='hunt'&&center.animal;
+      const rise=target?(target.y-a.y)/Math.max(steep?.01:.5,distance(target,a)):0;
+      const horizontal=attack.manual?Math.cos(attack.pitch):steep?1/Math.hypot(1,rise):1;
+      const slope=attack.manual?Math.sin(attack.pitch):steep?rise*horizontal:Math.max(-.5,Math.min(.5,rise));
+      shots.push({owner:f.id,x:a.x,y:a.y,z:a.z,dx:-Math.sin(attack.yaw)*horizontal,dz:-Math.cos(attack.yaw)*horizontal,
         slope,remaining:attack.range,attack,serial:++serial,kind:attack.spell||f.weapon});
       dirty=true;
       return;
     }
     for(const foe of enemies(f)) {
       const b=foe.peer.state;
-      if(foe===f || (!foe.beast&&!valid(b,mode)) || Math.abs(a.y-b.y)>1.45 || distance(a,b)>attack.range+(foe.def?.radius||0) ||
-        !attack.radius&&!faces({...a,yaw:attack.yaw},b,attack.cos) || !clear(a,b))continue;
-      impact(f,foe,attack,a);
-      if(!attack.radius||phase!=='fight')break;
+      const d=distance(origin,b);
+      if(foe===f || (!foe.beast&&!valid(b,mode)) || Math.abs(origin.y-b.y)>1.45 || d>attack.range+(foe.def?.radius||0) ||
+        !attack.radius&&(!faces({...origin,yaw:attack.yaw},b,attack.cos) ||
+          attack.manual&&Math.abs(attack.pitch-Math.atan2(b.y-origin.y-.45,d))>.87) || !clear(origin,b))continue;
+      impact(f,foe,attack,origin);
+      if(!(attack.radius||attack.cleave)||phase!=='fight')break;
     }
   }
   function flight(s,dt) {
@@ -287,7 +352,9 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       Object.assign(s,next);
       for(const foe of enemies(roster.get(s.owner))) {
         const b=foe.peer.state;
-        if(foe.id!==s.owner && distance(s,b)<.48+(foe.def?.radius||0) && Math.abs(s.y-b.y)<1 &&
+        const height=s.y-b.y;
+        if(foe.id!==s.owner && distance(s,b)<.48+(foe.def?.radius||0) &&
+          (s.attack.manual?height>=-1.45&&height<.32+(foe.def?.radius||0):Math.abs(height)<1) &&
           (foe.beast||valid(b,mode)) && clear(s,b)) {
           impact(roster.get(s.owner),foe,s.attack,{x:s.x-s.dx,z:s.z-s.dz});
           return false;
@@ -303,8 +370,8 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       phase='fight';until=now+modes[mode].duration;dirty=true;
     }
     if(phase==='fight' && mode!=='free' && now>=until) {
-      const best=Math.max(...group().map(f=>f.health));
-      const leaders=group().filter(f=>f.health===best);
+      const best=Math.max(...group().map(healthRatio));
+      const leaders=group().filter(f=>healthRatio(f)===best);
       finish(mode!=='hunt'&&leaders.length===1?leaders[0]:null,'时间到');
     }
     if(phase==='result' && now>=until)peace();
@@ -323,7 +390,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
         burn.next=now+1000;
         if(!--burn.left)target.aura.burn=null;
         const caster=roster.get(burn.owner);
-        if(caster)strike(caster,target,{spell:'fire0',secondary:true,damage:3,push:0},caster.peer.state);
+        if(caster)strike(caster,target,{spell:'fire0',secondary:true,damage:burn.damage,push:0},caster.peer.state);
         if(phase!=='fight')break;
       }
     }
@@ -345,12 +412,14 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       f.window+=dt;
       if(f.window>=.15){
         f.running=f.travel>(space==='walk'?2.6:4.8)*f.window;
-        if(practice&&f.stamina<100)dirty=true;
+        if(practice&&f.stamina<f.caps.stamina)dirty=true;
         if(f.running || now>=f.breath)f.vitals.update(f.window,false);
         f.window=f.travel=0;
       }
-      if(practice&&f.mana<100&&now-sent>=150)dirty=true;
-      f.mana=Math.min(100,f.mana+dt*(6+f.learn.attributes.will*.4));
+      if(f.mana<f.caps.mana){
+        f.mana=Math.min(f.caps.mana,f.mana+dt*(6+f.learn.attributes.will*.4+careerBonus(f.learn).regen));
+        if(practice&&(now-sent>=150||f.mana===f.caps.mana))dirty=true;
+      }
       if(f.windup && now>=f.windup.due)release(f);
     }
     if(phase==='fight' && shots.length) {
@@ -446,26 +515,43 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       m.seq>f.seq+1024 || (m.match!==match&&!switching))return;
     f.seq=m.seq;
     const action=m.action,a=peer.state;
-    if(a?.mount && !engaged(peer))return '请先收起地面载具';
+    if(a?.mount && !engaged(peer)&&!(action==='equip'&&m.stowed===true))return '请先收起地面载具';
     if(action==='free')return toggleFree(f,m.enabled);
     const joining=mode==='hunt'&&phase==='fight'&&!engaged(peer);
-    if(action==='hunt' && wild && (phase==='peace'||joining)) {
-      const target=wild.get(m.target)||room.war?.get(m.target),b=target?.peer.state;
-      if(target?.military&&!room.war.canFight(peer,target))return '请先应征，和平旅人不能攻击军团';
-      if(!target?.health || (!target.def.loot&&!target.military) || !f.weapon || !f.drawn || !valid(a,'hunt') ||
-        sanctuary(a.x,a.z) || distance(a,b)>modes.hunt.invite || !world.clear(a,b) ||
-        distance(a,joining?center:target.home)>modes.hunt.leash || (joining&&!wild.pack.includes(target)))
-        return '请拔出武器，在目标 30 米内的开阔地发起讨伐';
+    function beginHunt(ability) {
+      const direct=!!ability;
+      if(!wild||!(phase==='peace'||joining)||!a||a.mode!=='field'||typeof m.target!=='string')return false;
+      const target=joining?wild.pack.find(g=>g.id===m.target):
+        wild.get(m.target)||room.war?.get(m.target)||(fallen.has(m.target)?null:herd.get(m.target,a,now,room.cabin.hour));
+      const b=target?.peer.state,animal=target?.def?.animal;
+      if(direct&&(!target||target.military||!Number.isFinite(aimScore(a,b,target.def.radius||0,ability))))return false;
+      if(target?.military&&!room.war.canFight(peer,target))return false;
+      const origin=joining?center:animal?b:target?.home;
+      if(!target?.health || !f.weapon || !f.drawn ||
+        !(animal?canDraw(peer)&&a.mode==='field'&&world.footing(a,'field'):valid(a,'hunt')&&!sanctuary(a.x,a.z)) ||
+        distance(a,b)>modes.hunt.invite || !world.clear(a,b,false,animal?'field':undefined) ||
+        distance(a,origin)>modes.hunt.leash)
+        return false;
       if(!joining) {
         match++;phase='fight';mode='hunt';until=now+modes.hunt.duration;
-        center={x:target.home.x,z:target.home.z};wild.start(target,f,now);
+        space=animal?'field':undefined;
+        center={x:origin.x,z:origin.z,animal};wild.start(target,f,now);
       }
       for(const fighter of roster.values()){
         fighter.free=false;
         if(fighter.windup?.practice)fighter.windup=null;
       }
       members.push(f.id);
-      reset(f);f.rescued=false;animate(f,'draw',440);
+      f.resumeDraw=direct;
+      f.rescued=false;
+      if(direct)f.credit=f.travel=f.window=0;
+      else {reset(f);animate(f,'draw',440);}
+      return true;
+    }
+    if(action==='hunt' && wild && (phase==='peace'||joining)) {
+      const unit=room.war?.get(m.target);
+      if(unit&&!room.war.canFight(peer,unit))return '请先应征，和平旅人不能攻击军团';
+      if(!beginHunt())return '请拔出武器，在目标 30 米内的开阔地发起讨伐';
       return publish();
     }
     if(action==='invite' && phase==='peace' && now>=f.nextInvite) {
@@ -504,7 +590,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     }
     if(!joining && phase!=='peace' && (phase!=='fight'||!engaged(peer)))return;
     if(now<f.ready)return;
-    if(['path','attribute','talent','learn','specialize','trial','portal'].includes(action)&&phase==='peace'&&canDraw(peer)){
+    if(['vocation','retrain','path','attribute','talent','learn','specialize','trial','portal'].includes(action)&&phase==='peace'&&canDraw(peer)){
       const error=magic.lesson(f,m);
       if(error)return error;
       return publish();
@@ -512,27 +598,33 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     if(action==='equip') {
       if(!weaponFor(m.weapon) && !(phase==='peace' && m.weapon===null))return;
       if(m.weapon===f.weapon)return;
+      const wasDrawn=f.drawn;
       f.weapon=m.weapon;
-      f.drawn=!!f.weapon && (a?.mode==='field'||a?.mode==='walk'&&(f.drawn||engaged(peer)));
+      f.drawn=!!f.weapon && (engaged(peer)||canDraw(peer)&&!m.stowed);
       if(!f.drawn)f.free=false;
-      animate(f,f.drawn?'draw':'sheathe',450);
+      if(f.drawn||wasDrawn)animate(f,f.drawn?'draw':'sheathe',450);
       return publish();
     }
     if((phase==='peace'||joining) && action==='draw' && f.weapon && canDraw(peer)) {
-      f.drawn=!f.drawn;
+      f.drawn=typeof m.drawn==='boolean'?m.drawn:!f.drawn;
       if(!f.drawn)f.free=false;
       animate(f,f.drawn?'draw':'sheathe',490);
       return publish();
     }
-    let practice=phase==='peace'&&f.drawn&&canDraw(peer);
+    let practice=(phase==='peace'||joining&&!!m.target&&['attack','heavy','tech','cast'].includes(action))&&f.drawn&&canDraw(peer);
     if(!practice&&(!engaged(peer)||!f.health||phase!=='fight' || !f.drawn || !inside(a) || !valid(a,mode)))return;
     if(action==='dodge'&&now<f.rootUntil)return;
-    if(mode==='hunt' && action==='rescue') {
+    if(mode==='hunt' && !joining && action==='rescue') {
       const down=group().find(g=>!g.health&&distance(a,g.peer.state)<4.5&&world.clear(a,g.peer.state));
       if(!down || f.stamina<18)return '靠近倒地旅伴至 4.5 米内，救援需 18 精力';
       f.stamina-=18;f.rescued=true;animate(f,'block',950);
-      reset(down);down.health=55;animate(down,'revive',720);
+      reset(down);down.health=Math.round(down.caps.health*.55);animate(down,'revive',720);
       return publish();
+    }
+    function engage(ability) {
+      if(!practice||!ability.damage)return;
+      if(!f.free&&beginHunt(ability))practice=false;
+      else if(f.free&&!joining&&(!ability.spell||zone(a)!=='safe')&&beginFree(f,ability))practice=false;
     }
     if(action==='cast'){
       const s=spellFor(m.spell);
@@ -542,7 +634,8 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       const ability=resolve(f,s,now);
       if(now<f.cd[s.id])return '法术冷却中';
       if(f.mana<ability.mana)return '魔力不足';
-      if(ability.damage&&f.free&&practice&&zone(a)!=='safe'&&beginFree(f,ability))practice=false;
+      engage(ability);
+      if(joining&&practice)return publish();
       if(mode==='free'&&ability.damage) {
         if(f.free)lastAttack=now;
         else practice=true;
@@ -551,13 +644,15 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
       f.mana-=ability.mana;
       animate(f,'cast',ability.period);
       Object.assign(f.action,{spell:s.id,windup:ability.windup});
-      f.windup={...ability,practice,yaw:a.yaw,due:now+ability.windup,
+      f.windup={...ability,practice,yaw:a.yaw,pitch:a.pitch,manual:m.manual===true,due:now+ability.windup,
         target:mode==='hunt'?enemies(f)[0]?.id:members.find(id=>id!==f.id)};
       return publish();
     }
     const weapon=weaponFor(f.weapon),ability=skill(weapon,action);
     if(!ability || now<f.cd[action] || f.stamina<ability.cost || f.mana<(ability.mana||0))return;
-    if(ability.damage&&f.free&&practice&&beginFree(f,ability))practice=false;
+    if(ability.damage)ability.damage=weaponDamage(f.learn,ability.damage);
+    engage(ability);
+    if(joining&&practice)return publish();
     if(mode==='free'&&ability.damage) {
       if(f.free)lastAttack=now;
       else practice=true;
@@ -568,12 +663,17 @@ export function createCombat(room,emit,relocate,world=battlefield(room)) {
     f.breath=now+740;
     f.mana-=ability.mana||0;
     animate(f,action,ability.period);
+    if(ability.windup)f.action.windup=ability.windup;
     // Practice sends animations and consumes resources, never queues a hit.
-    if(practice)return publish();
+    if(practice){
+      const note=phase==='peace'&&ability.damage&&magic.practice(f);
+      return publish(note?{kind:'training',id:f.id,note}:undefined);
+    }
     if(action==='dodge') {
       shift(f,Math.sin(a.yaw),Math.cos(a.yaw),1.52);
     } else if(ability.windup) {
-      f.windup={...ability,yaw:a.yaw,due:now+ability.windup,heavy:action==='heavy',
+      f.windup={...ability,yaw:a.yaw,pitch:a.pitch,manual:m.manual===true,due:now+ability.windup,
+        heavy:action==='heavy',tech:action==='tech',
         target:mode==='hunt'?enemies(f)[0]?.id:members.find(id=>id!==f.id)};
     }
     publish();

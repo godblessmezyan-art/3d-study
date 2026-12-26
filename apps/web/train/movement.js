@@ -357,11 +357,14 @@ export function createMovement(t, coach, terrain) {
           b.grounded = true;
           b.dropping=b.gliding=false;
         }
-      } else if(b.grounded) {
-        b.y = b.floorY+(b.mode==='field'?terrain.magic?.lift()||0:0);
       }
     }
     const moved=!b.immobilized && !pending && !inTransit && !diversion && walk(dt,boost);
+    // The combat snapshot must use the floor at the end of this step, even
+    // when a single uphill sprint frame changes height by several decimetres.
+    if(b.grounded && !pending && !inTransit && (b.mode==='walk'||b.mode==='field')) {
+      b.y=b.floorY+(b.mode==='field'?terrain.magic?.lift()||0:0);
+    }
     b.walking=moved && b.grounded;
     if (!moved) {
       b.speed = 0;
@@ -399,7 +402,7 @@ export function createMovement(t, coach, terrain) {
       const rate=target.slow || (!pending && b.mode==='bed')?4:pending?8:moved?20:10;
       const followSpeed=moved || dropping && !pending?18:6;
       const k=waitForDoor?0:reduced?1:Math.min(1-Math.exp(-dt*rate),dt*followSpeed/Math.max(.01,gap));
-      const aim = reduced ? 1 : 1-Math.exp(-dt*(pending ? 7 : 18));
+      const aim = reduced || b.firstPerson&&!pending ? 1 : 1-Math.exp(-dt*(pending ? 7 : 18));
       for(const key of ['x','y','z']) eye[key]+= (target[key]-eye[key])*k;
       eye.yaw=wrap(eye.yaw+wrap(target.yaw-eye.yaw)*aim);
       eye.pitch+=(target.pitch-eye.pitch)*aim;

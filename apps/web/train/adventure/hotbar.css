@@ -1,0 +1,82 @@
+#train {
+  --bar-y:max(17px,env(safe-area-inset-bottom));
+  --cell:66px;
+  --above-bar:calc(var(--bar-y) + var(--cell) + 20px);
+}
+#hotbar,#held-read,#ride-speed {
+  position:absolute;left:50%;transform:translateX(-50%);z-index:2;
+}
+#hotbar {
+  bottom:var(--bar-y);display:flex;gap:4px;padding:5px;
+  background:linear-gradient(#213840ec,#09151bf5);border:1px solid #d4b88399;
+  box-shadow:0 4px 15px #06101480,inset 0 1px #fff2;border-radius:12px;
+}
+#train #hotbar[hidden],#train #held-read[hidden],#ride-speed:empty{display:none}
+#train #hotbar button {
+  position:relative;flex-direction:column;gap:0;padding:1px 0 3px;
+  width:var(--cell);height:var(--cell);min-height:0;color:#ebdec6;
+  background:linear-gradient(145deg,#0c1c24,#1e363b);
+  border:1px solid #aed5d135;border-radius:7px;
+  box-shadow:inset 0 2px 4px #03111788;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;user-select:none;
+}
+#train #hotbar button[aria-pressed=true] {
+  color:#ffe8ab;background:linear-gradient(#265f5e,#143e40);
+  border-color:#ffdb8b;box-shadow:0 0 0 1px #fdd38f,inset 0 0 0 2px #10262c,inset 0 0 18px #6effd338;
+}
+#hotbar button[aria-pressed=true]::before{
+  content:"";position:absolute;top:-4px;width:7px;height:7px;background:#ffe4a1;
+  border:1px solid #c39451;transform:rotate(45deg);
+}
+#train #hotbar button:disabled{opacity:.47}
+@media(hover:hover) {
+  #train #hotbar button:enabled:hover{background-color:#396e70;border-color:#ffeab5;filter:brightness(1.18)}
+}
+#hotbar kbd {position:absolute;top:3px;left:5px;font:600 11px/1.1 system-ui;color:#ffdc96}
+#hotbar span {font-size:12px;line-height:1.2;letter-spacing:.045em;white-space:nowrap}
+#hotbar i {display:grid;place-items:center;width:100%}
+#train #hotbar svg {display:block;width:65%;height:calc(var(--cell) * .65);overflow:visible}
+#train #hotbar #ride-toggle svg {width:98%}
+#train #hotbar #slot-empty svg {width:48%}
+#train #held-read,#ride-speed {
+  bottom:var(--above-bar);padding:6px 15px;color:#ffe2a7;font-size:14px;white-space:nowrap;
+  border-radius:18px;background:#101f27db;
+}
+#train #held-read {min-height:37px}
+#ride-speed {font-variant-numeric:tabular-nums}
+#train:has(#context-action:not([hidden])) #ride-speed {bottom:calc(var(--above-bar) + 54px)}
+#train[data-view=bed] .base {bottom:var(--above-bar)}
+#train #duel-hint{bottom:calc(var(--above-bar) + 26px)}
+#train #duel-skill{bottom:var(--above-bar)}
+#train:is([data-view=walk],[data-view=field],[data-view=door]) #context-action {
+  bottom:0;position:relative;left:auto;transform:none;margin-inline:auto;
+}
+#train:is([data-view=walk],[data-view=field],[data-view=door]) .base {
+  bottom:var(--above-bar);justify-content:center;
+}
+#train:is([data-view=walk],[data-view=field],[data-view=door]) #destination {
+  position:absolute;left:0;bottom:calc(var(--bar-y) - var(--above-bar) + 8px);
+}
+@media(max-width:840px),(pointer:coarse) {
+  #train {--cell:clamp(50px,13.8vw,58px);--bar-y:max(7px,env(safe-area-inset-bottom))}
+  #hotbar {gap:3px;padding:4px;border-radius:10px}
+  #hotbar span {font-size:11px;letter-spacing:0}
+  #hotbar kbd {font-size:10px;left:3px}
+  #train #hotbar button {padding:1px 0 2px}
+  #train:not([data-view=cab],[data-view=view]) .base {bottom:var(--above-bar)}
+  #train:not([data-view=cab],[data-view=view]):has(#held-read:not([hidden])) .base {display:none}
+  #train:is([data-view=walk],[data-view=field],[data-view=door]) #destination{display:none}
+  #train #joystick,#train #jump,#train #duel-actions{bottom:var(--above-bar)}
+  #train #held-read,#ride-speed {font-size:12px;min-height:36px;padding:6px 10px}
+  #train #duel-hint,#train #duel-skill{display:none}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #train {--cell:49px}
+  #train #joystick,#train #jump,#train #duel-actions{bottom:var(--bar-y)}
+  #train:not([data-view=cab],[data-view=view]) .base{bottom:var(--above-bar)}
+  #train #hotbar span {font-size:10px}
+  #train #hotbar kbd{font-size:9px}
+}
+@media(max-width:650px) and (max-height:480px) and (orientation:landscape){
+  #train.armed #duel-actions{bottom:var(--above-bar)}
+}

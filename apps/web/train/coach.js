@@ -156,7 +156,7 @@ function batch(parent, materials) {
   const parts = new Map();
   const color = new T.Color();
   function add(kind, tint, geom, x,y,z, rx=0, ry=0, rz=0) {
-    if (!parts.has(kind)) parts.set(kind,{position:[],normal:[],uv:[],color:[],index:[]});
+    if (!parts.has(kind)) parts.set(kind,{position:[],normal:[],uv:[],color:[],index:[],targets:[]});
     const part = parts.get(kind);
     const pos = geom.attributes.position, uv = geom.attributes.uv;
     const nor = geom.attributes.normal;
@@ -184,6 +184,16 @@ function batch(parent, materials) {
     for (let i=0; i<count; i++) part.index.push(base+(geom.index ? geom.index.getX(i) : i));
     geom.dispose();
   }
+  // Keep the furniture's triangle ranges when merging meshes by material.
+  // A window above a seat can share its material and floor coordinates.
+  function target(id,build) {
+    const starts=new Map(Array.from(parts,([kind,part])=>[kind,part.index.length/3]));
+    build();
+    for(const [kind,part] of parts) {
+      const start=starts.get(kind)??0,end=part.index.length/3;
+      if(end>start)part.targets.push({start,end,id});
+    }
+  }
   function finish() {
     for (const [kind,data] of parts) {
       const geometry = new T.BufferGeometry();
@@ -193,6 +203,7 @@ function batch(parent, materials) {
       geometry.setIndex(data.index);
       geometry.computeBoundingSphere();
       const mesh = new T.Mesh(geometry,materials[kind]);
+      if(data.targets.length)mesh.userData.targets=data.targets;
       mesh.name = 'Coach / '+kind;
       mesh.castShadow = kind === 'paint' || kind === 'livery' || kind === 'wood' || kind === 'cloth';
       mesh.receiveShadow = kind !== 'pane' && kind !== 'bulb';
@@ -201,7 +212,7 @@ function batch(parent, materials) {
     parts.clear();
   }
   return {
-    add, finish,
+    add, finish, target,
     box:(k,c,x,y,z,w,h,d,r=0,rx=0,ry=0,rz=0) =>
       add(k,c,r > .022 ? new RoundedBoxGeometry(w,h,d,1,r) : new T.BoxGeometry(w,h,d),x,y,z,rx,ry,rz),
     cylinder:(k,c,x,y,z,r,h,rx=0,rz=0,top=r,n=12) =>
@@ -497,7 +508,7 @@ function createPartitionDoor(parent,materials,z,name) {
   };
 }
 
-function library({box,cylinder,orb},rand) {
+function library({box,cylinder,orb,target},rand) {
   const bindings = [0xa44937,0x2f5553,0xd3a161,0x374660,0x352e38,0x5d3525,0xa57c52,0x6c3735];
   const cz = -.415;
   box('wood',walnut,1.422,1.472,cz,.55,.68,3.214,.042);
@@ -538,12 +549,14 @@ function library({box,cylinder,orb},rand) {
     for (const y of [1.194,1.673,1.796]) cylinder('metal',gold,x,y,z,.083,.022);
     orb('wood',ebony,x,1.749,z,.082);
   }
-  for (const [x,y,z] of [[-.292,1.553,.113],[0,1.647,-8.04]]) {
+  function stool(x,y,z) {
     cylinder('metal',bronze,x,1.156,z,.246,.058,0,0,.169);
     cylinder('metal',iron,x,(1.12+y)/2,z,.061,y-1.12);
     cylinder('metal',gold,x,y-.078,z,.253,.039);
     orb('cloth',teal,x,y,z,.271,.097,.271);
   }
+  target('desk',()=>stool(-.292,1.553,.113));
+  target('helm',()=>stool(0,1.647,-8.04));
 }
 
 function sofa({box,orb,cylinder},x,z,dir) {
@@ -566,7 +579,7 @@ function sofa({box,orb,cylinder},x,z,dir) {
   }
 }
 
-function sleeper({box,cylinder,orb},rand) {
+function sleeper({box,cylinder,orb}) {
   // A single 1.6 m wide berth leaves the aisle clear while sleeping two.
   const x=-.82, bedWidth=1.6, halfBed=bedWidth/2;
   box('wood',ebony,x,1.348,7.3,bedWidth,.412,2.693,.071);
@@ -593,6 +606,17 @@ function sleeper({box,cylinder,orb},rand) {
       box('cloth',gold,x,1.763,6.494+p*dz,bedWidth+.028,.451,.019,.008);
     }
   }
+}
+
+function nightstands({box,cylinder,orb,target},rand) {
+  function lamp(z) {
+    cylinder('metal',bronze,-1.183,1.924,z,.154,.056,0,0,.087);
+    cylinder('metal',gold,-1.183,2.084,z,.023,.329);
+    orb('paint',teal,-1.183,2.054,z,.099,.14,.099);
+    cylinder('bedside',ivory,-1.183,2.363,z,.197,.262,0,0,.107,24);
+    cylinder('metal',gold,-1.183,2.239,z,.199,.019);
+    orb('metal',gold,-1.183,2.509,z,.032);
+  }
   for (const z of [5.302,9.27]) {
     box('wood',walnut,-1.189,1.487,z,.736,.736,.728,.035);
     box('wood',cherry,-1.16,1.86,z,.856,.071,.773,.032);
@@ -600,12 +624,7 @@ function sleeper({box,cylinder,orb},rand) {
       box('wood',cherry,-.81,y,z,.091,.316,.68,.025);
       orb('metal',gold,-.734,y,z,.038);
     }
-    cylinder('metal',bronze,-1.183,1.924,z,.154,.056,0,0,.087);
-    cylinder('metal',gold,-1.183,2.084,z,.023,.329);
-    orb('paint',teal,-1.183,2.054,z,.099,.14,.099);
-    cylinder('bedside',ivory,-1.183,2.363,z,.197,.262,0,0,.107,24);
-    cylinder('metal',gold,-1.183,2.239,z,.199,.019);
-    orb('metal',gold,-1.183,2.509,z,.032);
+    target('lamp',()=>lamp(z));
     for (let i=0; i<3; i++) {
       box('paint',i%2 ? green : ebony,-.892,1.917+.042*i,z+.14,.187,.041,.258,0,0,.19*rand());
     }
@@ -814,12 +833,13 @@ export function createCoach(daylight) {
   const cabDoor=createPartitionDoor(interior,materials,cabZ,'驾驶舱隔门');
   const bedDoor=createPartitionDoor(interior,materials,bedZ,'卧室隔门');
   library(still,rand);
-  sofa(still,-1.121,-4.244,1);
-  sofa(still,1.121,-4.244,-1);
-  sofa(still,1.128,7.019,-1);
+  still.target('port',()=>sofa(still,-1.121,-4.244,1));
+  still.target('starboard',()=>sofa(still,1.121,-4.244,-1));
+  still.target('sofa',()=>sofa(still,1.128,7.019,-1));
   const radio = loungeRadio(interior,materials);
   materials.bedside=materials.bulb.clone();
-  sleeper(still,rand);
+  still.target('bed',()=>sleeper(still));
+  nightstands(still,rand);
   const instruments = controls(still,interior,materials);
   still.finish();
   sliding.finish();
@@ -860,7 +880,7 @@ export function createCoach(daylight) {
     for(const {map} of Object.values(materials)) if(map?.isCanvasTexture) renderer.initTexture(map);
     renderer.initTexture(materials.metal.roughnessMap);
   }
-  return {group,radio,door,cabDoor,bedDoor,
+  return {group,interior,door,radio,cabDoor,bedDoor,
     get entranceOpen(){return open>.9;},
     set paint(color){materials.livery.color.setHex(color);},
     get paint(){return materials.livery.color.getHex();},

@@ -15,6 +15,21 @@ cabin.people.push(a,b);
 const aisle={mode:'walk',x:.35,z:7,grounded:true,yaw:Math.PI/2};
 assert.equal(nearby(aisle),'bed');
 assert.equal(nearby({...aisle,yaw:-Math.PI/2}),'sofa');
+// Stand opposite the outer half of a leaf, just beyond reach of its centre.
+// The prompt and the room's switch validation must agree on both sides.
+for(const [id,z,yaw] of [['cabDoor',-4.55,0],['cabDoor',-7.6,Math.PI],
+  ['bedDoor',2.51,Math.PI],['bedDoor',5.58,0]]) {
+  for(const x of [-.42,.42]) {
+    const body={...aisle,x,z,yaw};
+    assert.equal(nearby(body),id);
+    const toggle={action:'switch',id,value:true};
+    const room=newCabin();
+    assert.equal(interactCabin(room,a,body,toggle),null);
+    assert.ok(room.fixtures[id]);
+    assert.ok(interactCabin(room,a,{...body,z:z+.1*Math.cos(yaw)},toggle));
+  }
+}
+assert.equal(nearby({...aisle,x:-.42,z:-4.55,yaw:.54}),'music');
 const use=(r,action,id,value)=>interactCabin(cabin,r,aisle,{action,id,value});
 assert.ok(use(a,'switch','bedDoor',true));
 assert.ok(use(a,'switch','__proto__',true));

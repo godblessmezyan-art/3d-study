@@ -7,6 +7,8 @@ import {surface} from '../airspace.js';
 import {WATER,region} from '../land.js';
 import {createRange} from './dawn.js';
 import {createField} from './field.js';
+import {orbiting} from './orbits.js';
+import {pasture} from './pasture.js';
 
 const variants={spirit:'stag',patrol:'knight',swordsman:'rogue_hooded'};
 const modelKey=species=>creature(species)?.model||variants[species]||species;
@@ -57,26 +59,41 @@ function release(root) {
 
 export function createWildView(scene,audio,blocked,artist) {
   const field=createField(scene,artist),range=createRange(blocked);
-  let visitors=[],ambient=[];
+  let visitors=[],nearby=[],animalTime=0,engaged;
+  const routes=new Map(),hidden=new Set();
+  const fallen=new Map();
+  const animal=id=>routes.get(id)||((online?hidden:fallen).has(id)?{health:0}:undefined);
   const active=new Map(),pool=new Map(),cache=new Map(),retryAt=new Map(),loader=new GLTFLoader(),zones=new Map();
   let entries=[],next=0,online=false,disposed=false,listener,paused=false,localAt=0,remoteAt=0;
   const height=(x,z)=>surface(x,z)+1.65;
-  // Offline ecology is visual only. All combat, loot and ownership require the relay.
+  // The local fighter uses these exact actors, including the animals already
+  // wandering onscreen when a weapon is drawn. Never spawn a second herd.
   const local=createEcology({height,footing:p=>p.y>WATER+1.65&&!blocked(p.x,p.z),
-    clear:(a,b)=>b.y>WATER+1.65&&!blocked(b.x,b.z)&&!blocked((a.x+b.x)/2,(a.z+b.z)/2)});
+    clear:(a,b)=>b.y>WATER+1.65&&!blocked(b.x,b.z)&&!blocked((a.x+b.x)/2,(a.z+b.z)/2)},fallen);
+  const offline={wild:local,herd:range,fallen,blocked,hour:12};
   const group=new T.Group();
   scene.add(group);
   const clock=()=>remoteAt+(paused?0:performance.now()-localAt);
-  function sync({entities,at}) {
+  function sync({entities,at,hidden:dead}) {
+    if(dead){
+      hidden.clear();
+      for(const id of dead)hidden.add(id);
+    }
     entries=entities;online=true;remoteAt=at;localAt=performance.now();
   }
-  function connect(e) {
-    if(!online)sync({entities:[],at:e.at});
+  function connect(e,solo=false) {
+    if(!solo&&(!online||paused!==e.paused))sync({entities:online?entries:[],at:e.at});
     paused=e.paused;
+    engaged=e.targets?.find(f=>f.id.startsWith('dawn/'))?.id;
+    routes.clear();
     if(e.targets) {
       const merged=new Map(entries.map(t=>[t.id,t]));
-      for(const t of e.targets)if(!t.military)merged.set(t.id,t);
-      sync({entities:[...merged.values()],at:e.at});
+      for(const t of e.targets)if(!t.military){
+        if(t.id.startsWith('orbit/')||t.id.startsWith('pasture/'))routes.set(t.id,t);
+        else merged.set(t.id,t);
+      }
+      if(solo)entries=[...merged.values()];
+      else sync({entities:[...merged.values()],at:e.at});
     }
   }
   function borrow(kind) {
@@ -140,7 +157,7 @@ export function createWildView(scene,audio,blocked,artist) {
   });
   let spark=0;
   function impact(hit) {
-    const f=entries.find(t=>t.id===hit.id);
+    const f=routes.get(hit.id)||entries.find(t=>t.id===hit.id);
     if(!f)return;
     sound(f,'hit');
     for(let i=0;i<12;i++){
@@ -180,19 +197,56 @@ export function createWildView(scene,audio,blocked,artist) {
     motes.count=0;
     listener=p;
     const stamp=performance.now();
+    offline.hour=hour;
     if(!online&&stamp>=next) {
-      next=stamp+130;local.update(stamp,[observer],hour);entries=local.list();
+      next=stamp+130;
+      if(!local.pack.length)local.update(stamp,[observer],hour);
+      entries=local.list();
     }
     const now=online?clock():stamp;
-    visitors=[];ambient=[];
-    if(region(p.x,p.z).dawn&&p.y-surface(p.x,p.z)<155){
-      const frame=range.update(now*.001,p,hour,entries,low);
-      field.draw(now*.001,p,ox,oz,frame,low);
+    visitors=[];animalTime=now*.001;
+    const actors=entries.filter(f=>!f.id.startsWith('dawn/'));
+    nearby=actors.slice();
+    const scripted=q=>{
+      if(routes.has(q.id))return routes.get(q.id);
+      if((online?hidden:fallen).has(q.id))return;
+      q.health=q.max=creature(q.species).hp;
+      return q;
+    };
+    // In third person the camera may be several metres behind the player.
+    // Use the same survey origin as the relay, including at chunk boundaries.
+    const focus=observer.mode==='field'?observer:p;
+    for(const q of pasture(focus,animalTime,hour)){
+      if(q.id==='pasture/caravan'&&routes.has(q.id))continue;
+      const f=scripted(q);
+      if(!f)continue;
+      if(f.id==='pasture/caravan'){
+        if(blocked(f.pose.x,f.pose.z,.2))continue;
+        actors.push(f);
+      }
+      nearby.push(f);
+    }
+    const donkey=routes.get('pasture/caravan');
+    if(donkey){actors.push(donkey);nearby.push(donkey);}
+    if(region(focus.x,focus.z).dawn&&focus.y-surface(focus.x,focus.z)<155){
+      const priority=f=>f.id===engaged?-1:distance(focus,f.pose);
+      const remote=online?entries.filter(f=>f.id.startsWith('dawn/')&&distance(focus,f.pose)<(low?72:100))
+        .sort((a,b)=>priority(a)-priority(b)).slice(0,low?11:19):null;
+      const frame=range.update(animalTime,focus,hour,entries,low,remote,fallen,local.pack);
+      frame.orbits=[];
+      for(const q of orbiting(frame.cells,focus,animalTime,frame.night,low)){
+        const f=scripted(q);
+        if(f)frame.orbits.push(f);
+      }
+      // A locked target can outlive its time of day or the current LOD.
+      for(const f of routes.values())if(f.id.startsWith('orbit/')&&!frame.orbits.includes(f))frame.orbits.push(f);
+      field.draw(animalTime,p,ox,oz,frame,low);
       visitors=frame.visitors;
-      ambient=frame.draws.filter(a=>!field.isSmall(a.species));
+      nearby.push(...frame.draws,...frame.orbits);
+      for(const f of frame.draws)if(!field.isSmall(f.species))actors.push(f);
     }else field.hide();
     const seen=new Set(),warning=new Set();
-    for(const f of [...entries,...ambient]) {
+    for(const f of actors) {
       const {id,pose:q,species,state}=f,d=distance(p,q);
       if(!f.local&&!creature(species))continue;
       if(d>(species==='whale'?285:142))continue;
@@ -238,7 +292,7 @@ export function createWildView(scene,audio,blocked,artist) {
         a.mixer.update(a.timer*(state==='flee'||state==='chase'?1.6:1));
         a.timer=0;
       }
-      a.model.rotation.z=now-f.flash<185?.11*Math.sin((now-f.flash)*.028):0;
+      a.model.rotation.z=state==='dead'&&!a.clips.Fall?1.4:now-f.flash<185?.11*Math.sin((now-f.flash)*.028):0;
       const w=f.warning;
       if(w)a.cast=w;
       if(a.cast&&state==='attack'&&now-a.cast.due<600)discharge(a.cast,species,Math.max(0,(now-a.cast.due)/600),ox,oz);
@@ -276,19 +330,32 @@ export function createWildView(scene,audio,blocked,artist) {
       m.scale.set(1-t,(1-t)*2,1-t);
     }
   }
-  function nearest(p,targets=entries) {
-    return (targets||entries).filter(f=>!f.military&&f.health&&creature(f.species)?.loot&&distance(p,f.pose)<=30)
-      .sort((a,b)=>distance(a.pose,p)-distance(b.pose,p))[0];
+  function candidates(p,targets) {
+    // Keep existing hunts easy to find. Among animals, favour the one under
+    // the reticle; the player can cycle through every individual nearby.
+    const score=f=>{
+      const d=distance(p,f.pose),def=creature(f.species);
+      if(!def.animal)return d-40;
+      const yaw=Math.atan2(p.x-f.pose.x,p.z-f.pose.z);
+      return d+10*(1-Math.cos(yaw-p.yaw))+Math.min(10,Math.abs(f.pose.y-p.y)*.3);
+    };
+    return (targets||nearby).filter(f=>!f.military&&f.health&&creature(f.species)&&distance(p,f.pose)<=30)
+      .sort((a,b)=>score(a)-score(b));
+  }
+  function modelReady(id){
+    const render=creature(id)?.render;
+    return render==='pasture'||(render==='batch'?field.ready(id):!!cache.get(modelKey(id)));
   }
   function migration() {
     const whale=entries.find(t=>t.species==='whale'&&t.fixed);
     return whale&&active.get(whale.id);
   }
-  return {nearest,impact,draw,sync,connect,migration,modelReady:species=>!!cache.get(modelKey(species)),
+  return {offline,candidates,nearest:(p,targets)=>candidates(p,targets)[0],impact,draw,sync,connect,migration,modelReady,
+    animal,get animalTime(){return animalTime;},
     get visitors(){return visitors;},
     surroundings:()=>[...field.stats(),...visitors.map(v=>({...v,species:v.line.split(' · ')[0]})),
       ...[...active.values()].map(a=>({species:a.species,x:a.x,y:a.y-1.65,z:a.z,state:a.clip}))],
-    disconnect(){online=paused=false;entries=[];},
+    disconnect(){online=paused=false;entries=[];nearby=[];engaged=null;routes.clear();hidden.clear();},
     stats:()=>[...active].map(([id,a])=>({id,species:a.species,clip:a.clip,far:a.far,details:a.fine.length})),
     dispose(){
       disposed=true;field.dispose();motes.dispose();group.removeFromParent();release(group);

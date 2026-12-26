@@ -11,6 +11,41 @@ import {inn,at} from '../apps/web/train/rooms/plan.js';
 import {createTraveler} from '../apps/web/train/traveler.js';
 import {createArmMotion} from '../apps/web/train/combat/arms.js';
 import {weapons,skill} from '../apps/web/train/combat/armory.js';
+import {rollOpponent,sparring} from '../apps/web/train/combat/sparring.js';
+
+// Hit each draw interval once so random matchmaking cannot mask a broken
+// rank or a staff fighter that never actually casts.
+{
+  const titles=new Set();
+  for(let i=0;i<10;i++){
+    const rival=rollOpponent(()=>(i+.5)/10);
+    titles.add(rival.title);
+    let state;
+    const motion={body:{},restore(p){this.body={...p};},location(){return this.body;}};
+    const world={motion,battle:{weaponsReady:true},adventure:{inventory:{weapon:'dual'}}};
+    const actions=new Set();
+    const match=sparring(world,event=>{
+      state=event;
+      const action=event.fighters[1].action;
+      if(action)actions.add(action.kind);
+    },assert.fail,rival);
+    match.start();
+    const [player,bot]=state.fighters;
+    assert.equal(player.weapon,'dual');
+    assert.equal(bot.weapon,i<5?'sword':'staff');
+    assert.equal(bot.health,[100,140,220,340,500,100,120,160,220,300][i]);
+    for(let n=0;n<500&&state.phase!=='result';n++)match.step(.05);
+    // The fifth-tier swordsman's opening lunge now defeats a 100 HP trainee.
+    if(i===4){
+      assert.ok(actions.has('tech'));
+      assert.equal(state.fighters[0].health,0);
+      assert.ok(!actions.has('attack'));
+    }else assert.ok(actions.has(i<5?'attack':'cast'),rival.title);
+    assert.equal(state.winner,bot.id,rival.title);
+  }
+  assert.equal(titles.size,10);
+  console.log('Arena + equipped weapon, all 10 rank and class combinations, active melee and casting OK');
+}
 
 // Sample actual local and world transforms, including the exact damage frame.
 {
@@ -258,6 +293,50 @@ armBoth();toggle(a);toggle(b);
 send(a,'attack');step(290);
 assert.equal(fighter(b).health,77,'free combat on a venue floor');
 console.log('Independent attacker permissions, practice, cabins, partitions, cities, venue floors, recovery and cancellation OK');
+
+// The client supplies only the action and the choice of aim. Range, damage,
+// cooldowns, displacement and resource cost come from the room's weapon.
+for(const weapon of weapons){
+  const {key}=weapon,tech=skill(weapon,'tech');
+  setup(48,key==='sword'?4:key==='spear'||key==='staff'?4.8:2);
+  if(key!=='sword'){send(a,'equip',{weapon:key});step(510);}
+  start();
+  if(key==='dual'){send(b,'attack');step(750);}
+  if(tech.radius)a.state.yaw=Math.PI;
+  const from=a.state.z,to=b.state.z,hp=fighter(a).health;
+  send(a,'tech',{damage:500,range:500,manual:true,pitch:1.5,weapon:'bogus'});
+  assert.equal(fighter(a).action.kind,'tech');
+  assert.equal(fighter(a).stamina,100-tech.cost);
+  assert.equal(fighter(a).mana,100-(tech.mana||0));
+  step(tech.windup-1);
+  assert.equal(fighter(b).health,100);
+  step(155);
+  assert.equal(fighter(b).health,100-tech.damage,key+' technique damage');
+  if(key==='sword')assert.ok(a.state.z<from-1.7);
+  if(key==='shield')assert.ok(b.state.z<to-3);
+  if(tech.pull)assert.ok(b.state.z>to+1.9);
+  if(key==='bow')assert.ok(fighter(b).rootUntil>last.at);
+  if(key==='dual')assert.equal(fighter(a).health,hp+Math.round(tech.leech*tech.damage));
+  step(1150);
+  send(a,'equip',{weapon:key==='sword'?'staff':'sword'});step(500);
+  send(a,'tech');step(100);
+  assert.ok(!fighter(a).action,'swapping cannot bypass shared technique cooldown');
+}
+setup(48,8);send(a,'equip',{weapon:'staff'});step(500);start();
+a.state.pitch=.72;
+send(a,'attack',{manual:true,pitch:0});step(290);
+assert.ok(last.shots[0].slope>.6,'manual shot uses validated elevation');
+step(1200);assert.equal(fighter(b).health,100,'shooting overhead misses');
+a.state.pitch=-.055;send(a,'heavy',{manual:true});step(900);
+assert.equal(last.shots[0].attack.splash,3);
+step(550);assert.equal(fighter(b).health,54,'charged orb hits at reticle height');
+setup();start();a.state.pitch=1.39;
+send(a,'attack',{manual:true});step(650);
+assert.equal(fighter(b).health,100,'cannot slash a level opponent while looking straight up');
+setup();armBoth();send(a,'tech');step(1500);
+assert.equal(fighter(b).health,100,'no technique damage in practice');
+assert.equal(a.state.z,45,'no displacement in practice');
+console.log('All seven techniques, aim elevation, loadout cooldown and safe practice OK');
 
 const store={setItem(k,v){this.data=v;},getItem(){return this.data;}};
 const pack=()=>createAdventure(createNetwork(),store).inventory;

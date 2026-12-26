@@ -1,4 +1,4 @@
-import {menuTool} from './skybound-controls.mjs';
+import {menuTool,equipFromPack} from './skybound-controls.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
@@ -195,6 +195,7 @@ try {
   await b.locator('#use-item').tap();
   await wait(b,()=>journey.world.adventure.inventory.weapon==='shield');
   await b.locator('#pack .dismiss').tap();
+  await b.locator('#slot-weapon').tap();
   await a.keyboard.press('v');
   await wait(a,()=>journey.world.battle.stats().peer==='GEO-shield');
   await a.locator('#duel-invite').click();
@@ -231,7 +232,7 @@ try {
   await b.locator('#duel-dodge').tap();
   await wait(b,()=>journey.motion.location().z<65);
   await wait(a,()=>journey.world.peer().target.z<65);
-  await a.keyboard.press('4');
+  await equipFromPack(a,'spear');
   await wait(b,()=>journey.world.battle.stats().peer==='GEO-spear');
   await wait(a,()=>journey.world.adventure.inventory.weapon==='spear');
   await ready(a,'heavy');
@@ -239,7 +240,7 @@ try {
   await wait(b,()=>actions.some(([, ...fighters])=>fighters.some(([kind])=>kind==='heavy')));
   await health(b,55);
   await ready(a,'attack');
-  await a.keyboard.press('5');
+  await equipFromPack(a,'bow');
   await wait(b,()=>journey.world.battle.stats().peer==='GEO-bow');
   await wait(a,()=>journey.world.adventure.inventory.weapon==='bow');
   for(let i=0;i<3;i++) {
@@ -254,7 +255,7 @@ try {
   step('Dodge, charged thrust, arrows, defeat and revival OK');
   await position(a,45,0);await position(b,43,Math.PI);
   await a.keyboard.press('v');
-  await a.locator('[data-weapon=sword]').click();
+  await equipFromPack(a,'sword');
   await wait(a,()=>journey.world.adventure.inventory.weapon==='sword');
   await a.locator('#duel-invite').click();
   await b.locator('#duel-accept').tap();
@@ -289,17 +290,17 @@ try {
   step('Arena melee KO and persistent honors confirmed on both clients');
   await position(a,48,0);await position(b,40,Math.PI);
   await menuTool(b,'[data-action=combat]',true);
-  await b.locator('[data-weapon=staff]').tap();
+  await equipFromPack(b,'staff',true);
   await wait(a,()=>journey.world.battle.stats().peer==='GEO-staff');
   await b.locator('#duel-invite').tap();
   await a.locator('#duel-accept').click();
   await phase(b,'fight');
   await b.locator('#duel-attack').tap();
-  await health(a,73);
-  assert.ok(await b.evaluate(()=>journey.motion.body.mana<100));
-  await b.locator('[data-weapon=dual]').tap();
+  await health(a,await a.evaluate(()=>journey.motion.body.caps.health-27));
+  assert.ok(await b.evaluate(()=>journey.motion.body.mana<journey.motion.body.caps.mana));
+  await equipFromPack(b,'dual',true);
   await wait(a,()=>journey.world.battle.stats().peer==='GEO-dual');
-  await b.locator('[data-weapon=great]').tap();
+  await equipFromPack(b,'great',true);
   await wait(a,()=>journey.world.battle.stats().peer==='GEO-great');
   await b.locator('#duel-yield').tap();
   await b.locator('#duel-yield').tap();
@@ -331,7 +332,7 @@ try {
   await b.locator('#duel-attack').tap();
   await Promise.all(pages.map(p=>phase(p,'fight')));
   assert.equal(await b.evaluate(()=>journey.combat.state.space),'field');
-  await health(a,66);
+  await health(a,await a.evaluate(()=>journey.motion.body.caps.health-34));
   const prior=await a.evaluate(()=>journey.motion.body.health);
   await b.evaluate(()=>testSocket.close());
   await wait(a,()=>journey.combat.state.paused);

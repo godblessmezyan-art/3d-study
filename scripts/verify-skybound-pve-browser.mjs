@@ -1,4 +1,4 @@
-import {menuTool} from './skybound-controls.mjs';
+import {menuTool,equipFromPack} from './skybound-controls.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
@@ -116,7 +116,8 @@ try {
   await b.locator('#item-bow').tap();
   await b.locator('#use-item').tap();
   await b.locator('#pack .dismiss').tap();
-  await a.locator('[data-weapon=bow]').click();
+  await b.locator('#slot-weapon').tap();
+  await equipFromPack(a,'bow');
   await Promise.all(pages.map(p=>wait(p,()=>journey.combat.state.fighters.every(f=>f.weapon==='bow'&&f.drawn))));
   if(!dragon){
     await wait(a,()=>!document.querySelector('#duel-hunt').hidden);
@@ -162,8 +163,12 @@ try {
       const me=snapshot.fighters.find(f=>f.id===journey.multiplayer.id);
       if(enemy.species==='dragon') {
         if(me.weapon==='bow'&&me.mana>=80||me.weapon==='staff'&&me.mana<20) {
-          const swap=document.querySelector('[data-weapon='+(me.weapon==='bow'?'staff':'bow')+']');
-          if(!swap.disabled)swap.click();
+          if(!me.action&&me.ready<=snapshot.at){
+            document.querySelector('#duel-pack').click();
+            document.querySelector(me.weapon==='bow'?'#item-staff':'#item-bow').click();
+            document.querySelector('#use-item').click();
+            document.querySelector('#pack .dismiss').click();
+          }
           return;
         }
         if(me.stamina<32)return;

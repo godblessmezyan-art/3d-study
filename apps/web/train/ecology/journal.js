@@ -12,8 +12,8 @@ export function renderHunts(el,{hunts},player,hour,visit) {
       const dx=site.x-player.x,dz=site.z-player.z;
       const dir=['北','东北','东','东南','南','西南','西','西北'][(Math.round(Math.atan2(dx,-dz)*4/Math.PI)+8)%8];
       const distance=dir+' · '+Math.round(Math.hypot(dx,dz))+' m';
-      const info=f.loot?'危 '+d.danger+'　'+f.rank+'　·　'+(kills>=2?'已完成':kills+' / 2'):f.rank+'　·　观测';
-      const prize=f.loot?f.loot.item+(f.loot.relic?' / '+f.loot.relic:''):'云层间迁徙，保持飞行';
+      const info=f.loot?'危 '+d.danger+'　'+f.rank+'　·　'+(kills>=2?'已完成':kills+' / 2'):f.rank+'　·　生命 '+f.hp;
+      const prize=f.loot?f.loot.item+(f.loot.relic?' / '+f.loot.relic:''):'途经上空时可狩猎，推荐弓箭';
       return '<article class="den-'+f.id+'"><small>'+info+'</small><h3>'+f.name+'</h3><span>'+site.name+(site.hint?'<br>'+site.hint:'')+
         '</span><footer><span>'+prize+'</span>'+(player.walking?distance:'<button id="visit-'+f.id+'">前往 ›</button>')+'</footer></article>';
     }).join('');

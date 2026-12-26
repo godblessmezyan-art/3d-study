@@ -45,7 +45,7 @@ function forest(x,z) {
   return false;
 }
 
-export function battlefield(room) {
+export function battlefield(room,sceneBlocked) {
   const gates=venues.map(createEntrance);
   function height(x,z,space) {
     if(space==='walk')return 2.73;
@@ -59,6 +59,7 @@ export function battlefield(room) {
     return Math.max(surface(x,z),bridgeFloor(room.magic||[],x,z))+1.65;
   }
   function blocked(x,z,y,space) {
+    if(sceneBlocked)return sceneBlocked(x,z);
     const t=room.flight;
     if(t && Math.abs(y-t.y)<4.5) {
       const dx=x-t.x,dz=z-t.z,c=Math.cos(t.yaw),s=Math.sin(t.yaw);

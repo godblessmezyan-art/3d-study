@@ -43,10 +43,10 @@ export const dawn=6.45;
 export const quickSeconds=6;
 export const nightSeconds=10;
 
-// E, touch prompts and proximity checks share these targets. Broad cloth
-// panels use the nearest point on the side wall instead of a single centre.
+// Measure reach across the clear opening between the two brass jambs.
+const doorHalfWidth=.7;
 const items=[
-  ...Object.entries(doors).map(([id,z])=>({id,x:0,z,r:1.57})),
+  ...Object.entries(doors).map(([id,z])=>({id,x:0,z,r:1.57,halfWidth:doorHalfWidth})),
   {id:'lamp',x:-1.18,z:5.3,r:1.98},{id:'lamp',x:-1.18,z:9.27,r:1.98},
   {id:'bed',x:-.62,z:7.05,r:2.12},
   {id:'desk',x:-1.05,z:.12,r:1.95},
@@ -60,7 +60,8 @@ const items=[
 ];
 function accessible(body,item) {
   const {x,z}=body;
-  return Math.hypot(x-item.x,z-item.z)<=item.r &&
+  const dx=Math.max(0,Math.abs(x-item.x)-(item.halfWidth??0));
+  return Math.hypot(dx,z-item.z)<=item.r &&
     !Object.values(doors).some(wall=>(wall-z)*(wall-item.z)<0);
 }
 export function inRange(body,id) {
@@ -78,10 +79,13 @@ export function nearby(body) {
   let best=null,score=Infinity;
   const curtain={id:'curtains',x:x>0?1.62:-1.62,z,r:1.37};
   const candidates=z>doors.cabDoor && !(x>0 && Math.abs(z-3)<.85)?[...items,curtain]:items;
+  const forwardX=-Math.sin(yaw),forwardZ=-Math.cos(yaw);
   for(const item of candidates) {
     if(!accessible(body,item))continue;
     const dx=item.x-x,dz=item.z-z,d=Math.hypot(dx,dz);
-    const facing=-(dx*Math.sin(yaw)+dz*Math.cos(yaw))/Math.max(.001,d);
+    // Facing either leaf should offer the door even beside the radio or a sofa.
+    if(item.halfWidth && dz*forwardZ>0 && Math.abs(x+dz*forwardX/forwardZ)<=item.halfWidth)return item.id;
+    const facing=(dx*forwardX+dz*forwardZ)/Math.max(.001,d);
     if(facing<.28 && d>.48)continue;
     const cost=d/item.r-.82*facing;
     if(cost<score){best=item.id;score=cost;}

@@ -5,7 +5,10 @@ import {surface,rooftop} from '../airspace.js';
 import {positionOn} from '../valley/daily.js';
 import {caravan} from '../adventure/encounters.js';
 import {frontier,roadSegments,range,villages,nightAt} from './frontier.js';
-import {steer} from './simulation.js';
+import {steer,flee,animal} from './simulation.js';
+import {orbiting} from './orbits.js';
+import {pasture} from './pasture.js';
+export {swimmer} from './orbits.js';
 
 const tau=2*Math.PI;
 const towns=[...villages,{x:-395,z:-48}];
@@ -30,17 +33,6 @@ export function wetBasin(x,z,r=5){
     for(let j=Math.floor((z-r)/2)*2;j<=Math.ceil((z+r)/2)*2;j+=2)
       if(ground(i,j)>WATER-1.28)return false;
   return true;
-}
-export function swimmer(home,i,t,night){
-  const a=t*.41+home.seed*tau-i*.21;
-  const r=2.34+.46*(i%4),b=a*2+home.seed;
-  const x=home.x+r*Math.cos(a),z=home.z+1.7*Math.sin(a)+.36*Math.sin(b+i);
-  const u=(t+home.seed*22-i*.12+22)%22;
-  const jumping=i<3&&u<.88;
-  const y=WATER-.48-.13*Math.sin(b+i)+(jumping?4.8*u*(.88-u):0);
-  return {x,y,z,yaw:Math.atan2(-r*Math.sin(a),1.7*Math.cos(a)+.72*Math.cos(b+i)),
-    pitch:jumping?(u-.44)*2.6:.06*Math.sin(b),jumping,ripple:i<3&&u>.75&&u<1.76?u-.75:0,
-    species:night&&i===0?'moonfish':['carp','trout','bass','silver'][(home.variant+i%2)%4]};
 }
 
 // Cache the high points around the whole orbit. A bird crossing the
@@ -124,19 +116,27 @@ export function survey(cx,cz){
   return cell;
 }
 
-function think(a,actors,observer,world,t,dt){
+export function think(a,actors,observers,world,t,dt){
   const {home,peer:{state:p}}=a,{species,seed}=home;
-  const d=range(observer,p);
+  let observer,d=Infinity;
+  for(const q of observers){
+    const gap=range(q,p);
+    if(gap<d){observer=q;d=gap;}
+  }
   const clock=(t+seed*24)%32;
-  const prey=species==='fox'&&actors.find(b=>b.home.species==='rabbit'&&range(p,b.peer.state)<13);
-  const threat=timid.has(species)&&actors.find(b=>predators.includes(b.home.species)&&range(p,b.peer.state)<8);
   let target,speed=species==='frog'?.32:species==='turtle'?.23:.85;
-  if(range(home,p)>17){
+  if(timid.has(species)){
+    const threats=observers.slice();
+    for(const b of actors)if(b.health&&predators.includes(b.home.species))threats.push(b.peer.state);
+    if(flee(a,threats,a.def.speed,dt,world,actors))return;
+  }
+  // Do not reacquire prey outside the home range on the first step back.
+  const prey=species==='fox'&&actors.find(b=>b.health&&b.home.species==='rabbit'&&
+    range(p,b.peer.state)<13&&range(home,b.peer.state)<17);
+  if(range(home,p)>(a.state==='return'?5:17)){
     target=home;a.state='return';
-  }else if(timid.has(species)&&(threat||d<6)){
-    const q=threat?threat.peer.state:observer;
-    target={x:2*p.x-q.x,z:2*p.z-q.z};speed*=4.2;a.state='flee';
   }else if(prey){
+    if(range(p,prey.peer.state)<1.3){a.state='alert';p.yaw=angle(p,prey.peer.state);return;}
     target=prey.peer.state;speed=2.74;a.state='chase';
   }else if(d<(predators.includes(species)?8:3)){
     a.state='alert';p.yaw=angle(p,observer);return;
@@ -154,7 +154,7 @@ function think(a,actors,observer,world,t,dt){
   }
   const x=p.x,z=p.z;
   steer(a,target,speed,dt,world,actors);
-  if(x===p.x&&z===p.z){a.state='alert';a.goal=null;}
+  if(x===p.x&&z===p.z&&!a.path&&dt>0){a.state='alert';a.goal=null;}
 }
 
 export function createRange(blocked){
@@ -163,15 +163,19 @@ export function createRange(blocked){
   const height=(x,z)=>surface(x,z)+1.65;
   const valid=(x,z)=>ground(x,z)>WATER+.16&&!blocked(x,z,.28);
   const world={height,clear:(p,q)=>valid(q.x,q.z)&&valid((p.x+q.x)/2,(p.z+q.z)/2)};
-  function update(t,observer,hour,entities,low){
+  // Share a single herd between overlapping observers. A remote renderer
+  // surveys scenery only and renders the room's animals instead of spawning copies.
+  function step(t,observers,hour,low=false,fallen,pack=[],remote=false){
     const night=nightAt(hour),phase=night?'night':'day';
-    const {cx,cz,id}=chunkOf(observer.x,observer.z);
-    const changed=focus!==id+phase;
+    const chunks=observers.map(p=>chunkOf(p.x,p.z));
+    const key=chunks.map(c=>c.id).join('|')+phase+remote+low;
+    const changed=focus!==key;
     if(changed){
-      focus=id+phase;queue=[];
+      focus=key;queue=[];
       const keep=new Set();
-      for(const [i,j] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){
+      for(const [i,j] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]])for(const {cx,cz} of chunks){
         const k=(cx+i)+','+(cz+j);
+        if(keep.has(k))continue;
         keep.add(k);
         if(!cells.has(k))queue.push([k,cx+i,cz+j]);
       }
@@ -184,38 +188,50 @@ export function createRange(blocked){
         cells.set(k,survey(i,j));
       }
       const all=[...cells.values()];
-      const near=(a,b)=>range(a,observer)-range(b,observer);
       roads=all.flatMap(c=>c.roads);
-      const candidates=all.flatMap(c=>c.land).filter(h=>(!h.period||h.period===phase)&&range(h,observer)<(low?58:81)).sort(near);
-      const keep=new Set();
-      for(const h of candidates){
-        if(keep.size>=(low?11:19))break;
-        if(!live.has(h.id)){
-          let pose;
-          for(let i=0;i<6;i++){
-            const x=h.x+i*Math.cos(i*2.41+h.seed),z=h.z+i*Math.sin(i*2.41+h.seed);
-            if(!valid(x,z))continue;
-            pose={x,z,y:height(x,z),yaw:h.seed*tau};break;
+      const keep=new Set(pack.map(f=>f.id));
+      if(!remote)for(const observer of observers){
+        const candidates=all.flatMap(c=>c.land).filter(h=>(!h.period||h.period===phase)&&
+          !fallen?.has(h.id)&&range(h,observer)<(low?58:81)).sort((a,b)=>range(a,observer)-range(b,observer));
+        let count=0;
+        for(const h of candidates){
+          if(count>=(low?11:19))break;
+          if(!live.has(h.id)){
+            let pose;
+            for(let i=0;i<6;i++){
+              const x=h.x+i*Math.cos(i*2.41+h.seed),z=h.z+i*Math.sin(i*2.41+h.seed);
+              if(!valid(x,z))continue;
+              pose={x,z,y:height(x,z),yaw:h.seed*tau};break;
+            }
+            if(!pose)continue;
+            const f=animal(h,pose,t*1000);
+            f.terrain=world;
+            live.set(h.id,f);
           }
-          if(!pose)continue;
-          live.set(h.id,{home:h,ambient:true,health:1,peer:{state:pose},state:'rest',updated:t*1000});
+          keep.add(h.id);
+          count++;
         }
-        keep.add(h.id);
       }
       for(const k of live.keys())if(!keep.has(k))live.delete(k);
       land=[...live.values()];
     }
     if(t<last||t>=last+.07){
       last=t;
-      for(let i=0;i<Math.min(6,land.length);i++){
+      for(let i=0;i<Math.min(6*observers.length,land.length);i++){
         const a=land[turn++%land.length],dt=Math.min(.47,t-a.updated*.001);
-        if(dt<.4&&range(observer,a.peer.state)>39)continue;
+        if(!a.health||pack.includes(a)||dt<.4&&!observers.some(p=>range(p,a.peer.state)<39))continue;
         a.updated=t*1000;
-        think(a,land,observer,world,t,Math.max(0,dt));
+        think(a,land,observers,world,t,Math.max(0,dt));
       }
     }
+    return land;
+  }
+  function update(t,observer,hour,entities,low,remote,fallen,pack){
+    const night=nightAt(hour);
+    step(t,[observer],hour,low,fallen,pack,!!remote);
     visitors=[];
-    const draws=land.map(a=>({id:a.home.id,species:a.home.species,pose:a.peer.state,state:a.state,local:true}));
+    const draws=remote||land.map(a=>({id:a.id,species:a.def.id,pose:a.peer.state,state:a.state,
+      health:a.health,max:a.def.hp,danger:a.home.danger,local:true}));
     function walk(pos,job,key,alarm=false){
       if(range(pos,observer)>83||blocked(pos.x,pos.z,.12)||ground(pos.x,pos.z)<WATER)return;
       const [role,line,dye]=jobs[job],y=surface(pos.x,pos.z);
@@ -238,11 +254,24 @@ export function createRange(blocked){
       walk(q,0,'trade',alarm);
       walk(caravan(t,3),1,'companion');
       walk(caravan(t,6),2,'guard');
-      const pack=caravan(t,1.6);
-      if(!blocked(pack.x,pack.z,.2))draws.push({id:'road/donkey',local:true,species:'donkey',pose:{...pack,y:height(pack.x,pack.z),yaw:pack.yaw+Math.PI},
-        state:pack.stride?'patrol':'rest'});
     }
     return {draws,visitors,cells:[...cells.values()],night};
   }
-  return {update};
+  // Resolve scripted animals from the room clock and surveyed cells only on
+  // demand. No per-frame network stream for every fish, sheep or bird.
+  function get(id,p,now,hour){
+    if(typeof id!=='string'||!p)return;
+    if(live.has(id))return live.get(id);
+    const t=now*.001;
+    const candidates=id.startsWith('orbit/')?orbiting([...cells.values()],p,t,nightAt(hour)):
+      id.startsWith('pasture/')?pasture(p,t,hour):[];
+    for(const q of candidates)if(q.id===id){
+      const {x,z}=q.pose;
+      const f=animal({id,species:q.species,x,z},q.pose,now);
+      f.routed=true;
+      f.index=q.index;
+      return f;
+    }
+  }
+  return {update,step,get};
 }

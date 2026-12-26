@@ -99,6 +99,14 @@ try {
     await wait(p,()=>journey.motion.onFoot&&journey.life.me.field);
   }
   console.log('Academy reached from chart, both landed and on foot');
+  await menuTool(b,'[data-action=growth]',true);
+  await command(b,'vocation','warrior').waitFor();
+  assert.ok(!await b.evaluate(()=>mine().drawn));
+  await command(b,'close').tap();
+  await a.keyboard.press('u');
+  await command(a,'vocation','mage').waitFor();
+  await a.keyboard.press('u');
+  await a.locator('#grimoire').waitFor({state:'hidden'});
   await position(a,500,-455,0,.24);
   await shot(a,'entrance');
   await a.keyboard.down('w');
@@ -110,19 +118,60 @@ try {
   await Promise.all(pages.map(p=>ready(p)));
   for(const [width,height] of [[320,568],[667,375],[390,844]]){
     await b.setViewportSize({width,height});await b.waitForTimeout(180);
-    const covered=await b.evaluate(()=>Array.from(document.querySelectorAll('#runes button,#duel-actions button,#duel-belt button')).filter(btn=>{
+    const covered=await b.evaluate(()=>Array.from(document.querySelectorAll('#runes button,#duel-actions button,#hotbar button')).filter(btn=>{
       const r=btn.getBoundingClientRect();
       return r.width&&!btn.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }).map(btn=>btn.textContent));
     assert.deepEqual(covered,[],width+' touch controls');
   }
   await command(b,'open').tap();
+  await command(b,'page',2).tap();
+  assert.match(await b.locator('#grimoire header').innerText(),/一阶 · 魔法师/);
+  assert.equal(await b.locator('#grimoire .career li').count(),10);
+  assert.match(await b.locator('#grimoire .career li').last().innerText(),/战神\s+十阶\s+Lv\.10\s+×41\s+法神/);
+  assert.ok(await command(b,'vocation','warrior').isDisabled());
+  for(const [width,height] of [[320,568],[667,375],[390,844]]){
+    await b.setViewportSize({width,height});
+    assert.ok(await b.locator('#grimoire .folio').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+  await shot(b,'career-touch');
   await command(b,'page',1).tap();
   await shot(b,'book');
   await command(b,'slot',2).tap();await command(b,'slotSpell','lamp').tap();
   await ready(b,2);await command(b,'cast',2).tap();
   await wait(a,()=>journey.combat.state.magic.some(e=>e.kind==='lamp'));
   await shot(b,'touch');
+  await position(b,485,-471);
+  for(let n=0;n<10;n++){
+    const xp=await b.evaluate(()=>mine().learn.xp);
+    if(xp>=40)break;
+    await ready(b);
+    await wait(b,()=>mine().stamina>=15);
+    await b.locator('#duel-attack').tap();
+    await wait(b,xp=>mine().learn.xp===xp+4,xp);
+  }
+  await ready(b);
+  await command(b,'open').tap();await command(b,'page',2).tap();
+  await command(b,'vocation','warrior').tap();
+  await wait(b,()=>mine().learn.vocation==='warrior');
+  await wait(b,()=>journey.motion.body.health===140&&document.querySelector('#stamina').getAttribute('aria-valuemax')==='124');
+  assert.deepEqual(await b.evaluate(()=>mine().caps),{health:140,mana:112,stamina:124});
+  assert.match(await b.locator('#grimoire .career').innerText(),/下阶提升\s+生命 \+80\s+魔力 \+24\s+精力 \+48/);
+  await command(b,'attribute','strength').tap();
+  await wait(b,()=>mine().learn.attributes.strength===1);
+  assert.ok(await command(b,'vocation','mage').isDisabled());
+  await shot(b,'warrior');await command(b,'close').tap();
+  await position(b,497,-468);
+  await command(b,'open').tap();await command(b,'page',2).tap();
+  await command(b,'vocation','mage').tap();
+  await wait(b,()=>mine().learn.vocation==='mage'&&mine().learn.attributes.strength===1);
+  await wait(b,()=>journey.motion.body.health===120&&document.querySelector('#mana').getAttribute('aria-valuemax')==='150');
+  await command(b,'retrain').tap();
+  await wait(b,()=>mine().learn.attributes.strength===0);
+  await command(b,'vocation','warrior').tap();
+  await wait(b,()=>mine().learn.vocation==='warrior');
+  await command(b,'close').tap();
+  console.log('Unarmed menu, first tier, touch training, warrior oath, strength and mentor OK');
   await position(a,500,-491);
   await a.keyboard.press('u');await command(a,'portal','trial').click();
   await wait(a,()=>journey.motion.location().x>514);
@@ -139,6 +188,14 @@ try {
   await wait(a,()=>mine().learn.trials===1);
   await ready(a);
   await a.keyboard.press('u');await command(a,'page',2).click();
+  await shot(a,'choice');
+  await command(a,'vocation','mage').click();
+  await wait(a,()=>mine().learn.vocation==='mage');
+  await wait(a,()=>document.querySelector('#health').getAttribute('aria-valuemax')==='120');
+  await a.locator('#grimoire .mage[aria-current=step]').waitFor();
+  assert.match(await a.locator('#grimoire header').innerText(),/二阶 · 大魔法师/);
+  assert.match(await a.locator('#grimoire .career').innerText(),/下阶提升\s+生命 \+40\s+魔力 \+100\s+精力 \+20/);
+  await shot(a,'mage');
   await command(a,'attribute','focus').click();
   await wait(a,()=>mine().learn.attributes.focus===1);
   await shot(a,'growth');await command(a,'close').click();
@@ -210,13 +267,13 @@ try {
   await a.locator('#duel-invite').click();await b.locator('#duel-accept').tap();
   await wait(a,()=>journey.combat.state?.phase==='fight');
   await ready(a);await a.keyboard.press('z');
-  await wait(b,()=>mine().health<100);
+  await wait(b,()=>mine().health<mine().caps.health);
   await ready(b,1);await command(b,'cast',1).tap();
-  await wait(a,()=>mine().health<100);
+  await wait(a,()=>mine().health<mine().caps.health);
   console.log('Arena duel damage in both directions OK');
   await a.evaluate(()=>journey.multiplayer.leave());
   await a.evaluate(()=>journey.multiplayer.join('NEW'+Date.now().toString(36)));
-  await wait(a,()=>journey.multiplayer.connected&&mine()?.learn.skills.includes('fire3')&&mine().learn.attributes.focus===1&&mine().learn.branches?.fire==='swift');
+  await wait(a,()=>journey.multiplayer.connected&&mine()?.learn.vocation==='mage'&&mine().learn.skills.includes('fire3')&&mine().learn.attributes.focus===1&&mine().learn.branches?.fire==='swift');
   console.log('Profile restored across rooms');
   assert.deepEqual(errors,[]);
 } catch(error) {

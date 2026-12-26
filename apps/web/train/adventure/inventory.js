@@ -27,6 +27,17 @@ export function createInventory(saved,state,economy,quests,save,hunts) {
   const data={claimed:saved?.claimed===true,lantern:saved?.lantern===true,
     pear:seconds(saved?.pear,60),tea:seconds(saved?.tea,120)};
   const honors=createHonors(saved?.honors,save);
+  const bindable=item=>item?.type==='装备'&&item.key!=='book'&&!weaponFor(item.key);
+  const findTool=key=>[...tools,...(hunts?.list()||[])].find(i=>i.key===key&&bindable(i));
+  if(saved?.shortcut&&findTool(saved.shortcut))data.shortcut=saved.shortcut;
+  function assign(key){
+    if(key!==null&&!findTool(key))return false;
+    if(data.shortcut==='glass')zoom=false;
+    if(key===null)delete data.shortcut;
+    else data.shortcut=key;
+    save();
+    return true;
+  }
   let zoom=false,weapon=saved?.weapon===null?null:weaponFor(saved?.weapon)?.key??'sword';
   function equip(key) {
     if(key!==null && !weaponFor(key))return false;
@@ -61,5 +72,6 @@ export function createInventory(saved,state,economy,quests,save,hunts) {
     data.pear=Math.max(0,data.pear-dt);
     data.tea=Math.max(0,data.tea-dt);
   }
-  return {data,list,use,advance,equip,honors,get crown(){return hunts?.data.crown;},get weapon(){return weapon;},get zoom(){return zoom;}};
+  return {data,list,use,advance,equip,honors,assign,bindable,get shortcut(){return findTool(data.shortcut);},
+    get crown(){return hunts?.data.crown;},get weapon(){return weapon;},get zoom(){return zoom;}};
 }

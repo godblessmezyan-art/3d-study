@@ -1,23 +1,6 @@
 /* The pack shares the train's brass and dark glass palette. */
 #train.limited #pack-open,#gear-status[hidden] {display:none}
 #gear-status {font-size:13px;padding:5px 14px;color:#b6f2da}
-#train #ride-toggle {
-  position:absolute;right:var(--side);bottom:max(4.5vh,env(safe-area-inset-bottom));
-  padding:7px 16px;color:var(--gold);font-size:14px;display:grid;grid-template-columns:auto auto;gap:2px 9px;
-}
-#train #ride-toggle[hidden],#train.armed #ride-toggle,#ride-speed:empty {display:none}
-#ride-toggle kbd {border:1px solid var(--edge);padding:0 5px;border-radius:4px}
-#ride-speed {grid-column:1/-1;color:#a9efdb;font:600 12px system-ui;font-variant-numeric:tabular-nums}
-@media(pointer:coarse) {
-  #train #ride-toggle {
-    right:auto;left:var(--side);bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 122px);
-    grid-template-columns:auto;min-width:96px;padding:6px 10px;
-  }
-  #ride-toggle kbd {display:none}
-}
-@media(pointer:coarse) and (max-width:510px) {
-  #train #ride-toggle {bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 100px)}
-}
 #pack {
   --rule:#f1d19640;--muted:#afc4c8;--sea:#9ee8cc;
   width:min(94vw,838px);padding:20px 26px 24px;max-height:94dvh;overscroll-behavior:contain;

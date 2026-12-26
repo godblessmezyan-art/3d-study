@@ -2,6 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import url from './regalia.glb?url';
 import {createArmMotion} from './arms.js';
+import {createFirstPerson} from './first-person.js';
 import {createTraveler} from '../traveler.js';
 import {inBounds,crossesFighter} from './zones.js';
 import {skill,weaponFor} from './armory.js';
@@ -14,7 +15,36 @@ const vector=()=>new T.Vector3();
 const clamp=T.MathUtils.clamp;
 const dispose=obj=>obj.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});
 
-function ribbon(scene) {
+// One screen-sized pointer for the selected creature, including individuals
+// drawn in an instanced flock. Only repaint when the health fraction changes.
+function creatureBar(){
+  const canvas=document.createElement('canvas');
+  canvas.width=160;canvas.height=40;
+  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  const sprite=new T.Sprite(new T.SpriteMaterial({map,sizeAttenuation:false,depthWrite:false,toneMapped:false}));
+  sprite.center.set(.5,0);
+  let last=-1;
+  return {sprite,map,paint(target){
+    const size=clamp(74/innerHeight,.064,.13);
+    sprite.scale.set(size,size/4,1);
+    const w=Math.round(144*clamp(target.health/target.max,0,1));
+    if(w===last)return;
+    last=w;
+    ctx.clearRect(0,0,160,40);
+    ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='#211c18';
+    ctx.fillStyle='#ffdc8b';
+    ctx.beginPath();ctx.moveTo(68,23);ctx.lineTo(80,38);ctx.lineTo(92,23);ctx.closePath();
+    ctx.fill();ctx.stroke();
+    ctx.fillStyle='#251f23';ctx.strokeStyle='#ffe0a2';
+    ctx.beginPath();ctx.roundRect(3,3,154,18,9);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#ff8367';
+    ctx.beginPath();ctx.roundRect(8,8,w,8,4);ctx.fill();
+    map.needsUpdate=true;
+  }};
+}
+
+function ribbon(scene,relative=false) {
   const geom=new T.BufferGeometry(),points=new Float32Array(9*6),indices=[];
   for(let i=0;i<16;i+=2)indices.push(i,i+1,i+2,i+1,i+3,i+2);
   geom.setAttribute('position',new T.BufferAttribute(points,3));
@@ -25,13 +55,15 @@ function ribbon(scene) {
   mesh.visible=false;
   scene.add(mesh);
   let count=0;
-  const v=vector();
+  const v=vector(),matrix=new T.Matrix4();
   return {mesh,paint(holder,length,opacity) {
     if(!opacity || !holder.visible){count=0;mesh.visible=false;return;}
     holder.updateWorldMatrix(true,false);
     points.copyWithin(6,0,points.length-6);
-    v.set(0,length*.4,0).applyMatrix4(holder.matrixWorld).toArray(points,0);
-    v.set(0,length,0).applyMatrix4(holder.matrixWorld).toArray(points,3);
+    if(relative)matrix.copy(scene.matrixWorld).invert().multiply(holder.matrixWorld);
+    else matrix.copy(holder.matrixWorld);
+    v.set(0,length*.4,0).applyMatrix4(matrix).toArray(points,0);
+    v.set(0,length,0).applyMatrix4(matrix).toArray(points,3);
     count=Math.min(9,count+1);
     geom.setDrawRange(0,(count-1)*6);
     geom.attributes.position.needsUpdate=true;
@@ -67,8 +99,8 @@ function rig(scene,traveler,asset) {
     const dodge=visible && kind==='dodge'?Math.sin(pi*t):0;
     const guard=kind==='block'?smooth(t*7)*smooth((1-t)*7):0;
     const draw=drawing?smooth(t):stowing?1-smooth(t):1;
-    const casting=kind==='cast',heavy=kind==='heavy'||casting,attacking=wield && (heavy || kind==='attack');
-    const impact=attacking?(casting?a.windup:skill(w,kind).windup)/(a.end-a.start):.4;
+    const heavy=kind==='heavy'||kind==='cast'||kind==='tech',attacking=wield && (heavy || kind==='attack');
+    const impact=attacking?(a.windup||skill(w,kind).windup)/(a.end-a.start):.4;
     const weight=attacking?smooth(t*9)*smooth((1-t)*3):0;
     if(wield)motion.pose(w.key,t,impact,attacking,heavy,guard,draw);
     else motion.rest();
@@ -100,9 +132,20 @@ export function createBattleView(scene,remote,blocked,options,car) {
   local.root.visible=false;
   let weapons=null,disposed=false,frame={},impact=null;
   const mine=rig(scene,local,()=>weapons),other=rig(scene,remote,()=>weapons);
+  let hands,first=false;
   const marker=new T.Mesh(new T.OctahedronGeometry(.105),new T.MeshBasicMaterial({color:0xffce72,wireframe:true}));
-  const sparks=Array.from({length:17},()=>new T.Mesh(new T.OctahedronGeometry(1),
-    new T.MeshBasicMaterial({color:0xffd588,transparent:true,depthWrite:false})));
+  const bar=creatureBar();
+  const sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),
+    new T.MeshBasicMaterial({transparent:true,depthWrite:false}),17);
+  const spark=new T.Object3D(),tint=new T.Color();
+  sparks.frustumCulled=false;
+  sparks.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const waves=[local,remote].map(()=>{
+    const mesh=new T.Mesh(new T.RingGeometry(.966,1,48),
+      new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false}));
+    mesh.rotation.x=-pi/2;
+    return mesh;
+  });
   // Contact patches keep the feet grounded with shadow maps disabled on phones.
   const patches=[local,remote].map(()=>{
     const mat=new T.ShaderMaterial({
@@ -117,7 +160,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
   const missiles=new Map();
   const halo=new T.Mesh(new T.TorusGeometry(.24,.014,6,32),new T.MeshBasicMaterial({color:0xffdf83}));
   halo.rotation.x=pi/2;
-  fx.add(halo,marker,...sparks);
+  fx.add(halo,marker,bar.sprite,sparks,...waves);
   let loading=false,retryAt=0;
   function load() {
     if(weapons||loading||disposed||performance.now()<retryAt)return;
@@ -136,8 +179,13 @@ export function createBattleView(scene,remote,blocked,options,car) {
     const {field,active,mine:f}=frame;
     const a=f?.action,fall=a?.kind==='down'||a?.kind==='revive';
     const show=!!(!motion.body.mount && field && (active||f?.drawn||a?.kind==='sheathe' && a.end>frame.now));
-    local.root.visible=show;
+    first=show&&frame.first&&!fall&&!frame.result;
+    local.root.visible=show&&!first;
     if(!show)return;
+    if(first){
+      p.fov=innerWidth<innerHeight?84:76;
+      return;
+    }
     const yaw=p.yaw,s=Math.sin(yaw),c=Math.cos(yaw);
     // Sweep the shoulder camera back until the first wall or tree.
     let range=0;
@@ -176,15 +224,17 @@ export function createBattleView(scene,remote,blocked,options,car) {
     }
     if(range<.65)local.root.visible=false;
   }
-  function draw(dt,motion,ox,oz) {
+  function draw(dt,motion,ox,oz,camera) {
     const {mine:f,foe,field,now,shots=[],locked,active}=frame;
     const b=motion.body,parent=frame.cabin?car:scene;
     if(local.root.parent!==parent)parent.add(local.root,fx);
     const p=frame.cabin?b:motion.location();
     if(frame.cabin)ox=oz=0;
     if(field&&f?.drawn||remote.root.visible&&foe?.drawn)load();
+    if(first&&weapons&&!hands)hands=createFirstPerson(scene,()=>weapons,ribbon);
+    hands?.pose(camera,f,now,dt,b,options.reduced,first);
+    if(first||local.root.visible)local.root.position.set(p.x-ox,p.y-(frame.cabin?1.61:1.65),p.z-oz);
     if(local.root.visible) {
-      local.root.position.set(p.x-ox,p.y-(frame.cabin?1.61:1.65),p.z-oz);
       local.root.rotation.y=p.yaw;
       local.update(dt,b);
     }
@@ -192,6 +242,18 @@ export function createBattleView(scene,remote,blocked,options,car) {
     other.pose(foe,now,remote.root.visible);
     for(const [i,patch] of patches.entries()){
       const actor=i?remote:local;
+      const fighter=i?foe:f,a=fighter?.action,wave=waves[i];
+      const radial=a?.kind==='tech'&&(fighter.weapon==='great'||fighter.weapon==='staff');
+      const elapsed=radial?(now-a.start-a.windup)/420:1;
+      wave.visible=elapsed>=0&&elapsed<1&&(i?actor.root.visible:first||actor.root.visible);
+      if(wave.visible){
+        const pull=fighter.weapon==='staff';
+        wave.position.copy(actor.root.position);
+        wave.position.y+=.13;
+        wave.material.color.setHex(pull?0x75fff3:0xffc879);
+        wave.material.opacity=.86*(1-elapsed);
+        wave.scale.setScalar(pull?6-5.6*smooth(elapsed):.5+3.1*smooth(elapsed));
+      }
       patch.visible=!!(field && actor.root.visible && (active||f?.drawn||foe?.drawn));
       patch.position.copy(actor.root.position);
       patch.position.y+=.105;
@@ -202,12 +264,16 @@ export function createBattleView(scene,remote,blocked,options,car) {
       halo.position.y+=2.12+Math.sin(now*.004)*.04;
       halo.material.color.setHex(frame.crown==='烬翼之冠'?0xff7540:frame.crown==='群星之冕'?0x9effff:0xffdf83);
     }
-    const animal=frame.mode==='hunt'?frame.target:null;
-    marker.visible=!!(locked&&active&&(animal?animal.health:remote.root.visible));
-    if(marker.visible) {
+    const animal=frame.preview||(frame.mode==='hunt'?frame.target:null);
+    const highlight=!!frame.preview||!!(locked&&active&&(animal?animal.health:remote.root.visible));
+    bar.sprite.visible=highlight&&!!animal&&!animal.military;
+    marker.visible=highlight&&!bar.sprite.visible;
+    if(highlight) {
       if(animal) {
         const height=creature(animal.species)?.marker||2.2;
-        marker.position.set(animal.pose.x-ox,animal.pose.y-1.65+height,animal.pose.z-oz);
+        const pointer=bar.sprite.visible?bar.sprite:marker;
+        pointer.position.set(animal.pose.x-ox,animal.pose.y-1.65+height,animal.pose.z-oz);
+        if(bar.sprite.visible)bar.paint(animal);
       } else {
         marker.position.copy(remote.root.position);
         marker.position.y+=2.19;
@@ -216,30 +282,35 @@ export function createBattleView(scene,remote,blocked,options,car) {
       marker.rotation.y=now*.004;
     }
     const progress=impact?(performance.now()-impact.at)/440:1;
-    for(const [i,spark] of sparks.entries()) {
-      spark.visible=!!(field && progress<1);
-      if(!spark.visible)continue;
-      const r=progress*(.47+i%4*.19),theta=i*tau/17;
-      spark.position.copy(impact.pos);
-      spark.position.x+=r*Math.cos(theta);
-      spark.position.y+=1.15+r*Math.sin(theta)-progress**2*.53;
-      spark.position.z+=r*.48*Math.sin(3*theta);
-      spark.rotation.z=theta;
-      spark.scale.set(.125,.024,.024).multiplyScalar(1-progress);
-      spark.material.color.setHex(impact.guard?0x90e9ff:i%3?0xffd27b:0xff6138);
-      spark.material.opacity=1-progress;
+    sparks.visible=!!(field&&progress<1);
+    if(sparks.visible){
+      sparks.position.copy(impact.pos);
+      sparks.position.y+=1.15-progress**2*.53;
+      for(let i=0;i<sparks.count;i++) {
+        const r=progress*(.47+i%4*.19),theta=i*tau/sparks.count;
+        spark.position.set(r*Math.cos(theta),r*Math.sin(theta),r*.48*Math.sin(3*theta));
+        spark.rotation.z=theta;
+        spark.scale.set(.125,.024,.024).multiplyScalar(1-progress);
+        spark.updateMatrix();
+        sparks.setMatrixAt(i,spark.matrix);
+        sparks.setColorAt(i,tint.setHex(impact.guard?0x90e9ff:i%3?0xffd27b:0xff6138));
+      }
+      sparks.instanceMatrix.needsUpdate=sparks.instanceColor.needsUpdate=true;
+      sparks.material.opacity=1-progress;
     }
     for(const s of shots) {
       if(s.attack?.spell)continue;
       if(!missiles.has(s.serial)) {
         const arrow=s.kind==='bow';
-        const m=new T.Mesh(new T.OctahedronGeometry(arrow?.049:.17,1),new T.MeshBasicMaterial({color:arrow?0xffdc80:0x4bffec}));
+        const m=new T.Mesh(new T.OctahedronGeometry(arrow?.049:s.attack.heavy?.29:.135,1),
+          new T.MeshBasicMaterial({color:s.attack.tech?0x7affcd:arrow?0xffdc80:s.attack.heavy?0xae94ff:0x4bffec}));
         m.scale.z=arrow?8:1.7;
         missiles.set(s.serial,m);fx.add(m);
       }
       const m=missiles.get(s.serial);
-      m.position.set(s.x-ox,s.y-.5,s.z-oz);
-      m.rotation.y=Math.atan2(s.dx,s.dz);
+      const d=Math.min(s.remaining,Math.min(90,now-frame.at)*s.attack.velocity/1000);
+      m.position.set(s.x+d*s.dx-ox,s.y+d*s.slope-(s.attack.manual?0:.5),s.z+d*s.dz-oz);
+      m.rotation.set(-Math.atan2(s.slope,Math.hypot(s.dx,s.dz)),Math.atan2(s.dx,s.dz),0,'YXZ');
     }
     for(const [id,m] of missiles)if(!shots.some(s=>s.serial===id)) {
       missiles.delete(id);m.removeFromParent();dispose(m);
@@ -251,19 +322,25 @@ export function createBattleView(scene,remote,blocked,options,car) {
     return {shoulder:point(arm),elbow:point(elbow),hand:point(wrist)};
   }
   return {camera,draw,loadWeapons:load,get weaponsReady(){return !!weapons;},set frame(value){frame=value;},
+    get opponent(){return frame.opponent;},
+    get inArena(){return frame.active&&frame.mode==='arena';},
     restricted(from,to) {
       const {mode,foe,center}=frame;
-      return !inBounds({...to,mode:'field',grounded:true},mode,center) ||
+      // Walking out of a hunt withdraws the player. Duels still have walls.
+      return (mode!=='hunt' && !inBounds({...to,mode:'field',grounded:true},mode,center)) ||
         (foe?.pose && crossesFighter(from,to,foe.pose));
     },
     impact(hit,self) {
       if(hit.kind!=='miss')impact={self,at:performance.now(),guard:hit.kind==='guard',pos:(self?local:remote).root.position.clone()};
     },
-    stats:()=>({arm:joints(local),peerArm:joints(remote),loaded:!!weapons,local:local.root.visible,weapon:mine.grips[1].holder.children[0]?.name,
+    stats:()=>({arm:hands?.root.visible?{hand:hands.arms[1].grip.position.toArray(),
+      elbow:vector().set(0,-.22,0).applyQuaternion(hands.arms[1].sleeve.quaternion).add(hands.arms[1].grip.position).toArray()}:joints(local),
+      peerArm:joints(remote),loaded:!!weapons,first:!!hands?.root.visible,local:local.root.visible,
+      weapon:(hands?.root.visible?hands.arms:mine.grips).find(g=>g.holder.visible&&g.holder.children.length)?.holder.children[0]?.name,
       peer:other.grips.find(g=>g.holder.visible)?.holder.children[0]?.name,
-      action:frame.foe?.action?.kind,sparks:sparks[0].visible,locked:marker.visible}),
+      action:frame.foe?.action?.kind,sparks:sparks.visible,locked:!!frame.locked&&(marker.visible||bar.sprite.visible)}),
     dispose() {
-      disposed=true;mine.clear();other.clear();
+      disposed=true;mine.clear();other.clear();hands?.dispose();sparks.dispose();bar.map.dispose();
       local.dispose();dispose(fx);if(weapons)dispose(weapons);
       fx.removeFromParent();local.root.removeFromParent();
     }};

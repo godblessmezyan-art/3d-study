@@ -9,6 +9,7 @@ import { createFlightControl, distance, surface } from './navigation.js';
 import { landingRange } from './landing.js';
 import { createChart } from './chart.js';
 import {createPack} from './adventure/pack.js';
+import {createHotbar} from './adventure/hotbar.js';
 import {createBook} from './adventure/book.js';
 import {currentMarket} from './adventure/ledger.js';
 import { overlook as frostView } from './frost/plan.js';
@@ -16,7 +17,7 @@ import { overlook } from './mere/plan.js';
 import { overlook as valleyView } from './valley/plan.js';
 import { createAmbience } from './ambience.js';
 import { createCabinLife } from './cabin-life.js';
-import { places, doors, fixtures, nearby } from './cabin.js';
+import { places, doors, fixtures, inRange, nearby } from './cabin.js';
 import { createOnline } from './online.js';
 import { createMusic } from './music.js';
 import { createWorldDebugPanel } from './world-debug.js';
@@ -51,7 +52,9 @@ const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>ac
   onCombat:event=>combat.handle(event),onAir:event=>air.handle(event),onWar:event=>war.handle(event)});
 const multiplayer=online.client;
 const life=createCabinLife({client:multiplayer,world:()=>world,move,drive,audio,pose,settings,notice,releaseInput});
-const combat=createCombatClient({world:()=>world,client:multiplayer,life,online,notice,audio});
+const combat=createCombatClient({world:()=>world,client:multiplayer,life,online,notice,audio,move,pref,save,
+  stand(){if(!['walk','field'].includes(mode)&&!reader.active&&!air.ship)go('walk');}});
+$('spar-start').onclick=()=>{releaseInput();void combat.spar();};
 const air=createAirClient({world:()=>world,client:multiplayer,life,drive,combat,releaseInput,move,notice,
   canOpen:()=>motion&&!busy&&!peeking&&!reader.active&&!life.rest&&!life.pending&&!combat.active&&mode!=='field',toggleSound});
 const war=createWarClient({client:multiplayer,world:()=>world,notice,release:releaseInput,combat,visit:p=>{
@@ -125,6 +128,8 @@ const book=createBook({
   player:()=>motion.crossing?{...motion.location(),walking:false}:motion.location(),
 });
 const pack=createPack({world:()=>world,train,life,client:multiplayer,release:releaseInput,notice,book,act,audio,combat});
+const hotbar=createHotbar({world:()=>world,pack,combat,life,act,notice,
+  available:()=>motion&&!busy&&!peeking&&!reader.active&&!life.rest&&!air.ship&&!root.inert});
 const landingDialog=$('landing-chart');
 const terrainChart=$('terrain-chart');
 const terrainContext=terrainChart.getContext('2d');
@@ -248,6 +253,7 @@ jumpButton.onpointerdown=e=>{
 };
 jumpButton.onclick=e=>{if(e.detail===0)jump();};
 function occupy(value) {
+  if(value)combat.stopInput();
   root.classList.toggle('occupied',value);
   root.inert=value;
   motion?.clear();drive.clear();
@@ -280,7 +286,7 @@ const reader = createReader({
       .to(pose,{close:0,duration:duration(.7)},duration(.27));
   },
 });
-function openBook() {
+function openBook(portable=false) {
   if (busy || mode==='field' || life.rest || combat.active) return;
   if(motion && mode!=='seat' && mode!=='look')return life.visit('desk','seat',openBook);
   busy=true;
@@ -290,7 +296,8 @@ function openBook() {
   gsap.killTweensOf(pose);
   gsap.timeline({onComplete(){
     busy=false;
-    void reader.open();
+    if(portable)void reader.openPortable();
+    else void reader.open();
     gsap.to(pose,{desk:1,duration:duration(.38)});
   }})
     .to(pose,{close:1,duration:duration(.95),ease:'power2.inOut'},duration(far ? .55 : 0))
@@ -321,12 +328,13 @@ function move(next,instant=false,place,approach) {
   leverDrag=null;canvas.style.cursor='';
   if(next==='view') lastView=mode;
   mode=root.dataset.view=next;
+  if(motion&&(next==='seat'||next==='look'))motion.body.holdingBook=false;
   motion?.go(mode,instant || settings.reduced,place,approach);
   menu='';
   controls();
 }
 const actions = {
-  combat:['swords','拔剑'],
+  combat:['swords','拔剑'],growth:['dawn','角色成长'],
   openRoom:['exit','开门'],shutRoom:['exit','关门'],restInn:['dawn','免费住到清晨'],
   innBoard:['book','酒馆告示'],guildBoard:['book','商会委托'],
   journal:['book','冒险手记'],errand:['book','委托'],market:['book','市集'],relic:['book','探索'],
@@ -374,7 +382,9 @@ function prompt(id) {
   return label(id);
 }
 function controls() {
-  const context=near();
+  $('spar-start').hidden=!!multiplayer.room||!motion||!!motion.body.mount||life.pending||motion.transitioning||
+    !motion.body.grounded||motion.crossing||!['seat','walk','field','lounge','look'].includes(mode);
+  const context=combat.visible||motion?.body.holdingBook?null:near();
   const action=$('context-action');
   const text=context?prompt(context):'';
   if(action.dataset.action!==(context||'') || action.dataset.label!==text) {
@@ -419,6 +429,7 @@ $('menu-open').onclick=()=>{
   const names=[];
   if(motion) {
     if((walking && !motion.transitioning && !life.pending && motion.body.grounded) || out)names.push('combat');
+    if(out&&!motion.body.mount)names.push('growth');
     if(walking || field)names.push('map');
     names.push('journal');
     if(!field && mode!=='view')names.push('view');
@@ -435,7 +446,7 @@ $('menu-open').onclick=()=>{
   $('situational').replaceChildren(...names.map(actionButton));
   $('library').disabled=!!motion && (!motion.body.grounded || motion.crossing || motion.transitioning || life.pending);
   $('travel-hint').textContent=!motion?'三维场景暂不可用，仍可打开随行书架。':
-    field?'从背包的载具收藏中选择摩托或机甲，户外按 Z 或点载具按钮即可上下车。':
+    field?(multiplayer.connected?'':'单人也可建房，开启职业成长。')+'在背包的载具收藏中选择摩托或机甲，户外按 3 或点第 3 格上下车。':
     mode==='cab'?'点控制栏右端展开方向与速度控制。离座后可在车内走动。':
     '车头是驾驶座，书桌与卧室之间有侧门。点门打开，向外走或跳跃即可离车。';
   travelMenu.showModal();
@@ -444,19 +455,17 @@ $('menu-open').onclick=()=>{
 travelMenu.addEventListener('click',e=>{
   if(e.target.closest('nav button'))travelMenu.close();
 },true);
-let drawOnStand=false;
 function act(name) {
   if(name==='hangar')return air.open();
   if (busy || life.rest || combat.active) return;
+  if(name==='growth')return combat.command('growth');
   if(name==='combat') {
-    if(!motion)return;
-    if(mode==='field'||mode==='walk')return combat.command('draw');
-    go('walk');
-    drawOnStand=true;
-    return;
+    if(!motion||reader.active||air.ship)return;
+    return hotbar.select(2);
   }
   if(name==='resume') return resume();
   if(name==='portable') {
+    if(mode==='seat'||mode==='look')return openBook(true);
     occupy(true);
     return void reader.openPortable();
   }
@@ -482,6 +491,7 @@ function act(name) {
   if(name==='talk') return notice(war.dialogue(motion.location(),world.creatures.near(motion.location())?.line || '旅人已走远'));
   if(name==='hours') return notice(world.creatures.sign(motion.location()) || '市集已经开门了。');
   if(Object.hasOwn(fixtures,name)) {
+    if(name in doors && !inRange(motion.body,name))return notice('请靠近门扇再操作');
     const value=!life.cabin.fixtures[name];
     life.command('switch',name,value);
     if(name in doors && !value)notice('门口无人后将自动关好');
@@ -715,6 +725,18 @@ function keyboard(e) {
   if(peeking) {if(e.key==='Escape') resume();return;}
   if(reader.active) return;
   const code=e.code;
+  const slot=Number(/^(?:Digit|Numpad)([1-5])$/.exec(code)?.[1]);
+  if(slot&&!air.ship){
+    e.preventDefault();
+    if(e.repeat)return;
+    if(e.shiftKey&&slot<5&&mode!=='field'&&!combat.active){
+      hotbar.select(1);
+      return act(['','seat','walk','cab','bed'][slot]);
+    }
+    if((mode==='cab'||mode==='view')&&slot>=4&&!combat.active)go('walk');
+    return hotbar.select(slot);
+  }
+  if(motion.body.holdingBook&&code==='KeyE'&&!e.repeat)return hotbar.read();
   if(code==='KeyP'&&!e.repeat&&!root.classList.contains('armed')&&mode!=='view') {
     e.preventDefault();
     return act('combat');
@@ -759,7 +781,7 @@ function keyboard(e) {
   if(code==='KeyE') return interact();
   if(mode==='field') return;
   const keyAction={
-    Digit1:'seat',Digit2:'walk',Digit3:'cab',Digit4:'bed',KeyV:mode==='view'?'back':'view',
+    KeyV:mode==='view'?'back':'view',
     Escape:mode==='view'?'back':mode==='door'?'walk':'seat',
   }[code];
   if(keyAction) act(keyAction);
@@ -767,6 +789,7 @@ function keyboard(e) {
 window.addEventListener('keydown',keyboard);
 window.addEventListener('keyup',e=>{motion?.keys.delete(e.code);drive.keys.delete(e.code);});
 function releaseInput() {
+  combat.stopInput();
   pendingExit=false;
   motion?.clear();
   drive.clear();
@@ -776,7 +799,9 @@ function releaseInput() {
   $('joystick').firstElementChild.style.transform='';
 }
 window.addEventListener('blur',releaseInput);
+document.addEventListener('pointerlockchange',()=>fingers.clear());
 canvas.onpointerdown=e=>{
+  if(e.defaultPrevented||document.pointerLockElement===canvas)return;
   if(life.rest || e.button!==0 || !motion || busy || fingers.size>=(mode==='view'?2:1)) return;
   if(mode==='cab') {
     const target=world.hit(e.clientX,e.clientY);
@@ -787,7 +812,7 @@ canvas.onpointerdown=e=>{
     }
   }
   canvas.setPointerCapture(e.pointerId);
-  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,moved:false});
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,moved:false,slop:e.pointerType==='touch'?8:4});
   if(fingers.size===2) for(const p of fingers.values()) p.moved=true;
 };
 canvas.onpointermove=e=>{
@@ -801,7 +826,8 @@ canvas.onpointermove=e=>{
     }
     return;
   }
-  if(!fingers.size && world && e.pointerType==='mouse' && !combat.active) {
+  if(document.pointerLockElement===canvas)return;
+  if(!fingers.size && world && e.pointerType==='mouse' && !combat.visible) {
     const now=performance.now();
     if(now-hoverAt>80) {
       hoverAt=now;
@@ -812,7 +838,7 @@ canvas.onpointermove=e=>{
   const drag=fingers.get(e.pointerId);
   if(!motion || !drag) return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(!drag.moved && Math.hypot(dx,dy)<4) return;
+  if(!drag.moved && Math.hypot(dx,dy)<drag.slop) return;
   drag.moved=true;
   if(fingers.size===2) {
     // Both contacts stay current so lifting either finger resumes orbit smoothly.
@@ -820,6 +846,9 @@ canvas.onpointermove=e=>{
     const before=Math.hypot(drag.x-other.x,drag.y-other.y);
     const after=Math.hypot(e.clientX-other.x,e.clientY-other.y);
     motion.zoom(30*Math.log(Math.max(12,before)/Math.max(12,after)));
+  } else if(combat.visible) {
+    const speed=e.pointerType==='mouse'?.00245:2.85/Math.max(480,Math.min(innerWidth,840));
+    combat.look(dx*speed,dy*speed*.88);
   } else motion.drag(dx*3.75/Math.min(innerWidth,1200),dy*2.4/innerHeight);
   drag.x=e.clientX; drag.y=e.clientY;
 };
@@ -831,18 +860,19 @@ canvas.onpointerup=e=>{
   }
   const drag=fingers.get(e.pointerId);
   if(!drag) return;
-  const tap=!drag.moved;
+  const tap=!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<drag.slop;
   fingers.delete(e.pointerId);
-  if(!tap) return;
+  if(!tap||combat.visible) return;
+  if(motion?.body.holdingBook)return hotbar.read();
   if(peeking) return resume();
+  if(mode==='walk' && (motion.transitioning || life.pending))return;
   if(mode!=='view') {
-    const target=world.hit(e.clientX,e.clientY);
+    // Use the initial contact point. A missed tap must never activate the
+    // proximity prompt, which has its own button and keyboard shortcut.
+    const target=world.hit(drag.x,drag.y);
     if(target && (target!=='read' || ['seat','walk'].includes(mode))) return act(target);
   }
-  if(mode==='seat' || mode==='walk') {
-    if(mode==='seat' && e.clientY<innerHeight*.61) return act('look');
-    if(mode==='walk' && near()) return interact();
-  }
+  if(mode==='seat' && drag.y<innerHeight*.61) return act('look');
   if(mode==='look') return go('seat');
 };
 canvas.onpointercancel=canvas.onlostpointercapture=e=>{
@@ -874,16 +904,18 @@ function hud() {
   const signed=Math.round(train.speed*3.6), speed=Math.abs(signed), goal=Math.round(Math.abs(train.target)*3.6);
   const update=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
   const b=motion.body;
-  $('vitals').hidden=!root.classList.contains('armed') && !b.dropping && b.health===100 && b.stamina===100;
+  $('vitals').hidden=!root.classList.contains('armed') && !b.dropping && b.health===b.caps.health && b.stamina===b.caps.stamina;
   for(const id of ['health','stamina','mana']) {
     const stats=id!=='health'&&combat.practice||b;
-    const gauge=$(id),value=String(Math.ceil(stats[id]));
-    if(gauge.getAttribute('aria-valuenow')===value)continue;
+    const gauge=$(id),value=String(Math.ceil(stats[id])),max=String(b.caps[id]);
+    if(gauge.getAttribute('aria-valuenow')===value&&gauge.getAttribute('aria-valuemax')===max)continue;
     gauge.setAttribute('aria-valuenow',value);
-    gauge.style.setProperty('--fill',value/100);
+    gauge.setAttribute('aria-valuemax',max);
+    gauge.title=value+' / '+max;
+    gauge.style.setProperty('--fill',value/b.caps[id]);
     update(id+'-value',value);
   }
-  $('stamina').classList.toggle('exhausted',b.exhausted);
+  $('stamina').classList.toggle('exhausted',(combat.practice||b).exhausted);
   root.classList.toggle('dropping',b.dropping);
   $('descent').hidden=!b.dropping;
   update('jump',b.dropping?(b.gliding?'取消缓降':'缓降'):'跳跃');
@@ -927,6 +959,7 @@ function hud() {
 function fallback(error) {
   console.error(error);
   releaseInput();
+  combat.leaveTraining();
   multiplayer.suspend();
   world?.dispose();
   world=motion=null;
@@ -946,27 +979,26 @@ function tick(now) {
   prev=now;
   if(document.hidden) return;
   const focused=reader.active && !peeking;
-  // At 60 Hz a 39 ms gate skips two frames. Reserve a 30 Hz cadence
-  // while flying a sortie, without reducing world detail or render scale.
-  const interval=focused?180:world.low?(air.ship||war.units.length?31:39):16;
+  // At 60 Hz a 39 ms gate skips two frames. Keep combat on a 30 Hz
+  // cadence in low quality, with input and simulation at rAF frequency.
+  const interval=focused?180:world.low?(combat.visible||air.ship||war.units.length?31:39):16;
   if(!focused && firstFrame && settings.quality==='auto' && !world.low) {
-    costly=Math.max(0,costly+(dt>.054?1:-.18));
+    const slow=combat.visible ? .035 : .054;
+    costly=Math.max(0,costly+(dt>slow?1:-.18));
     if(costly>12 || (dt>=.145 && costly>4)) world.limit();
   }
   hour=life.update(dt,hour,cycle,firstFrame);
   time+=dt;
   try {
-    const arrival=world.adventure.tick($('adventure').open?0:dt,
+    const arrival=!combat.training&&world.adventure.tick($('adventure').open?0:dt,
       motion.onFoot?motion.location():null);
     if(arrival)notice(arrival);
     const freightTime=world.adventure.advance(dt,hour);
     pack.update();
-    if(drawOnStand&&!motion.transitioning) {
-      drawOnStand=false;
-      if(mode==='walk'&&!life.pending)combat.command('draw');
-    }
     war.update();
+    combat.step(dt);
     combat.update();
+    hotbar.update();
     air.update(dt,hour);
     const {dropping,health}=motion.body;
     const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);

@@ -82,6 +82,7 @@ async function readHere(p,touch=false) {
   if(process.env.SKYBOUND_FIXTURE)await p.waitForSelector('.tr-body article h1');
   assert.equal(await p.isVisible('#pack'),false);
   assert.equal(await p.isVisible('.tr-reader [data-look]'),false);
+  if(before[0]==='seat')assert.ok(await p.evaluate(()=>journey.pose.page>.9&&!journey.motion.body.holdingBook));
   assert.equal(await p.evaluate(()=>document.querySelector('#train').inert),true);
   await press('.tr-reader [data-leave]:visible');
   await p.waitForFunction(()=>!document.querySelector('#train').inert);
@@ -121,7 +122,7 @@ try {
   assert.equal(await p.locator('#equip-vehicle').count(),0);
   await shot(p,'ufo');
   await key('k');
-  await key('3');
+  await key('Shift+3');
   await p.waitForFunction(()=>journey.motion.body.mode==='cab'&&!journey.motion.transitioning);
   await click('power');
   await p.waitForFunction(()=>journey.world.adventure.fleet.data.metres>=1000);
@@ -254,7 +255,7 @@ try {
   await m.waitForSelector('.tr-body article h1');
   assert.equal(await m.innerText('.tr-body article h1'),'最后一张车票');
   await m.tap('.tr-reader [data-leave]:visible');
-  assert.ok(!await m.evaluate(()=>document.querySelector('#train').inert));
+  await m.waitForFunction(()=>!document.querySelector('#train').inert&&!journey.pose.page);
   await movingJumps(m);
   assert.deepEqual(errors,[]);
   console.log('Mobile touch controls, tea, zoom, locked livery and UFO preview, 320px layout OK');

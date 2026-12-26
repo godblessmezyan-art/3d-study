@@ -26,6 +26,9 @@ export function createProfiles(directory=process.env.SKYBOUND_PROFILES||join(hom
     }
     id??=randomUUID();
     learn??=newProgress();
+    // Old profiles only chose a weapon style. Never infer a vocation from it.
+    learn.vocation??=null;
+    learn.attributes.strength??=0;
     const path=join(directory,id+'.json');
     function flush(){
       if(!pending)return;

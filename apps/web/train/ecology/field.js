@@ -3,16 +3,16 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {surface} from '../airspace.js';
 import {WATER} from '../land.js';
 import {sunfalcon} from '../wildlife/falcon.js';
-import {range} from './frontier.js';
-import {swimmer} from './dawn.js';
+import {nearestHomes} from './orbits.js';
 import relics from './models/relics.glb?url';
 import fauna from './models/fauna.glb?url';
 
 const small=new Set(['chicken','rabbit','squirrel','boar','hedgehog','bear','turtle','otter','goat']);
 const fishColor={carp:0xffda92,trout:0x98d2be,bass:0xb4bd74,silver:0xc8edff,moonfish:0x96faff};
-const pi=Math.PI,tau=2*pi,stone=0x948a77,edge=0xcaba94,gold=0xdca24b,oak=0x674435;
+const pi=Math.PI,stone=0x948a77,edge=0xcaba94,gold=0xdca24b,oak=0x674435;
 const scale={chicken:1.28,rabbit:1.3,squirrel:1.25,turtle:.51,hedgehog:1.5,goat:1.26};
-
+const models={carp:'Koi',trout:'Fish1',bass:'Fish1',silver:'Fish1',moonfish:'Fish1',
+  butterfly:'Butterfly',wisp:'Spark',firefly:'Spark',eagle:'Bird',crow:'Bird',swallow:'Bird',dove:'Bird',griffin:'lion'};
 
 function details(artist,make){
   function add(key,build){
@@ -209,9 +209,7 @@ export function createField(scene,artist){
     for(const m of batches.values())m.count=0;
     const {cells,night}=frame;
     const remember=(species,x,y,z,state)=>records.push({species,x,y,z,state});
-    const nearest=(key,d,n)=>cells.flatMap(c=>c[key]).filter(s=>range(p,s)<d)
-      .sort((a,b)=>range(a,p)-range(b,p)).slice(0,n);
-    for(const story of nearest('stories',low?72:115,5)){
+    for(const story of nearestHomes(cells,p,'stories',low?72:115,5)){
       for(const a of story.parts){
         const {model,x,y,z,yaw}=a;
         const flat=model==='Shield_Heater'||model==='Sword';
@@ -225,10 +223,15 @@ export function createField(scene,artist){
     }
     const alpha=1-Math.exp(-Math.abs(t-last)*11);
     last=t;
+    const struck=a=>t*1000-a.flash<185;
+    const fade=a=>a.state==='dead'||a.health===0?
+      Math.max(0,1-Math.max(0,t*1000-(a.since??a.flash??0)-230)/580):1;
     const seen=new Set();
     for(const a of frame.draws){
       const {id,species,pose:target,state}=a;
       if(!small.has(species))continue;
+      const size=fade(a);
+      if(!size)continue;
       seen.add(id);
       const q=tracks.get(id)||{...target};
       q.x+=(target.x-q.x)*alpha;q.z+=(target.z-q.z)*alpha;
@@ -237,55 +240,38 @@ export function createField(scene,artist){
       const moving=['patrol','return','flee','chase','migrate'].includes(state);
       const fast=state==='flee'||state==='chase',k=scale[species]||1;
       const y=surface(q.x,q.z),h=species==='rabbit'&&moving?.1*Math.max(0,Math.sin(t*12)):0;
-      put(species,q.x,y+h,q.z,q.yaw+pi,k,0xffffff,0,0,q.x*.15,fast?14:moving?8:2,moving?1:state==='forage'?-.74:0);
+      const roll=state==='dead'?1.32:struck(a)?.15:0;
+      put(species,q.x,y+h,q.z,q.yaw+pi,k*size,struck(a)?0xff7050:0xffffff,0,roll,q.x*.15,
+        fast?14:moving?8:2,moving?1:state==='forage'?-.74:0);
       if(batches.has(species))remember(species,q.x,y,q.z,state);
     }
     for(const key of tracks.keys())if(!seen.has(key))tracks.delete(key);
-    for(const home of nearest('water',low?32:52,low?4:8)){
-      for(let i=0;i<(low?6:9);i++){
-        const q=swimmer(home,i,t,night),{species,x,y,z,yaw,pitch}=q;
-        const model=species==='carp'?'Koi':'Fish1';
-        put(model,x,y,z,yaw,species==='moonfish'?1.41:.82+.08*(i%4),fishColor[species],pitch,0,i*1.4);
+    for(const a of frame.orbits){
+      const {species,pose:q,index:i=0,state}=a,{x,y,z,yaw,pitch}=q;
+      const size=fade(a),hit=struck(a),model=models[species]||species;
+      if(!size)continue;
+      if(fishColor[species]){
+        put(model,x,y,z,yaw,size*(species==='moonfish'?1.41:.82+.08*(i%4)),hit?0xff7050:fishColor[species],pitch,0,i*1.4);
         if(q.ripple)put('Ripple',x,WATER+.037,z,0,.27+.68*q.ripple,0xd5fff9);
-        if(batches.has(model))remember(species,x,y,z,q.jumping?'leap':'swim');
-      }
-      if(home.seed<.58)for(let i=0;i<3;i++){
-        const a=t*.25+home.seed*19+i*.55,x=home.x+3*Math.sin(a),z=home.z+2.46*Math.cos(a);
-        put('duck',x,WATER-.15+.017*Math.sin(t*3+i),z,a+pi/2,1.26,0xffffff,.039*Math.cos(t*3+i));
+      }else if(species==='duck'){
+        put('duck',x,y,z,yaw,1.26*size,hit?0xff7050:0xffffff,pitch);
         put('Ripple',x,WATER+.021,z,0,.4+.14*Math.sin(t*2+i),0x96c7b3);
-        if(batches.has('duck'))remember('duck',x,WATER,z,'swim');
+      }else if(model==='Spark'){
+        put(model,x,y,z,0,size*(.7+.55*Math.sin(3*yaw)),hit?0xff7050:species==='wisp'?0x6affef:0xe6ff67);
+      }else if(model==='Butterfly'){
+        put(model,x,y,z,yaw,1.22*size,hit?0xff7050:0xffffff,0,0,i,19,1.2);
+      }else if(species==='griffin'){
+        if(!griffin){griffin=sunfalcon();root.add(griffin.root);}
+        griffin.root.visible=true;griffin.root.position.set(x,y,z);griffin.root.scale.setScalar(.76*size);
+        griffin.root.rotation.set(.13,yaw-pi/2,q.roll||0,'YXZ');griffin.animate(t*1.46);
+        put('lion',x-.55*size*Math.sin(yaw),y-1.22*size,z-.55*size*Math.cos(yaw),yaw,1.05*size,hit?0xff7050:0xffda89,-.12);
+      }else{
+        const hawk=species==='eagle',owl=species==='owl';
+        const color=hit?0xff7050:hawk?0x8a6339:species==='crow'?0x292532:species==='swallow'?0x40516d:0xfff1dd;
+        put('Bird',x,y,z,yaw,size*(hawk?2.35:owl?1.35:species==='swallow'?.65:.91),color,0,-.22,i,hawk?3:owl?5:10,hawk?.18:.81);
+        if(owl)put('owl',x,y-.31*size,z,yaw,.77*size);
       }
-    }
-    for(const s of nearest('insects',low?24:42,5)){
-      for(let i=0;i<(night?13:5);i++){
-        const a=t*.71+s.seed*7+i*2.4,x=s.x+Math.cos(a)*2.4,z=s.z+Math.sin(a*.72+i)*2;
-        const y=s.y+1.1+.5*Math.sin(a*2);
-        if(night)put('Spark',x,y,z,0,.7+.55*Math.sin(3*a),s.seed<.1?0x6affef:0xe6ff67);
-        else put('Butterfly',x,y,z,a,1.22,0xffffff,0,0,i,19,1.2);
-      }
-      remember(night?s.seed<.1?'wisp':'firefly':'butterfly',s.x,s.y,s.z,'swarm');
-    }
-    for(const s of nearest('air',176,12)){
-      if(s.period&&s.period!==(night?'night':'day'))continue;
-      for(let i=0;i<s.n;i++){
-        const {species}=s,big=species==='griffin',hawk=species==='eagle',owl=species==='owl';
-        const a=t*(big?.24:hawk?.33:.48)+s.seed*tau-i*.099;
-        const r=(big?38:hawk?30:19)+i*1.93;
-        const x=s.x+r*Math.cos(a),z=s.z+r*.74*Math.sin(a),yaw=Math.atan2(-Math.sin(a),.74*Math.cos(a));
-        const y=s.y+(big?26:hawk?22:owl?10:14)+3*Math.sin(a*1.81)+i*.47;
-        if(big){
-          if(griffin?.root.visible)continue;
-          if(!griffin){griffin=sunfalcon();root.add(griffin.root);griffin.root.scale.setScalar(.76);}
-          griffin.root.visible=true;griffin.root.position.set(x,y,z);
-          griffin.root.rotation.set(.13,yaw-pi/2,.07*Math.sin(a),'YXZ');griffin.animate(t*1.46);
-          put('lion',x-.55*Math.sin(yaw),y-1.22,z-.55*Math.cos(yaw),yaw,1.05,0xffda89,-.12);
-        }else{
-          const color=hawk?0x8a6339:species==='crow'?0x292532:species==='swallow'?0x40516d:0xfff1dd;
-          put('Bird',x,y,z,yaw,hawk?2.35:owl?1.35:species==='swallow'?.65:.91,color,0,-.22,i,hawk?3:owl?5:10,hawk?.18:.81);
-          if(owl)put('owl',x,y-.31,z,yaw,.77);
-        }
-        remember(species,x,y,z,'flight');
-      }
+      if(batches.has(model))remember(species,x,y,z,state);
     }
     for(const m of batches.values()){
       m.visible=!!m.count;
@@ -294,6 +280,6 @@ export function createField(scene,artist){
       if(m.geometry.attributes.gesture)m.geometry.attributes.gesture.needsUpdate=true;
     }
   }
-  return {draw,isSmall:id=>small.has(id),stats:()=>records,hide(){root.visible=false;tracks.clear();records=[];},
+  return {draw,isSmall:id=>small.has(id),ready:id=>batches.has(models[id]||id),stats:()=>records,hide(){root.visible=false;tracks.clear();records=[];},
     dispose(){disposed=true;root.removeFromParent();root.traverse(o=>{if(o.isInstancedMesh)o.dispose();o.geometry?.dispose();o.material?.dispose();});}};
 }

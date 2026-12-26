@@ -134,7 +134,7 @@ export function createFlock(root,artist,instances,upload,contactShadows) {
       const distance=visible(x,p.y+.56,z,1.3,low?68:132);
       if(distance===Infinity)continue;
       stamp.position.set(x,p.y,z);
-      stamp.rotation.set(0,p.yaw,0);
+      stamp.rotation.set(0,p.yaw,p.recoil||0,'YXZ');
       stamp.scale.setScalar(p.scale);
       stamp.updateMatrix();
       pose.copy(stamp.matrix);

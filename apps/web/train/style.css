@@ -16,7 +16,11 @@
 }
 #train #context-action{position:absolute;bottom:0;left:50%;transform:translateX(-50%);background:#122c2ee8}
 #train #context-action kbd{font:600 13px system-ui;border:1px solid #dfbd80aa;padding:2px 6px;border-radius:5px}
-@media(pointer:coarse){#context-action kbd{display:none}}
+@media(pointer:coarse){
+  #context-action kbd{display:none}
+  /* Keep the prompt between the joystick and jump, clear of the centre of the scene. */
+  #train[data-view=walk] #context-action{bottom:calc(-1 * var(--walk-offset))}
+}
 #train #wake{background:#171d24ba;min-width:128px;font-size:16px}
 #train.resting #scene{pointer-events:none}
 #train.passenger #drive{display:none}
@@ -184,7 +188,7 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
 #vitals svg {width:15px;height:15px;fill:var(--tone)}
 #vitals span {flex:1;overflow:hidden;height:6px;background:#ffffff26;border-radius:5px}
 #vitals i {display:block;height:100%;background:var(--tone);transform:scaleX(var(--fill,1));transform-origin:left}
-#vitals b {width:3ch;text-align:right;font-variant-numeric:tabular-nums}
+#vitals b {width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:960px),(max-height:550px) {
   #vitals:not([hidden]) {
     display:flex;gap:14px;width:min(354px,94vw);left:50%;transform:translateX(-50%);
@@ -276,8 +280,9 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   :is([data-view=walk],[data-view=field],[data-view=door]) #joystick {display:grid}
   :is([data-view=walk],[data-view=field],[data-view=door]) #jump {display:block}
   :is([data-view=walk],[data-view=field],[data-view=door]) #destination {display:none}
-  :is([data-view=walk],[data-view=field]) .base {bottom:calc(max(5vh,env(safe-area-inset-bottom)) + 56px)}
-  #train #context-action {left:auto;right:0;transform:none;font-size:14px;padding-inline:16px}
+  :is([data-view=walk],[data-view=field]) .base {--walk-offset:60px;justify-content:flex-end;bottom:calc(max(5vh,env(safe-area-inset-bottom)) + var(--walk-offset))}
+  :is([data-view=walk],[data-view=field]) .tour {max-width:calc(93vw - 115px);justify-content:center;flex-wrap:wrap}
+  #train #context-action {font-size:14px;padding-inline:16px}
 }
 @media(max-width:740px) and (pointer:fine) {
   #train #context-action {bottom:calc(100% + 8px)}
@@ -308,10 +313,20 @@ html,body { margin:0; height:100%; background:#0c1420; overflow:hidden; overscro
   #destination > span:last-child {display:none}
   #joystick {width:89px;height:89px}
 }
+@media(max-width:435px) {
+  #train #context-action {padding-inline:10px;font-size:13px}
+  [data-view=walk] .base .tour {max-width:100%;margin-inline:auto}
+  .mast nav {gap:4px}
+  #train .mast nav button.glass {min-height:35px;height:35px;width:35px}
+}
 @media (max-width:400px) {
   #train .brand svg {display:none}
   #travel-menu {padding:14px}
   #travel-menu nav button {font-size:13px}
+}
+@media(max-width:355px) {
+  .brand>div {display:none}
+  #train .brand svg {display:block}
 }
 .limited :is(.tour,#destination,#joystick,#jump) {display:none}
 #train.limited ~ .tr-reader [data-look] {display:none}

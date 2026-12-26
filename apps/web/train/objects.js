@@ -300,7 +300,7 @@ function bindBook(book) {
   }
   open(0);
   setTitle();
-  return { open, setTitle };
+  return { open, setTitle, cover };
 }
 
 // The third coordinate of each lathe profile sets its glaze texture row.
@@ -456,11 +456,12 @@ function pourTea(tea) {
 export function createObjects() {
   const book = new THREE.Group();
   const tea = new THREE.Group();
-  const { open, setTitle } = bindBook(book);
+  const { open, setTitle, cover } = bindBook(book);
   const updateTea = pourTea(tea);
   return {
     book,
     tea,
+    cover,
     setTitle,
     update(time, progress, desk) {
       updateTea(time);
