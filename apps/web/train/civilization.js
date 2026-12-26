@@ -8,7 +8,7 @@ import {nearby} from './atlas.js';
 const TAU=Math.PI*2;
 // At 640 x 360 across the lake these details are narrower than a pixel.
 // Preserve silhouettes, the stained glass and major gold ornaments.
-const dryDetails=new Set(['cordon','oriel','produce','grain','promenade','shade','post','reveal','board','cask']);
+const dryDetails=new Set(['cordon','produce','grain','promenade','shade','post','reveal','board','cask']);
 const frontage=new Set(['casement','balcony','flowerBox']);
 export function createCivilization(scene,daylight){
   const stone=new T.MeshStandardMaterial({roughness:.73});
@@ -74,7 +74,8 @@ export function createCivilization(scene,daylight){
       diffuseColor.rgb*=lit*(.85+.48*fract(1204.1*dot(f,f.zxy+.73)));`);
   };
   const heritage=paints(scene.userData.atmosphere?.storm), distant=skyline(), compact=compactKit();
-  daylight?.bind(heritage.materials.rose,.53);
+  daylight?.bind(heritage.materials.lancet,.53);
+  daylight?.bind(heritage.materials.choir,.53);
   daylight?.bind(heritage.materials.render,.13);
   daylight?.bind(heritage.materials.promenade,.12);
   daylight?.bind(heritage.materials.clay,.09);
@@ -121,7 +122,7 @@ export function createCivilization(scene,daylight){
       part('shade',0xffffff,x,lift+.062,z,w*1.98,1,d*1.98,a);
     };
     const grid=layoutCity(s,far,part,{shade,rod,harbour});
-    const materials={...heritage.materials,hourHand:trim,minuteHand:trim,needle:trim,oriel:trim,post:trim,lantern:lanterns,crown:leaves,shade:occlusion,lamp:lights,gold:trim,ring:trim,arch:trim,
+    const materials={...heritage.materials,hourHand:trim,minuteHand:trim,needle:trim,post:trim,lantern:lanterns,crown:leaves,shade:occlusion,lamp:lights,gold:trim,ring:trim,arch:trim,
         sleeve:relic,hood:relic,robe:relic,gem:jewel,sail:fabric,deck:fabric,keel:fabric,rope:fabric};
     for(const [bin,poses] of Object.entries(batches)){
       const [key,i,j]=bin.split(':');

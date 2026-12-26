@@ -2,7 +2,7 @@ import {planFor,bazaar as stalls} from './plan.js';
 import {farms} from './farms.js';
 import {piazza,townhouse} from './quarter.js';
 import {riseAt,hill} from './hill.js';
-import {dressPortal} from './portal.js';
+import {dressPortal,choirGlass,crest} from './portal.js';
 import {festoon} from './garland.js';
 import {buildWards} from './borough.js';
 
@@ -38,7 +38,7 @@ export function buildDawn(s,emit,block,far) {
     at('rib',stone,f+.29,y,l,.87,.34,w+.79);
     if(h>5.5) {
       at('rib',base,f+.52,y+.46*h,l,.19,.18,w*.87);
-      at('oriel',brass,f+.52,y+.75*h,l,w*.27,w*.29,.71,PI/2);
+      at('gem',brass,f+.52,y+.75*h,l,.13,w*.23,w*.095);
       for(const side of [-1,1]) at('rib',stone,f+.37,y+.31*h,l+side*w*.57,.35,h*.68,.27);
     }
   }
@@ -53,13 +53,15 @@ export function buildDawn(s,emit,block,far) {
     part('needle',gold,x,y+.89*h,z,r*.37,.24*h,r*.37);
   }
   function belfry(x,z,r,h,y,spire,hero=false) {
+    // Alternate the tips over the eight existing piers of the great lantern.
+    const height=i=>spire*(r>10 && i%2 ? .65 : .51);
     part('drum',alabaster,x,y+h/2,z,r,h,r);
     if(far) {
       part('gold',stone,x,y+h*.95,z,r*1.16,.084*h,r*1.16);
       part('steeple',hero?enamel:midnight,x,y+h,z,r*1.18,spire,r*1.18);
       if(hero) for(let j=0;j<8;j++) {
         const a=j*PI/4;
-        part('needle',midnight,x+cos(a)*r,y+h+spire*.2,z+sin(a)*r,r*.19,spire*.49,r*.19);
+        pinnacle(x+cos(a)*r*1.01,y+h-.1,z+sin(a)*r*1.01,r*.157,height(j));
       }
       return;
     }
@@ -82,7 +84,7 @@ export function buildDawn(s,emit,block,far) {
         light(bay,r+.06,y+h*.24,0,r*.46,h*.298);
         const radius=r*.157;
         at('ashlar',stone,u,y+h*.954,0,radius*2,h*.098,radius*2);
-        pinnacle(x+cos(a)*u,y+h-.1,z-sin(a)*u,radius,spire*.51);
+        pinnacle(x+cos(a)*u,y+h-.1,z-sin(a)*u,radius,height(i));
         at('rib',brass,r*.58,y+h+spire*.22,0,.2,spire*.56,.23,0,0,atan2(r,spire*.52));
       }
     }
@@ -247,14 +249,7 @@ export function buildDawn(s,emit,block,far) {
       column('ashlar',alabaster,16,27.65,0,5.61,55.3,5.6);
       pinnacle(-9+16*cos(a),55,16*sin(a),3,45+7*(i%2));
     }
-    // A solar astrolabe behind the lantern; its height stays within
-    // the navigation envelope, even at the ends of the longest rays.
-    for(const r of [25,29]) east('ring',gold,-21,124,0,r,r,14,PI/2);
-    for(let i=0;i<32;i++) {
-      const a=i*TAU/32;
-      east('gem',gold,-21,124+29*cos(a),29*sin(a),.74,i%4?3.4:8,i%4?.61:1.55,0,a);
-    }
-    // Recessed archivolts and an inset rose window with lead tracery.
+    // Recessed archivolts and five stained lancets above the oak doors.
     for(let i=0;i<4;i++) {
       const r=7+i;
       east('arch',i===1?gold:stone,36.1+i*.64,17,0,r,r,9,PI/2);
@@ -270,25 +265,14 @@ export function buildDawn(s,emit,block,far) {
         east('rib',i%2?0x4d3120:0x60361c,36.37,3+h*.5,i,.14,h,.9);
         if(i%2) for(const y of [6,12,16]) east('gem',gold,36.65,y,i,.24,.22,.22);
       }
-      east('ring',gold,36.9,12,0,3.76,3.76,5,PI/2);
-      for(let j=0;j<12;j++) {
-        const a=j*TAU/12;
-        east('gem',gold,36.77,12+2.2*cos(a),2.2*sin(a),.27,1.76,.41,0,a);
+      for(const z of [-2.1,2.1]){
+        east('rib',oak,36.6,12.4,z,.28,7.45,2.9);
+        east('gem',gold,36.84,12.4,z,.2,2.33,.75);
+        for(const y of [9.48,15.26])east('rib',brass,36.84,y,z,.15,.15,2.85);
       }
-      for(const z of [-.71,.71]) east('oriel',gold,36.81,9,z,.55,.64,1.27,PI/2);
     }
-    east('rose',midnight,33.78,39,0,10,10,1,PI/2);
+    choirGlass(east,far);
     if(royal && !far) dressPortal(east);
-    for(const r of [2.5,8.4,10,10.9]) east('ring',r===10?alabaster:gold,34.41,39,0,r,r,7,PI/2);
-    for(let i=0;i<16;i++){
-      const a=i*TAU/16;
-      east('rib',gold,34.71,39+4.7*cos(a),4.7*sin(a),.44,9.7,.2,0,a);
-      if(!far) {
-        const b=a+PI/16,y=39+5.4*cos(b),z=5.4*sin(b);
-        east('rose',i%2?0x699ea2:0xd09048,34.1,y,z,.92,2.79,1,PI/2,0,b);
-        east('oriel',gold,34.5,y,z,.95,2.81,1,PI/2,0,b);
-      }
-    }
   }
 
 
@@ -322,7 +306,7 @@ export function buildDawn(s,emit,block,far) {
 
   function sunGate() {
     // The intrados and soffit span the full road. Keep the axis clear
-    // and the rose window framed at a pedestrian's eye height.
+    // and the cathedral windows framed at a pedestrian's eye height.
     const at=frame(136,0,0);
     at('archway',stone,0,11,0,11.44,13.4,4.72,PI/2);
     if(far) return;
@@ -345,12 +329,7 @@ export function buildDawn(s,emit,block,far) {
         const a=i*PI/16;
         face('ashlar',stone,2.37,11+14.62*cos(a),12.77*sin(a),1.17,1.72,1.82,0,a);
       }
-      face('rose',midnight,3.68,27.03,0,2.82,2.82,1,PI/2);
-      face('oriel',gold,3.95,27.03,0,2.79,2.79,1.63,PI/2);
-      for(let i=0;i<8;i++){
-        const a=i*PI/4;
-        face('gem',gold,4.07,27.03+1.26*cos(a),1.26*sin(a),.37,1.04,.41,0,a);
-      }
+      crest(face,3.86,27.21,.9);
       for(const side of [-1,1]){
         const z=17.51*side;
         face('drum',alabaster,2.41,5.65,side*11.54,1.24,11.3,1.24);
@@ -378,7 +357,7 @@ export function buildDawn(s,emit,block,far) {
 
   function bazaar() {
     // Colonnades frame the approach, including a continuous open sightline
-    // from the train door to the cathedral's rose.
+    // from the train door to the cathedral windows.
     for(const side of [-1,1]) {
       const at=frame(0,0,0);
       const dyes=side===1?[0x994839,0xc38836,0x286365]:[0x2c5372,0x507348,0xa13d2b];
@@ -503,8 +482,12 @@ export function buildDawn(s,emit,block,far) {
     east('square',alabaster,0,.027,0,54,.11,54);
     east('street',alabaster,98,.12,0,147,.23,12);
   } else east('street',alabaster,152,.055,0,38,.13,12);
-  east('square',alabaster,172,.14,0,28,.27,28);
-  for(const r of [22.8,24.6,26.5]) east('ring',r===24.6?midnight:gold,172,.29,0,r,r,.76,0,PI/2);
+  east('street',alabaster,172,.14,0,52,.27,46);
+  for(const side of [-1,1]){
+    east('rib',midnight,172,.285,side*20,47,.035,.52);
+    east('rib',brass,172,.29,side*19.45,47,.035,.16);
+    for(const x of [149,195])east('rib',midnight,x,.285,side*13,.51,.035,14);
+  }
   if(!royal) for(const side of [-1,1]) {
     east('rib',gold,95,.25,side*5.26,103,.02,.31);
     east('rib',midnight,95,.25,side*4.95,103,.02,.22);

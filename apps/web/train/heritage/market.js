@@ -141,7 +141,7 @@ export function embroidery(time){
       float stem=min(p.x,p.y)+.31*max(p.x,p.y);
       float ray=abs(p.x-p.y)+.41*(p.x+p.y);
       float medallion=min(stem-.075,ray-.107);
-      float line=min(abs(length(p)-.287)-.015,abs(max(p.x,p.y)-.422)-.017);
+      float line=min(abs(p.x+p.y-.287)-.015,abs(max(p.x,p.y)-.422)-.017);
       float gilt=1.-smoothstep(-aa,aa,min(medallion,line));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.639,.244),gilt);
       diffuseColor.rgb*=.95+.12*cos(crestUV.x*8.);`);

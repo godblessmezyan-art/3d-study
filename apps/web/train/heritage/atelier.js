@@ -109,7 +109,6 @@ export function skyline() {
     gold:new T.CylinderGeometry(1,1,1,8),
     steeple:new T.LatheGeometry([[1.05,0],[.54,.31],[.012,1]].map(p=>new T.Vector2(...p)),10),
     arch:new T.TorusGeometry(1,.097,4,12,Math.PI),
-    ring:new T.TorusGeometry(1,.033,4,24),
   };
 }
 
@@ -120,7 +119,7 @@ export function kit() {
     clay:pitch(.21), limestone:new T.BoxGeometry(), render:new T.BoxGeometry(),
     promenade:promenade(),casement:casement(),balcony:balcony(),
     flowerBox:flowerBox(),pennant:standard(),board:new T.BoxGeometry(),cask:barrel(),
-    fountain:new T.CylinderGeometry(1,1,1,32),court:new T.BoxGeometry(),
+    fountain:new T.CylinderGeometry(1,1,1,32),basin:new T.BoxGeometry(),court:new T.BoxGeometry(),
     hourHand:new T.CylinderGeometry(.112,.17,2.23,8).translate(0,.9,0),
     minuteHand:new T.CylinderGeometry(.084,.13,3.32,8).translate(0,1.29,0),
     linen:new T.PlaneGeometry(1,1,8,6).translate(0,-.5,0),
@@ -138,8 +137,7 @@ export function kit() {
     drum:new T.CylinderGeometry(1,1,1,16),
     facade:new T.BoxGeometry(), slate:pitch(0), hip:pitch(.22),
     rib:new T.BoxGeometry(), needle:new T.ConeGeometry(1,1,8),
-    lancet:lancet(), reveal:lancet(), rose:new T.CircleGeometry(1,56),
-    oriel:new T.TorusGeometry(1,.075,4,10),
+    lancet:lancet(), reveal:lancet(), choir:lancet(),dial:new T.BoxGeometry(),
     banner:new T.PlaneGeometry(1,1,5,6),
   };
 }
@@ -158,15 +156,14 @@ const processionalStone=`
   float weave=abs(fract(bay.x*1.25)-.5)*.28+border;
   float studs=1.-smoothstep(.066-footprint,.066+footprint,weave);
   vec2 emblem=vec2(bay.x-(bay.x>94.?114.:74.),bay.y);
-  float r=length(emblem);
   vec2 q=abs(emblem);
   vec2 diagonal=abs(vec2(emblem.x+emblem.y,emblem.x-emblem.y))*.7071;
   float ray=min(.179*max(q.x,q.y)+min(q.x,q.y),
                 .255*max(diagonal.x,diagonal.y)+min(diagonal.x,diagonal.y));
   float star=1.-smoothstep(.344-footprint,.344+footprint,ray);
-  float rings=min(abs(r-2.12),min(abs(r-1.93),abs(r-.53)));
-  float rim=1.-smoothstep(.039-footprint,.039+footprint,rings);
-  float base=1.-smoothstep(2.19-footprint,2.19+footprint,r);
+  float panel=q.x+q.y;
+  float rim=1.-smoothstep(.039-footprint,.039+footprint,abs(panel-2.16));
+  float base=1.-smoothstep(2.24-footprint,2.24+footprint,panel);
   float metal=max(edge*max(fillet,studs),max(star,rim));
   float inlay=max(edge,base)*avenue*(1.-smoothstep(.055,.24,footprint));
   float grain=clamp(dot(diffuseColor.rgb,vec3(.52,1.5,.22)),.21,1.26);
@@ -234,15 +231,13 @@ function dressed(maps,paving=false,curve=false,homes=false,finish='',rain) {
         float aa=clamp(length(fwidth(p)),.001,.42);
         float band=1.-smoothstep(.14-aa,.14+aa,edge);
         float border=1.-smoothstep(.029-aa,.029+aa,abs(edge-.23));
-        float radius=length(p);
         float petals=.28*max(p.x,p.y)+min(p.x,p.y);
         vec2 q=abs(vec2(p.x+p.y,p.x-p.y))*.7071;
         float star=min(petals,.28*max(q.x,q.y)+min(q.x,q.y));
         float court=step(52.,extent.x)*(1.-smoothstep(.98-aa,.98+aa,star));
-        float ring=1.-smoothstep(.059-aa,.059+aa,abs(radius-4.52));
         diffuseColor.rgb*=mix(vec3(1.),vec3(.155,.31,.38),band);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(1.6,.79,.21),max(ring,max(border,court)));
-        totalEmissiveRadiance=emissive*diffuseColor.rgb*(lux+.075*ring);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.6,.79,.21),max(border,court));
+        totalEmissiveRadiance=emissive*diffuseColor.rgb*(lux+.075*court);
       `:''}
       ${paving?'':`
         #ifdef USE_MAP
@@ -393,13 +388,20 @@ export function paints(rain={value:0}) {
       diffuseColor.rgb=.58*vColor.rgb+diffuseColor.rgb*.94;`);
   };
   const tile=new T.MeshStandardMaterial({roughness:.67});
-  tile.onBeforeCompile=sh=>{
+  const steeple=tile.clone();
+  steeple.defines={...steeple.defines,CURVED_ROOF:1};
+  tile.onBeforeCompile=steeple.onBeforeCompile=sh=>{
     sh.vertexShader='varying vec2 course; varying float roofLift;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       vec3 dims=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
       roofLift=position.y;
-      bool curved=normal.y>.001&&abs(normal.y-.4472136)>.002;
-      float tangentM=abs(normal.z)>.1?position.x*dims.x:position.z*dims.z;
-      course=vec2(curved?atan(position.x,position.z)*dims.x:tangentM,position.y*dims.y)*vec2(1.47,1.92);`);
+      #ifdef CURVED_ROOF
+        course=vec2(atan(position.x,position.z)*dims.x,position.y*dims.y)*vec2(1.47,1.92);
+      #else
+        bool side=abs(normal.z)>.1;
+        float along=side?position.x*dims.x:position.z*dims.z;
+        float slope=length(vec2(dims.y,side?dims.z*.5:dims.x*.22));
+        course=vec2(along,position.y*slope)*vec2(1.85,2.45);
+      #endif`);
     sh.fragmentShader='varying vec2 course; varying float roofLift;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       float aa=length(fwidth(course));
       vec2 q=course+vec2(floor(course.y)*.5,0.);
@@ -410,6 +412,21 @@ export function paints(rain={value:0}) {
       diffuseColor.rgb*=mix(patina*slat*lip,.97,smoothstep(.26,1.2,aa));`);
   };
   const glass=new T.MeshStandardMaterial({roughness:.21,metalness:.19,side:T.DoubleSide});
+  // The five coloured lights transmit their own tint after sundown.
+  // Diamond leading fades out before it can alias in the distant LOD.
+  const choir=glass.clone();
+  choir.onBeforeCompile=sh=>{
+    sh.vertexShader='varying vec2 pane;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec2 p=position.xy*vec2(4.5,length(instanceMatrix[1].xyz)*.86);
+      pane=vec2(p.x+p.y,p.x-p.y);`);
+    sh.fragmentShader='varying vec2 pane;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      float aa=max(.001,length(fwidth(pane))*.36);
+      vec2 edges=abs(fract(pane+.5)-.5);
+      float lead=mix(smoothstep(.038-aa,.038+aa,min(edges.x,edges.y)),1.,smoothstep(.06,.34,aa));
+      float tint=.94+.16*cos(dot(floor(pane),vec2(5.,2.)))*(1.-smoothstep(.06,.34,aa));
+      diffuseColor.rgb*=mix(.28,tint,lead);
+      totalEmissiveRadiance*=diffuseColor.rgb;`);
+  };
   const silk=new T.MeshStandardMaterial({roughness:.68,side:T.DoubleSide});
   silk.onBeforeCompile=sh=>{
     sh.vertexShader='varying vec2 flagUV;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -418,7 +435,7 @@ export function paints(rain={value:0}) {
     sh.fragmentShader='varying vec2 flagUV;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec2 p=(flagUV-.5)*vec2(1.,2.17);float angle=atan(p.y,p.x);
       float ray=cos(8.*angle);float r=length(p);
-      float crest=min(abs(r-.21)-.016,r-(.064+.09*pow(max(ray,0.),5.)));
+      float crest=r-(.085+.129*pow(max(ray,0.),5.));
       float mark=min(min(abs(abs(p.x)-.45)-.018,crest),max(abs(p.x)-.014,abs(p.y)-.56));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.55,.126),1.-smoothstep(-.006,.006,mark));`);
   };
@@ -475,11 +492,11 @@ export function paints(rain={value:0}) {
     sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       totalEmissiveRadiance=emissive*diffuseColor.rgb;`);
   };
-  const materials={...pastureMaterials(seconds),awning:canvas,fruit:timber,archway:wall,steeple:tile,ashlar:wall,street,square:street,facade,drum:dressed(stone,false,true),
-    slate:tile,hip:tile,rib:timber,reveal:timber,lancet:glass,rose:glass,banner:silk,
+  const materials={...pastureMaterials(seconds),awning:canvas,fruit:timber,archway:wall,steeple,ashlar:wall,street,square:street,facade,drum:dressed(stone,false,true),
+    slate:tile,hip:tile,rib:timber,reveal:timber,lancet:glass,dial:glass,choir,banner:silk,
     limestone:dressed(blocks,false,false,false,'limestone'),promenade:dressed(pavers,true,false,false,'piazza',rain),
     loggia,render,clay,casement:joinery,balcony:joinery,produce,board:oak,cask:oak,
-    flowerBox:flowers(),pennant:embroidery(seconds),jet:stream,fountain:stream,linen,
+    flowerBox:flowers(),pennant:embroidery(seconds),jet:stream,fountain:stream,basin:stream,linen,
     court:dressed(pavers,true,false,false,'court')};
   return {materials,update(night,time){
     seconds.value=time;
@@ -490,6 +507,7 @@ export function paints(rain={value:0}) {
     materials.promenade.emissiveIntensity=night*1.27;
     materials.court.emissiveIntensity=night*1.31;
     glass.emissive.setHex(0xf9a847).multiplyScalar(1.03*night);
+    choir.emissive.setRGB(2.2*night,2.9*night,3.1*night);
   },dispose(){
     for(const x of new Set([...Object.values(stone),...Object.values(pavers),...Object.values(blocks),...Object.values(roof),...Object.values(materials)])) x.dispose?.();
   }};

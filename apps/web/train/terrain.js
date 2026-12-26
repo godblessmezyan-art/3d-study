@@ -8,7 +8,7 @@ import { seamMask } from './geology/seams.js';
 import { createSurface } from './geology/surface.js';
 import {detailedTile} from './saints/plan.js';
 import {detailedTile as marchTile} from './marches/plan.js';
-import {detailedTile as countryTile} from './country/terrain.js';
+import {detailedTile as countryTile,terraceTile} from './country/terrain.js';
 
 function detailNoise() {
   const n=256, bytes=new Uint8Array(n*n*4);
@@ -169,6 +169,9 @@ export function createTerrain(scene) {
       const coverLod=distance<limit(0,low?135:164)?0:distance<limit(1,low?250:315)?1:distance<limit(2,low?540:690)?2:3;
       let lod=coverLod;
       if(distance<680 && (detailedTile(cx,cz)||marchTile(cx,cz)||countryTile(cx,cz))) lod=Math.min(lod,distance<280?0:1);
+      // A 4 m grid cuts through the stepped plots. Keep their 2 m lattice
+      // until even the chapel disappears, without increasing foliage density.
+      if(distance<910 && terraceTile(cx,cz))lod=0;
       // Keep the two junctions, abutments and terraces on the surveyed mesh.
       if(cx>=0 && cx<=5 && cz>=-1 && cz<=3 && distance<820 &&
         (cz>=1 || cx===0)) lod=Math.min(lod,distance<340?0:1);

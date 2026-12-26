@@ -15,7 +15,7 @@ import { WORLD_CONFIG } from './world-config.js';
 import {shape as valleyShape} from './valley/plan.js';
 import {gradeLand} from './saints/plan.js';
 import {shape as eastRoad} from './marches/plan.js';
-import {shape as country} from './country/terrain.js';
+import {shape as country,settleTrees} from './country/terrain.js';
 
 export { hash, mix, noise, smooth } from './geology/noise.js';
 export const WATER = -1.55;
@@ -192,6 +192,7 @@ const landscape=createLandscape(seed);
 export const {landformsAt,caves,reliefChange,naturalGround,surveyGround}=landscape;
 const countryHeight=(x,z)=>denGrade(x,z,gradeArena(x,z,country(x,z,landscape.settledHeight(x,z))));
 export const ground=(x,z)=>interpolate(x,z,countryHeight);
+settleTrees(ground);
 export function woodland(x,z) {
   return noise(x,z,59,82)*.48+noise(x,z,129,6)*.55;
 }

@@ -2,6 +2,7 @@ import data from './survey.json' with {type:'json'};
 import {SEED,WORLD_ID} from '../atlas.js';
 import {countryRandom} from './seed.js';
 import {stableEntityId,chunkOf} from '../world-config.js';
+import {terraceFor,mapleRows,hillFields,rise,pier,drains} from './terraces.js';
 
 export const current=data.world===WORLD_ID;
 export const seed=data.seed??SEED;
@@ -31,7 +32,7 @@ function placeName(p) {
 // X and Z are exact for all four orientations, including graph junctions.
 export function point(p,u,v){
   const [c,s]=turns[p.turn];
-  return [p.x+c*u+s*v,p.z+c*v-s*u,p.y];
+  return [p.x+c*u+s*v,p.z+c*v-s*u,p.terrace?p.y+rise(p.terrace,u,v):p.y];
 }
 function road(key,kind,points,width){
   const [x,z]=points[0];
@@ -51,6 +52,8 @@ function layout(site) {
   const [sx,sz]=point(site,0,r-13);
   const p={...site,id,key,country:true,name:placeName(site),rarity:profiles[type][1],lore:profiles[type][2],
     height:city?38:town?22:15,entrance:[x,z,y],stop:{x:sx,z:sz,y,yaw:q},lots:[],walks:[]};
+  const terrace=terraceFor(id),maple=terrace==='maple',hill=terrace==='hill';
+  if(terrace)p.terrace=terrace;
   settlements.push(p);
   function lane(label,coords,width=1.6,walk=false){
     const points=coords.map(([u,v])=>point(p,u,v));
@@ -58,52 +61,82 @@ function layout(site) {
     if(walk)p.walks.push(points);
   }
   function part(model,u,v,angle=0,scale=1,home=false){
-    const [a,b]=point(p,u,v),[rx,rz,height]=size[model];
-    const item={x:a,z:b,y,rx,rz,height,model,angle:q+angle,scale,east:eastKit.has(model),
+    const [a,b,h]=point(p,u,v),[rx,rz,height]=size[model];
+    const item={x:a,z:b,y:h,rx,rz,height,model,angle:q+angle,scale,east:eastKit.has(model),
       finish:randomAt(a,b,448)>.52,id:identify(a,b,model,key+'/'+u+'/'+v)};
     structures.push(item);
     if(home){p.lots.push(item);buildings.push(item);}
     return item;
   }
-  function house(u,v,side,model,street=0){
+  function house(u,v,side,model,street=0,column=0){
     const [a,b]=point(p,u,v),n=randomAt(a,b,812);
     const kit=city?['guilder','guild','baker','croft','guild']:town?['baker','stable','guilder','croft']:
       ['croft','chalet','croft','baker'];
     const pick=model??kit[Math.floor(n*kit.length)];
     const scale=(large?.78:.92)+.13*randomAt(a,b,674);
     const h=part(pick,u,v,(side===1?0:Math.PI)+(n-.5)*.095,scale,true);
+    // Retain the surveyed lot ID and kit choice. Move its doorstep together
+    // with the house, directly onto the new street segment.
+    if(maple&&street){
+      const row=mapleRows[street<0?0:1];
+      u=Math.sign(u)*(21+14*column);
+      const i=row.findIndex(([end])=>end>=u);
+      const [x0,z0]=row[i-1],[x1,z1]=row[i];
+      const slope=(z1-z0)/(x1-x0);
+      street=z0+(u-x0)*slope;
+      v=street-side*(9.8+n*1.9);
+      h.angle-=Math.atan(slope)*.6;
+    }else if(hill){
+      u=Math.sign(u)*(Math.abs(u)<24?18:32);
+      v=-side*(9+.9*n);
+    }
+    if(terrace)[h.x,h.z,h.y]=point(p,u,v);
     lane('door'+p.lots.length,[[u,street],[u,v+side*(h.rz*scale+.48)]],1.14);
   }
+  let bed=0;
   function field(u,v,w,d){
     const [a,b]=point(p,u,v);
-    fields.push({x:a,z:b,y,rx:w,rz:d,angle:q,crop:Math.floor(4*randomAt(a,b,381)),owner:id,id:identify(a,b,'grain',key+'/'+u+'/'+v)});
+    const plot={x:a,z:b,y,rx:w,rz:d,angle:q,crop:Math.floor(4*randomAt(a,b,381)),owner:id,id:identify(a,b,'grain',key+'/'+u+'/'+v)};
+    if(hill){
+      [u,v,plot.rx,plot.rz]=hillFields[bed++];
+      [plot.x,plot.z,plot.y]=point(p,u,v);
+    }
+    fields.push(plot);
   }
   const reach=city?62:town?36:village?35:farm?22:14;
-  lane('market',[[-r,0],[0,0],[reach,0]],urban?3.2:large?2.35:1.55,true);
+  lane('market',hill?[-r,-40,-10,-6,0,6,10,reach].map(u=>[u,0]):
+    [[-r,0],[0,0],[reach,0]],urban?3.2:large?2.35:1.55,true);
   // The coach stays on its own apron, with a path along the door side.
   lane('stop',[[3.75,0],[3.75,r-10]],1.35);
   if(urban){
     const spacing=34+Math.floor(randomAt(x,z,751)*4);
     const rows=city?[-spacing,0,spacing]:[0,26];
-    lane('spine',city?[[0,-50],[0,-spacing],[0,0],[0,spacing]]:[[0,-25],[0,0],[0,26]],2.4);
+    lane('spine',maple?[[0,-50],[0,-42],[0,-24],[0,-16],[0,0],[0,42]]:
+      city?[[0,-50],[0,-spacing],[0,0],[0,spacing]]:[[0,-25],[0,0],[0,26]],2.4);
     if(city){
       part('chapel',0,-60,0,.93,true);
       for(const side of sides)part('tower',-65,side*10,0,.8);
     }
+    if(maple){
+      const landing=u=>[...point(p,u,pier.v).slice(0,2),pier.y];
+      road(key+'/quay','street',[point(p,...mapleRows[1][0]),point(p,-70,pier.v),
+        landing(pier.land),landing(pier.tip+2)],1.65);
+      lane('garden',[[-34,-44],[-35,-40],[-35,-35.5]],1.25);
+    }
     let gardens=0;
     for(const row of rows){
-      if(row)lane('row'+row,[[-reach,row],[0,row],[reach,row]],2,true);
+      if(row)lane('row'+row,maple?mapleRows[row<0?0:1]:[[-reach,row],[0,row],[reach,row]],2,true);
       for(const sign of sides)for(const side of sides){
         const columns=city?[16,31,46,60]:[16,32];
-        for(const col of columns){
+        for(const [column,col] of columns.entries()){
           if(city && !row && sign<0 && col===60)continue;
           if(row===26 && side===1)continue;
           const n=randomAt(x+sign*col,z+row,112+side);
           if(city && row && n<.15 && gardens<6){gardens++;continue;}
           const besideChapel=city&&row<0&&side===1;
-          const u=besideChapel?sign*(18+columns.indexOf(col)*14)+(n-.5)*.6:sign*col+(n-.5)*1.6;
+          const u=besideChapel?sign*(18+column*14)+(n-.5)*.6:sign*col+(n-.5)*1.6;
           const v=row-side*(row===26?9:9+n*1.2);
-          house(u,v,side,null,row);
+          house(u,v,side,null,row,column);
         }
       }
     }
@@ -132,7 +165,19 @@ function layout(site) {
         }else if(n>.16)field(u,s*(32+n*2),6.4+n,7.5+n*2);
       }
     }
-    part('post',-8,-3);
+    if(hill){
+      lane('well',[[31,0],[31,6],[32,8]],1.12);
+      for(const {v,cross} of drains){
+        const side=Math.sign(v),bank=[cross,side*20];
+        lane('planks'+side,side<0?[[0,-20],bank,[cross,-24]]:[bank,[cross,24]],1.04);
+      }
+      lane('upper-field',[[0,-20],[-4,-24],[-4,-34],[-4,-41]],1.1);
+      lane('orchard',[[-35,-20],[-40,-23],[-40,-31]],1.1);
+      lane('lower-field',[[0,20],[-12,21],[-23,21],[-29,24]],1.2);
+      lane('hayloft',[[35,20],[44,23],[45,36],[44,42]],1.1);
+    }
+    const post=part('post',-8,-3);
+    if(hill)[post.x,post.z,post.y]=point(p,-5,-3.5);
   }else if(farm){
     house(-17,-10,1,'stable');house(16,-10,1,'croft');
     if(randomAt(x,z,778)>.46)house(-17,10,-1,'baker');

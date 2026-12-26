@@ -58,8 +58,13 @@ export function townhouse(lot,frame,block,far,belfry){
   at('limestone',0xc6a887,0,(.87-depth)*.5,0,d+.18,.87+depth,width+.18);
   const cross=width>d || shop;
   const pitch=cross?roof*d/width:roof;
-  const slate=lot.ward && (sector===5 || sector===3 && seed>.38 || seed<.15);
-  at(slate?'hip':'clay',slate?(sector===5?0x3b666d:0x3d5065):tile,0,h,0,(cross?width:d)+.65,pitch,(cross?d:width)+.65,cross?Math.PI/2:0);
+  // Extend the palace's slate into the upper ward. Keep the lower streets
+  // predominantly tiled, with blue roofs picking out the workshops.
+  const slate=lot.ward ? sector===5 || sector===3 && seed>.38 || seed<.15 :
+    !country && (bell || smith || (palazzo || sector===3) && seed>.32 || shop && seed<.28);
+  const covering=slate?'hip':'clay';
+  const roofColor=slate?(sector===5 || palazzo?0x3b666d:seed>.5?0x3d5065:0x30465a):tile;
+  at(covering,roofColor,0,h,0,(cross?width:d)+.65,pitch,(cross?d:width)+.65,cross?Math.PI/2:0);
   block(x,z,f,width/2,a);
   if(bell) belfry(x,z,2.58,h*.41+4,h+floor+.8,country?6.3:9.8);
   if(far) return;
@@ -69,13 +74,23 @@ export function townhouse(lot,frame,block,far,belfry){
     const cap=h+pitch*.74+(smith?3.6:1.21);
     at('limestone',0xd4b596,-d*.235,(h+cap)/2,width*.195,.74,cap-h,.76);
     at('rib',0x763e26,-d*.235,cap,width*.195,1.01,.18,1.04);
+    if(smith || palazzo)for(const s of [-1,1]){
+      const top=cap+(s>0?.52:.38);
+      at('rib',0x814533,-d*.235,(cap+top)/2,width*.195+s*.23,.36,top-cap,.32);
+      at('rib',0x4b3027,-d*.235,top,width*.195+s*.23,.43,.12,.39);
+    }
     at('rib',0x512e20,0,h+pitch-.025,0,(cross?width:d)*.6,.15,.23,cross?Math.PI/2:0);
-    if(!slate && (palazzo || seed>.69) && pitch>1.76){
-      const l=-width*.15;
-      at('limestone',cream,d*.259,h+.67,l,1.65,1.72,1.77);
-      at('rib',wood,d*.259+.842,h+.84,l,.104,1.04,1.07);
-      at('rib',cream,d*.259+.91,h+.84,l,.09,1.04,.089);
-      at('clay',tile,d*.259,h+1.49,l,2.02,.82,2.08);
+    if((palazzo || seed>.69) && pitch>1.76){
+      // Put the sill above the actual roof plane at the front of the dormer.
+      const front=.417*d, reach=(d+.65)*.5;
+      const sill=h+pitch*(1-front/reach)/(cross?1:.58)+.13;
+      for(const l of palazzo && width>8 ? [-width*.19,width*.19] : [0]){
+        at('limestone',cream,front-.99,(h+sill+1.31)/2,l,2,sill-h+1.31,1.82);
+        at('rib',0x243340,front+.043,sill+.62,l,.09,1.07,1.19);
+        at('rib',cream,front+.098,sill+.62,l,.07,1.09,.092);
+        at('rib',cream,front+.096,sill+.74,l,.07,.086,1.21);
+        at(covering,roofColor,front-.99,sill+1.29,l,2.41,.88,2.17);
+      }
     }
   }
   const n=Math.max(2,Math.floor(width/2.8)), bay=width/n;
@@ -88,7 +103,7 @@ export function townhouse(lot,frame,block,far,belfry){
     if(!country) at('limestone',0xdab993,f-.087,h*.5,side*(width*.5-.12),.37,h,.37);
   }
   at('limestone',cream,f+.165,2.89,door,.33,.27,2.13);
-  if(lot.ward && !shop && (seed>.57 || smith)) {
+  if(!shop && (lot.ward && seed>.57 || smith || palazzo)) {
     const u=door-1.29;
     at('rib',wood,f+.39,2.78,u,.88,.09,.1);
     at('rib',wood,f+.63,2.64,u,.07,.35,.07);

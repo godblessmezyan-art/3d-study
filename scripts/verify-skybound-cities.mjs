@@ -149,6 +149,15 @@ for(const s of capitals){
     }
     if(s.kind===0) {
       assert.equal(cities.capitalModel(),prepared);
+      // Keep the stone half-arches, but no complete hoops at either LOD.
+      assert.ok(!group.children.some(m=>m.geometry.type==='TorusGeometry' &&
+        m.geometry.parameters.arc>=2*Math.PI),'Dawn decorative ring');
+      assert.equal(group.getObjectByName('choir')?.count,5,'Dawn stained glass');
+      const dial=group.getObjectByName('dial');
+      assert.ok(dial?.count>0 && dial.geometry.type==='BoxGeometry','Dawn clock face');
+      for(const key of ['hourHand','minuteHand']){
+        assert.equal(group.getObjectByName(key)?.count??0,offset?0:dial.count,key);
+      }
       assert.equal(prepared.parent,offset?null:scene);
       const loggia=group.children.find(m=>m.name==='loggia');
       assert.equal(loggia?.count??0,offset?0:2);

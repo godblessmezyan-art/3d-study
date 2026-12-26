@@ -1,9 +1,57 @@
-// Close masonry and joinery for the eastern approach. These pieces use
-// the cathedral's existing local frame and leave its solar wheel intact.
+// Close masonry and joinery for the eastern approach.
 const {sin,cos,PI}=Math;
 const chalk=0xf0e6cf, limestone=0xdac6a9, umber=0x93765b, bronze=0x83623e;
 const lead=0x342f32, oak=0x653921, walnut=0x402516;
 const glass=[0x214872,0x922d3f,0x377a7a,0xc48332];
+
+// A stepped heraldic panel fixed to the gate or palace lintel.
+export function crest(at,x,y,size){
+  const gold=0xeab75a;
+  at('rib',0x203849,x,y,0,.45,3.74*size,4.45*size);
+  at('gem',gold,x+.37,y,0,.24,2.46*size,.77*size);
+  for(const side of [-1,1]){
+    at('gem',gold,x+.35,y-.2*size,side*1.18*size,.18,1.18*size,.38*size,0,side*.27);
+    at('rib',gold,x+.28,y+side*1.84*size,0,.17,.16,4.77*size);
+  }
+}
+
+// Five independently recessed lights, carried by stone piers. Keep the
+// glass at both LODs so the night silhouette survives an aerial approach.
+export function choirGlass(east,far){
+  east('limestone',limestone,33.25,39.35,0,1.25,23.2,24.1);
+  east('limestone',chalk,34,28.92,0,2.24,.68,24.2);
+  for(let i=-2;i<=2;i++){
+    const z=4.48*i,h=20.55-Math.abs(i)*2.87;
+    if(!far)east('reveal',lead,34.02,29.26,z,4.26,h+.46,1,PI/2);
+    east('choir',i===0?0x35748d:i%2?0x27528c:0x2b626c,far?34.5:34.16,29.6,z,3.61,h-.48,1,PI/2);
+    if(far)continue;
+    for(const s of [-1,1]){
+      east('rib',lead,34.34,29.63+h*.398,z+s*.64,.15,h*.79,.132);
+      const a=34.44;
+      for(let j=0;j<5;j++){
+        const y=30.44+h*(.136*j+.04);
+        east('gem',glass[(j+Math.abs(i)+1)%4],a,y,z+s*1.17,.156,h*.058,.45);
+      }
+      // Tapered stone hoods follow the pointed head of each lancet.
+      const height=h*.31,angle=Math.atan2(2.13,height);
+      east('limestone',chalk,34.52,29.9+h*.845,z+s*1.065,.85,Math.hypot(height,2.13)+.27,.27,0,-s*angle);
+    }
+    for(let j=1;j<=5;j++){
+      const y=29.61+h*j*.135;
+      east('rib',bronze,34.38,y,z,.19,.13,3.62);
+      east('gem',j%2?0xe09e45:0xbd5260,34.5,y-.64,z,.13,h*.056,.48);
+    }
+    east('gem',0xeab75a,34.52,29.27+h*.823,z,.21,h*.105,.56);
+  }
+  for(let i=0;i<6;i++){
+    const z=(i-2.5)*4.48,h=20.33-2.32*(Math.abs(i-2.5)-.5);
+    east('limestone',chalk,34.42,29+h/2,z,1.22,h,.57);
+    if(!far){
+      for(const dy of [0,1,h-1])east('limestone',limestone,34.48,29.47+dy,z,1.56,.43,.86);
+      east('needle',chalk,34.44,29.61+h,z,.49,2.21,.49);
+    }
+  }
+}
 
 export function dressPortal(east) {
   function ledge(x,y,z,depth,height,width,tint=limestone){
@@ -17,7 +65,7 @@ export function dressPortal(east) {
   }
 
   // Two person-sized wicket doors give the monumental timber leaves a
-  // second scale. Inset fields, strap hinges, nail heads and hand rings.
+  // second scale. Inset fields, strap hinges, nail heads and bronze pulls.
   function wicket(z,side){
     bar(36.64,5.47,z,.49,4.51,2.74,walnut);
     for(const edge of [-1,1]) {
@@ -37,7 +85,7 @@ export function dressPortal(east) {
       bar(37.058,y,z+side*.516,.089,.134,1.62,lead);
       for(let j=0;j<4;j++) boss(37.139,y,z+side*(1.13-j*.384),.071,bronze);
     }
-    east('oriel',bronze,37.16,4.525,z-side*.842,.16,.19,.72,PI/2);
+    bar(37.16,4.525,z-side*.842,.154,.44,.112,bronze);
     boss(37.156,4.707,z-side*.842,.09,bronze);
     for(const [y,w,h,tint] of [[7.736,3.05,.144,oak],[7.851,3.32,.122,bronze]])
       bar(36.782,y,z,.831,h,w,tint);
@@ -91,7 +139,7 @@ export function dressPortal(east) {
         east('drum',c,x,y,u,r,h,r);
       for(const edge of [-1,1]) east('drum',chalk,x+.622,10.226,u+edge*.192,.112,11.452,.112);
     }
-    // Panelled rails and recessed bosses framing the centre medallion.
+    // Panelled rails and recessed bosses framing the centre leaves.
     for(const u of [4.243,5.832]) bar(36.521,12.005,u*side,.411,12.916,.187,oak);
     for(const y of [9.21,14.12,17.51]) {
       bar(36.496,y,side*5.018,.366,2.319,1.37,walnut);
@@ -107,21 +155,6 @@ export function dressPortal(east) {
     east('limestone',i%2?chalk:limestone,38.872,y,z,i?.894:1.437,i?1.413:2.01,1.004,0,a);
     bar(39.35,17+10.876*cos(a),10.876*sin(a),.342,.19,1.1,chalk,a);
     if(!(i%2)) boss(i?39.347:39.717,y,z,i?.245:.47,i?umber:bronze);
-  }
-
-  // Radial coloured glass separated by raised lead cames. Preserve
-  // the original wheel, rays, gold petal frames and their night lighting.
-  for(let i=0;i<16;i++){
-    const a=PI*(i+.5)/8, u=cos(a),v=sin(a);
-    for(const [r,w,h] of [[3.793,.597,.947],[5.429,.719,1.138],[7.049,.578,.944],[9.226,1.049,.632]])
-      east('gem',glass[(i+Math.floor(r))%4],34.119,39+r*u,r*v,.389,h,w,0,a);
-    for(const r of [4.59,6.264]) bar(34.514,39+r*u,r*v,.167,.112,1.788,lead,a);
-    east('gem',glass[i%4],34.026,39+1.61*u,1.61*v,.365,.709,.287,0,a);
-    for(const offset of [-PI/32,PI/32]){
-      const b=a+offset;
-      east('limestone',i%2?limestone:chalk,34.013,39+11.442*cos(b),11.442*sin(b),2.214,.959,2.162,0,b);
-    }
-    boss(35.149,39+11.426*u,11.426*v,.313,umber);
   }
 
   // A three-course string and closely spaced corbels separate the

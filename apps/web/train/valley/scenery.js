@@ -4,6 +4,7 @@ import {ground} from '../land.js';
 import {crops} from './wheat.js';
 import {countryInstances} from '../country/instances.js';
 import {settlements,fields as plots,mills} from '../country/plan.js';
+import {dressTerraces} from '../country/terrace-details.js';
 import {buildings,fields,ferry,stalls,town,village,pasture,penPoint} from './plan.js';
 
 const oak=0x69452f, pine=0xae7d4f, brass=0xdaaa54, teal=0x22736c;
@@ -116,13 +117,15 @@ function market(part) {
 
 function countryDetails(site,part){
   const {id,y,type}=site;
-  const frame=(x,z,a)=>(key,color,u,h,v,w,d,l,yaw=0,tilt=0,lean=0)=>
-    part(key,color,x+u*Math.cos(a)+v*Math.sin(a),y+h,z-u*Math.sin(a)+v*Math.cos(a),
+  const frame=(x,z,a,base=y)=>(key,color,u,h,v,w,d,l,yaw=0,tilt=0,lean=0)=>
+    part(key,color,x+u*Math.cos(a)+v*Math.sin(a),base+h,z-u*Math.sin(a)+v*Math.cos(a),
       w,d,l,a+yaw,tilt,lean);
   const at=frame(site.x,site.z,site.stop.yaw);
+  if(site.terrace)dressTerraces(site,part,at);
   if(type==='city'||type==='town'){
     at('court',0xe1cfb2,0,.033,0,20,.09,20);
     for(const line of site.walks){
+      if(site.terrace&&line!==site.walks[0])continue;
       const [x,z]=line[0],[u,v]=line.at(-1);
       part('street',0xdecbb0,(x+u)/2,y+.018,(z+v)/2,Math.hypot(x-u,z-v),.064,4.6,site.stop.yaw);
     }
@@ -133,7 +136,7 @@ function countryDetails(site,part){
     return;
   }
   for(const f of plots)if(f.owner===id){
-    const s=f.angle===0?1:-1,post=frame(f.x,f.z,f.angle);
+    const s=f.angle===0&&!site.terrace?1:-1,post=frame(f.x,f.z,f.angle,f.y);
     const n=Math.ceil((2*f.rx-2)/3),step=(2*f.rx-2)/n;
     for(let j=0;j<=n;j++){
       const u=-f.rx+1+j*step,v=s*(f.rz-.6);
@@ -175,6 +178,17 @@ export function createValley(scene,shapes,materials) {
   const country=countryInstances(root,2);
   country.install('grain',[{geometry:shapes.grain,material:materials.grain}]);
   const details=new Map();
+  const localShapes={...shapes,watercourse:shapes.board,pane:shapes.board};
+  // Drainage water catches the same glints as the fountains, with less
+  // emission in the shaded soil. Leave the shared city material untouched.
+  const watercourse=materials.fountain.clone();
+  watercourse.onBeforeCompile=materials.fountain.onBeforeCompile;
+  watercourse.emissive.multiplyScalar(.14);
+  const localMaterials={...materials,watercourse,pane:materials.lancet,lantern:materials.lancet};
+  const fine=new Set(['flowerBox','produce','fruit','jet','gold','cask']);
+  // Match the capital's window boxes. Tiny petals and glowing glass need
+  // neither a second pass in the lake nor silhouettes in the shadow map.
+  const mainOnly=new Set(['flowerBox','lantern','pane']);
   const boat=batch(shapes,materials,skiff);
   const clusters=[[batch(shapes,materials,harvest),village,770],
     [batch(shapes,materials,market),town,310],[boat,boat.position,420]];
@@ -190,7 +204,8 @@ export function createValley(scene,shapes,materials) {
         const limit=(s.type==='village'?635:255)*(low?.74:1);
         let group=details.get(s);
         if(!group&&d<limit){
-          group=batch(shapes,materials,part=>countryDetails(s,part));
+          group=batch(localShapes,localMaterials,part=>countryDetails(s,part));
+          if(s.terrace)for(const mesh of group.children)if(mainOnly.has(mesh.name))mesh.layers.set(1);
           details.set(s,group);
           root.add(group);
         }
@@ -201,7 +216,10 @@ export function createValley(scene,shapes,materials) {
           details.delete(s);
         }else{
           group.visible=d<limit;
-          for(const mesh of group.children)mesh.castShadow=!low&&d<148;
+          for(const mesh of group.children){
+            if(s.terrace&&fine.has(mesh.name))mesh.visible=d<(low?130:205);
+            mesh.castShadow=!low&&d<148&&!(s.terrace&&mainOnly.has(mesh.name));
+          }
         }
       }
       boat.position.set(boatX,ferry.y,ferry.z);
@@ -218,6 +236,7 @@ export function createValley(scene,shapes,materials) {
     },
     dispose() {
       country.release();
+      watercourse.dispose();
       details.clear();
       grain?.dispose();
       root.removeFromParent();

@@ -1,5 +1,6 @@
 import { localPoint } from './wards.js';
 import { garland } from './garland.js';
+import {crest} from './portal.js';
 
 const {PI,cos,sin,hypot,atan2}=Math;
 const ivory=0xffedd0,stone=0xdfcbb0,ochre=0xc59660,brass=0xbb8039,gold=0xf1b74d;
@@ -15,14 +16,10 @@ function doors(at,x,w,h) {
   for(const s of sides){
     at('limestone',ivory,x-.17,h*.34,s*w*.541,.72,h*.68,w*.095);
     for(const y of [.12,.48,.67]) at('rib',brass,x-.19,y*h,s*w*.25,.25,.18,w*.45);
-    at('oriel',gold,x-.39,1.4,s*.35,.19,.235,1.6,PI/2);
+    at('rib',gold,x-.39,1.4,s*.35,.15,.48,.135);
+    at('gem',gold,x-.35,h*.48,s*w*.22,.14,h*.17,w*.08);
   }
   at('rib',brass,x-.16,h*.48,0,.18,h*.96,.12);
-  at('ring',gold,x-.34,h*.48,0,w*.28,w*.28,2.75,PI/2);
-  for(let j=0;j<8;j++) {
-    const a=j*PI/4;
-    at('gem',gold,x-.35,h*.48+w*.14*cos(a),w*.14*sin(a),.14,w*.24,w*.046,0,a);
-  }
 }
 
 function fortifications(plan,frame,block,far) {
@@ -116,11 +113,7 @@ function palace(at,foot,ward,frame,far,banner,light,belfry) {
     }
   }
   front('limestone',stone,17.5,24,0,5.41,2.21,31.2);
-  front('ring',gold,20.45,24.4,0,3.26,3.26,6,PI/2);
-  for(let j=0;j<12;j++){
-    const a=j*PI/6;
-    front('gem',gold,20.49,24.4+1.72*cos(a),1.72*sin(a),.37,2.45,.4,0,a);
-  }
+  crest(front,20.34,24.4,1.35);
 }
 
 function guildHall(at,foot,sector,far) {
@@ -133,15 +126,18 @@ function guildHall(at,foot,sector,far) {
   at('needle',gold,26,45,0,.4,4,.4);
   foot(26,0,5,5.5);
   for(const y of [1,11,22.4,34.6]) at('limestone',stone,26,y,0,11,1.1,12);
-  at('rose',ink,20.93,28.5,0,4.15,4.15,1,-PI/2);
-  at('ring',gold,20.78,28.5,0,4.06,4.06,4,PI/2);
+  at('dial',0xffedc2,20.95,28.5,0,.19,8.1,8.1);
+  for(const s of sides){
+    at('rib',gold,20.77,28.5+4*s,0,.18,.18,8.2);
+    at('rib',gold,20.77,28.5,s*4,.18,8.2,.18);
+  }
   if(far) return;
   for(let i=0;i<12;i++){
-    const a=i*PI/6;
-    at('rib',gold,20.74,28.5+3.41*cos(a),3.41*sin(a),.15,.76,.21,0,a);
+    const a=i*PI/6,r=3.42/Math.max(Math.abs(cos(a)),Math.abs(sin(a)));
+    at('rib',ink,20.74,28.5+r*cos(a),r*sin(a),.15,.76,i%3?.21:.33,0,a);
   }
-  at('hourHand',gold,20.58,28.5,0,1,1,1);
-  at('minuteHand',gold,20.46,28.5,0,1,1,1);
+  at('hourHand',ink,20.58,28.5,0,1,1,1);
+  at('minuteHand',ink,20.46,28.5,0,1,1,1);
   at('ball',gold,20.39,28.5,0,.23,.23,.23);
   for(const side of sides) {
     for(let i=0;i<=3;i++){
@@ -158,15 +154,18 @@ function guildHall(at,foot,sector,far) {
 
 function well(at,foot,far) {
   foot(0,0,3.25,3.25);
-  at('drum',ochre,0,.31,0,3.5,.46,3.5);
-  at('drum',ivory,0,.61,0,3.27,.49,3.27);
-  at('fountain',0x448c9e,0,.87,0,3.02,.066,3.02);
+  at('limestone',ochre,0,.31,0,6.94,.46,6.94);
+  at('limestone',ivory,0,.61,0,6.54,.49,6.54);
+  at('basin',0x448c9e,0,.87,0,5.98,.066,5.98);
   at('drum',ivory,0,1.73,0,.58,1.8,.58);
   at('drum',stone,0,2.29,0,.82,.46,.82);
   at('drum',ivory,0,2.59,0,1.31,.26,1.31);
   at('ball',gold,0,3.24,0,.53,.54,.53);
   if(far) return;
-  for(const r of [3.25,4.07,4.26]) at('ring',r>4?brass:ivory,0,r>4?.131:.86,0,r,r,r>4?.62:4.4,0,PI/2);
+  for(const s of sides){
+    at('limestone',ivory,0,.44,s*3.17,6.79,.97,.47);
+    at('limestone',ivory,s*3.17,.44,0,.47,.97,5.88);
+  }
   for(let i=0;i<10;i++) at('jet',0x9edce7,0,0,0,1,1,1,i*PI/5);
 }
 
@@ -205,7 +204,7 @@ function stall(booth,frame,block,far) {
       const h=.44+.24*cos(k*2+j);
       at('cask',j%2?0x609096:0xc47a3a,1.22,1.16+h*.5,v,.23,h,.23);
       at('gold',brass,1.22,1.16+h,v,.17,.09,.17);
-      at('oriel',brass,1.22,1.16+.67*h,v+.21,.12,.14,.45,PI/2);
+      at('rib',brass,1.22,1.16+.67*h,v+.21,.088,.18,.12);
     } else if(sector===5) {
       for(let n=0;n<2+(k+4)%3;n++) {
         at('board',dye,1.22,1.21+n*.14,v,.59,.133,.43,n*.085);
@@ -228,16 +227,15 @@ function lamp(at,x,z,base=0) {
   at('roof',brass,x,base+4.35,z,.54,.65,.54);
 }
 
-// Spoked wheels share one axle. A split shaft and a tilted rest support
+// Solid wheels share one axle. A split shaft and a tilted rest support
 // each loaded barrow at the edge of the landing plaza.
 function wagon(at,x,z,y) {
   at('board',oak,x,y+.74,z,3.24,.19,1.62);
   at('rib',ink,x,y+.64,z,.17,.17,2.26);
   for(const s of sides){
     const v=z+s;
-    at('ring',oak,x,y+.64,v,.62,.62,3.8);
+    at('gold',oak,x,y+.64,v,.62,.124,.62,0,PI/2);
     at('gold',brass,x,y+.64,v,.14,.35,.14,0,PI/2);
-    for(let i=0;i<6;i++)at('rib',0x844723,x,y+.64,v,1.18,.062,.075,0,0,i*PI/6);
     for(let i=0;i<3;i++) at('board',0xb37b4a,x,y+.95+i*.19,z+s*.77,3.19,.157,.11);
     at('board',oak,x+2.09,y+.7,z+s*.51,2.54,.107,.12,0,0,.08);
     at('board',oak,x+1.48,y+.36,z+s*.62,.12,.79,.12,0,0,-.26);

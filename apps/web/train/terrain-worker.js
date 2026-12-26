@@ -8,14 +8,15 @@ import * as valley from './valley/plan.js';
 import {reserved as sacred,pathEdge} from './saints/plan.js';
 import * as marches from './marches/plan.js';
 import * as country from './country/terrain.js';
+import {plantBanks} from './country/planting.js';
 
 import {onDeck} from './magic/campus.js';
 import {reserved as arenaReserved} from './combat/grounds.js';
 import {frontier,highlights} from './ecology/frontier.js';
 import {denClearing} from './ecology/sites.js';
 import {musterGround} from './war/outposts.js';
-const reserved=(x,z,margin=0)=>musterGround(x,z,margin)||onDeck(x,z,margin)||denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
-  valley.reserved(x,z,margin)||sacred(x,z,margin)||marches.reserved(x,z,margin)||country.reserved(x,z,margin)||caves.reserved(x,z,margin);
+const reserved=(x,z,margin=0,grass=false)=>musterGround(x,z,margin)||onDeck(x,z,margin)||denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
+  valley.reserved(x,z,margin)||sacred(x,z,margin)||marches.reserved(x,z,margin)||country.reserved(x,z,margin,grass)||caves.reserved(x,z,margin);
 
 // Linear albedos for uplands, lowlands and cliffs.
 const palette=[
@@ -229,10 +230,10 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
   if (coverLod<=2) {
     for(const tree of country.treesForTile(cx,cz)){
       const {x,z,height}=tree,u=x-ox,v=z-oz,y=elevation(u,v);
-      scatter(broad,u,y,v,height,x,z);
+      scatter(tree.willow?willow:broad,u,y,v,height,x,z);
       if(coverLod<2){
-        scatter(shrubs,u+.65,y,v+.52,1.1,x+4,z);
-        scatter(shrubs,u-.54,y,v-.62,1.28,x,z+5);
+        scatter(shrubs,u+.65,tree.terraced?elevation(u+.65,v+.52):y,v+.52,1.1,x+4,z);
+        scatter(shrubs,u-.54,tree.terraced?elevation(u-.54,v-.62):y,v-.62,1.28,x,z+5);
       }
     }
     const m=20, step=SIZE/m;
@@ -310,6 +311,12 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
     const y=elevation(u,v);
     if(y>WATER+.5) scatter(ecology(x,z,y).plants.includes('willow')?willow:broad,u,y,v,height,x,z);
   }
+  if(coverLod<2&&country.terraceTile(cx,cz)){
+    const cover={shrubs,blossom,rocks,shingle,reeds,grass};
+    plantBanks(ox,oz,SIZE,coverLod,(kind,u,v,size)=>{
+      scatter(cover[kind],u,elevation(u,v),v,size,Math.round(u*19),Math.round(v*19));
+    });
+  }
   // Exposed schist breaks up the spillway at the head and tail of each fall.
   if(coverLod<2 && cz===-1 && cx>=0 && cx<=2) {
     for(let x=102;x<275;x+=2) for(const side of [-1,1]){
@@ -383,7 +390,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const u=(i+hash(rx,rz,82))*step, v=(j+hash(rx,rz,12))*step;
       const x=u+ox, z=v+oz, y=elevation(u,v);
       if (y<WATER+.33 || y>144) continue;
-      if (reserved(x,z,.38)) continue;
+      if (reserved(x,z,.38,true)) continue;
       const k=(1+Math.floor(v/stride))*pitch+Math.floor(u/stride)+1;
       if(inside(x,z) && Math.hypot(grid[k]-grid[k+pitch],grid[k]-grid[k+1])>stride*.9) continue;
       const province=region(x,z), {d}=province,kind=seedKind(province,rx,rz);

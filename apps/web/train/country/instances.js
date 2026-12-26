@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {structures,fields,randomAt} from './plan.js';
+import {houseFinish} from './frontages.js';
 
 const grain=[0xf1bd53,0x96a942,0xe49a39,0xc6b04e];
 const packs=[structures.filter(p=>!p.east),structures.filter(p=>p.east),fields];
@@ -45,11 +46,13 @@ export function countryInstances(root,pack) {
         if(key==='grain')stamp.scale.set(a.rx*2,.74,a.rz*2);
         else stamp.scale.setScalar(a.scale);
         stamp.updateMatrix();
-        const n=randomAt(a.x,a.z,744);
+        const n=randomAt(a.x,a.z,744),finish=houseFinish(a);
         for(const mesh of meshes){
           mesh.setMatrixAt(count,stamp.matrix);
           color.setScalar(.94+n*.1);
           if(key==='grain')color.setHex(grain[a.crop]);
+          else if(finish && (mesh.material.name==='Clay'||mesh.material.name==='Slate'))color.setRGB(...finish.roof);
+          else if(finish && mesh.material.vertexColors)color.setRGB(...finish.wall);
           else if(mesh.material.name==='Clay')color.setRGB(.78+n*.54,.62+n*.55,.61+n*.59);
           else if(a.finish&&mesh.material.name==='Slate')color.setRGB(.73,1.22,1.22);
           mesh.setColorAt(count,color);
