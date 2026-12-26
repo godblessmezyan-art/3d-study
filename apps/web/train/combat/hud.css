@@ -22,6 +22,10 @@
 #duel-reticle b::before{inset:22px;width:4px;height:4px;border-radius:50%}
 #train #duel-reticle svg {width:48px;height:48px;display:none;transform:rotate(-90deg);fill:none;stroke:#ffbd58;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1}
 #train #duel-reticle.charging svg{display:block}
+#train #duel-reticle.full svg{stroke:#8effde;filter:drop-shadow(0 0 3px #19ae94)}
+#duel-reticle.full:not(.confirmed) i{transform:scale(.76);color:#a0ffe1}
+#duel-reticle.full b::before{background:#a0ffe1;box-shadow:0 0 6px #19ae94}
+#duel-actions button.pressed{outline:2px solid #ffcd70;outline-offset:2px;filter:brightness(1.16)}
 #duel-hint,#duel-skill{
   position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;
   font-size:12px;text-shadow:0 1px 4px #111,0 0 5px #111;color:#ffefcc;

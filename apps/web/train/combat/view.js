@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import url from './regalia.glb?url';
 import {createArmMotion} from './arms.js';
 import {createFirstPerson} from './first-person.js';
+import {bowPose,createArrow,placeArrow,prepareBow,rigBow} from './bow.js';
 import {createTraveler} from '../traveler.js';
 import {inBounds,crossesFighter} from './zones.js';
 import {skill,weaponFor} from './armory.js';
@@ -80,7 +81,7 @@ function rig(scene,traveler,asset) {
     l.wrist.add(holder);
     return {holder,trail:ribbon(scene)};
   });
-  let equipped=null;
+  let equipped=null,bowRig;
   function pose(f,now,visible) {
     const a=f?.action,kind=a?.kind;
     const t=a?clamp((now-a.start)/(a.end-a.start),0,1):0;
@@ -89,20 +90,25 @@ function rig(scene,traveler,asset) {
     const wield=visible && w && (f.drawn || stowing && t<.96);
     if(wield && w.key!==equipped && asset()) {
       equipped=w.key;
+      bowRig?.dispose();
+      bowRig=null;
       for(const {holder} of grips) {
         holder.clear();
         holder.add(asset().getObjectByName('GEO-'+equipped).clone());
       }
+      if(equipped==='bow')bowRig=rigBow(grips[1].holder.children[0]);
     }
     const down=visible && kind==='down'?smooth(t*3.6):visible && kind==='revive'?1-smooth(t):0;
     const recoil=visible && kind==='hit'?Math.sin(pi*t):0;
     const dodge=visible && kind==='dodge'?Math.sin(pi*t):0;
     const guard=kind==='block'?smooth(t*7)*smooth((1-t)*7):0;
     const draw=drawing?smooth(t):stowing?1-smooth(t):1;
-    const heavy=kind==='heavy'||kind==='cast'||kind==='tech',attacking=wield && (heavy || kind==='attack');
+    const heavy=kind==='heavy'||kind==='cast'||kind==='tech',attacking=wield && (heavy || kind==='attack')&&(w.key!=='bow'||kind==='cast');
+    const archery=wield&&w.key==='bow'&&bowPose(f,now);
+    bowRig?.pose(archery);
     const impact=attacking?(a.windup||skill(w,kind).windup)/(a.end-a.start):.4;
     const weight=attacking?smooth(t*9)*smooth((1-t)*3):0;
-    if(wield)motion.pose(w.key,t,impact,attacking,heavy,guard,draw);
+    if(wield)motion.pose(w.key,t,impact,attacking,heavy,guard,draw,archery);
     else motion.rest();
     model.rotation.z=-down*1.52;
     model.position.x=0;
@@ -123,6 +129,7 @@ function rig(scene,traveler,asset) {
     }
   }
   return {pose,grips,clear(){
+    bowRig?.dispose();
     for(const {holder,trail} of grips){holder.removeFromParent();trail.mesh.removeFromParent();dispose(trail.mesh);}
   }};
 }
@@ -168,7 +175,10 @@ export function createBattleView(scene,remote,blocked,options,car) {
     new GLTFLoader().load(url,gltf=>{
       loading=false;
       if(disposed)dispose(gltf.scene);
-      else weapons=gltf.scene;
+      else {
+        weapons=gltf.scene;
+        prepareBow(weapons.getObjectByName('GEO-bow'));
+      }
     },undefined,error=>{
       loading=false;
       retryAt=performance.now()+5000;
@@ -189,7 +199,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
     const yaw=p.yaw,s=Math.sin(yaw),c=Math.cos(yaw);
     // Sweep the shoulder camera back until the first wall or tree.
     let range=0;
-    const side=frame.cabin?.65:innerWidth<innerHeight?1.24:1.38;
+    const side=(frame.cabin?.65:innerWidth<innerHeight?1.24:1.38)*(f?.weapon==='bow'?-1:1);
     const eye=motion.eye,localSin=Math.sin(eye.yaw),localCos=Math.cos(eye.yaw);
     const maxRange=frame.cabin?1.62:3;
     for(let i=1;i<=12;i++) {
@@ -206,6 +216,18 @@ export function createBattleView(scene,remote,blocked,options,car) {
     p.y+=range*.22+(fall&&!frame.cabin?.48:0);
     if(frame.cabin)p.fov+=9;
     const target=frame.target||frame.foe;
+    if(f?.weapon==='bow'&&!fall){
+      // Converge the shoulder camera on the arrow ray at target depth.
+      // Both perspectives can then use the same yaw and pitch for firing.
+      const origin=frame.cabin?motion.body:motion.location();
+      const aim=(frame.preview||target)?.pose;
+      const depth=aim?Math.hypot(aim.x-origin.x,aim.z-origin.z,aim.y-origin.y-.48):frame.cabin?4:12;
+      const forward=range+depth*Math.cos(p.pitch);
+      p.yaw+=Math.atan2(slide,forward);
+      p.pitch=Math.atan2(depth*Math.sin(p.pitch)-range*.22,Math.hypot(forward,slide));
+      if(range<.65)local.root.visible=false;
+      return;
+    }
     const origin=frame.cabin?eye:p;
     const distance=target?.pose?Math.hypot(target.pose.x-origin.x,target.pose.z-origin.z)+
       (frame.cabin?range:0):5;
@@ -298,21 +320,22 @@ export function createBattleView(scene,remote,blocked,options,car) {
       sparks.instanceMatrix.needsUpdate=sparks.instanceColor.needsUpdate=true;
       sparks.material.opacity=1-progress;
     }
+    const inView=s=>!s.attack?.spell&&(!s.space||frame.cabin===(s.space==='walk'));
     for(const s of shots) {
-      if(s.attack?.spell)continue;
+      if(!inView(s))continue;
       if(!missiles.has(s.serial)) {
-        const arrow=s.kind==='bow';
-        const m=new T.Mesh(new T.OctahedronGeometry(arrow?.049:s.attack.heavy?.29:.135,1),
-          new T.MeshBasicMaterial({color:s.attack.tech?0x7affcd:arrow?0xffdc80:s.attack.heavy?0xae94ff:0x4bffec}));
-        m.scale.z=arrow?8:1.7;
+        const m=s.kind==='bow'?createArrow(s.attack.tech,!options.reduced):new T.Mesh(new T.OctahedronGeometry(s.attack.heavy?.29:.135,1),
+          new T.MeshBasicMaterial({color:s.attack.tech?0x7affcd:s.attack.heavy?0xae94ff:0x4bffec}));
+        if(s.kind!=='bow')m.scale.z=1.7;
         missiles.set(s.serial,m);fx.add(m);
       }
       const m=missiles.get(s.serial);
       const d=Math.min(s.remaining,Math.min(90,now-frame.at)*s.attack.velocity/1000);
       m.position.set(s.x+d*s.dx-ox,s.y+d*s.slope-(s.attack.manual?0:.5),s.z+d*s.dz-oz);
       m.rotation.set(-Math.atan2(s.slope,Math.hypot(s.dx,s.dz)),Math.atan2(s.dx,s.dz),0,'YXZ');
+      if(s.kind==='bow')placeArrow(m,s.attack.range-s.remaining+d,first&&f.id===s.owner,s.attack.manual);
     }
-    for(const [id,m] of missiles)if(!shots.some(s=>s.serial===id)) {
+    for(const [id,m] of missiles)if(!shots.some(s=>s.serial===id&&inView(s))) {
       missiles.delete(id);m.removeFromParent();dispose(m);
     }
   }

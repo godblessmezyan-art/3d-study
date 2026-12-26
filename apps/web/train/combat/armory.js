@@ -4,7 +4,7 @@ const styles={
   great:['挥砍','重劈','回旋斩','横扫周身 3.6 米',{damage:39,cost:32,windup:500,range:3.6,radius:3.6,push:1.1}],
   shield:['盾击','猛撞','震退','正面震退近敌',{damage:21,cost:17,range:3.1,push:3.2,cleave:true}],
   spear:['突刺','贯刺','钩月','钩回前方 5 米内的对手',{damage:24,cost:20,range:5,cos:.89,pull:2.3}],
-  bow:['快射','强射','缚足箭','命中定身 1 秒',{damage:22,cost:20,velocity:32,root:1000}],
+  bow:['拉弓','强射','缚足箭','命中定身 1 秒',{damage:22,cost:20,velocity:32,root:1000}],
   staff:['星火','星爆','引力场','牵引 6 米内的敌人',{damage:26,cost:8,mana:28,range:6,radius:6,pull:3,windup:420}],
   dual:['快斩','交叉斩','汲血斩','回复实际伤害的 65%',{damage:28,cost:20,windup:160,leech:.65}],
 };
@@ -15,15 +15,31 @@ export const weapons=[
   ['great','誓约巨剑','巨剑',3.25,34,26,1120,450,'宽刃重击，出招较慢，击退更远。'],
   ['shield','狮心盾牌','盾牌',2.25,17,12,710,190,'以盾缘撞击。正面格挡完全吸收伤害。'],
   ['spear','破晓长枪','长枪',3.95,26,19,850,300,'直线突刺，攻击角度较窄。'],
-  ['bow','月桂长弓','长弓',24,20,18,960,370,'向前射箭。锁定后自动瞄准对手。',21],
+  ['bow','月桂长弓','长弓',24,20,18,960,370,'长按拉弓，松开发射。拉得越满，箭越快、伤害越高。',21],
   ['staff','星潮法杖','法杖',18,27,10,850,235,'星火消耗 20 魔力。星爆消耗 34 魔力，命中后溅射 3 米。',17],
   ['dual','流萤双刃','双刃',2.36,16,12,440,145,'交替斩击，攻击迅捷，距离较短。'],
 ].map(([key,name,short,range,damage,cost,period,windup,lore,velocity])=>({
   key,name,short,range,damage,cost,period,windup,velocity,type:'装备',
   light:styles[key][0],heavy:styles[key][1],tech:styles[key][2],effect:styles[key][3],
-  description:lore+' 攻击 '+damage+' · 射程 '+range+' 米 · 精力 '+cost+'。'+styles[key][2]+'（E）'+styles[key][3]+'。装备后按 2 拔出，左键轻击、右键重击。按 1 收起。',
+  description:lore+' 攻击 '+damage+' · 射程 '+range+' 米 · 精力 '+cost+'。'+styles[key][2]+'（E）'+styles[key][3]+'。装备后按 2 拔出，'+(key==='bow'?'左键拉弓、右键强射。':'左键轻击、右键重击。')+'按 1 收起。',
 }));
 export const weaponFor=key=>weapons.find(w=>w.key===key);
+
+export const bowCharge=(kind,elapsed)=>Math.min(1,Math.max(0,elapsed/(kind==='heavy'?1100:750)));
+
+// Drawing already paid the wind-up time. Keep the original recovery floor
+// and the quick shot's base damage, even for a tap between two frames.
+export function looseArrow(ability,kind,elapsed) {
+  const bow=weaponFor('bow');
+  const charge=bowCharge(kind,elapsed),drawn=Math.min(elapsed,ability.windup);
+  const maxDamage=kind==='heavy'?ability.damage:bow.damage*1.3;
+  ability.damage=bow.damage+Math.round((maxDamage-bow.damage)*charge);
+  ability.velocity=bow.velocity+(kind==='heavy'?19:11)*charge;
+  ability.period-=drawn;
+  ability.cooldown-=drawn;
+  ability.windup=0;
+  return charge;
+}
 
 export function skill(weapon,action) {
   if(action==='dodge')return {cost:24,period:520,cooldown:1650};

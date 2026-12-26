@@ -10,6 +10,7 @@ import {createNetwork} from '../apps/web/train/valley/network.js';
 import {inn,at} from '../apps/web/train/rooms/plan.js';
 import {createTraveler} from '../apps/web/train/traveler.js';
 import {createArmMotion} from '../apps/web/train/combat/arms.js';
+import {bowPose} from '../apps/web/train/combat/bow.js';
 import {weapons,skill} from '../apps/web/train/combat/armory.js';
 import {rollOpponent,sparring} from '../apps/web/train/combat/sparring.js';
 
@@ -70,6 +71,16 @@ import {rollOpponent,sparring} from '../apps/web/train/combat/sparring.js';
     }
     assert.ok(travel>.19&&flex>.07,weapon.key+' '+kind+' moves the arm');
   }
+  const nock={start:0,kind:'attack'};
+  const draw=t=>bowPose({nock},t);
+  const span=t=>{
+    motion.pose('bow',0,.4,false,false,0,1,draw(t));
+    return point(actor.limbs[0].wrist).distanceTo(point(actor.limbs[1].wrist));
+  };
+  assert.ok(span(750)>span(300)+.25,'string hand pulls away from the bow');
+  assert.equal(draw(2400).pull,1);
+  const loose=bowPose({action:{kind:'attack',start:2400,charge:1}},2490);
+  assert.ok(!loose.arrow&&loose.pull===0&&loose.hand===1,'released string springs free of the hand');
   motion.rest();
   actor.dispose();
   console.log('Seven weapons, attack and heavy arm travel, contact, recovery and joint lengths OK');
@@ -147,6 +158,56 @@ step(530);send(a,'equip',{weapon:'spear'});step(460);
 for(let i=0;i<3;i++){send(a,'attack');step(860);}
 assert.equal(last.phase,'result');assert.equal(last.winner,a.id);
 assert.equal(fighter(b).health,0);step(4600);assert.equal(last.phase,'peace');assert.equal(fighter(b).health,100);
+// Draw with the target behind us. Only release samples the final aim,
+// starts recovery and pays stamina. Client-supplied power is ignored.
+setup(49,9);send(a,'equip',{weapon:'bow'});step(500);start();
+a.state.yaw=Math.PI;
+send(a,'nock');
+const drawn=fighter(a).nock.seq;
+step(2200);
+assert.equal(fighter(a).nock.seq,drawn);
+assert.equal(fighter(a).stamina,100);
+assert.equal(fighter(a).action,null);
+assert.equal(last.shots.length,0);
+a.state.yaw=0;
+send(a,'attack',{manual:true,nock:drawn,charge:100,damage:999});
+assert.equal(fighter(a).nock,undefined);
+assert.equal(fighter(a).stamina,82);
+assert.equal(last.shots.length,1);
+assert.equal(last.shots[0].attack.velocity,32);
+assert.equal(last.shots[0].attack.windup,0);
+assert.equal(last.shots[0].dz,-1);
+step(350);
+assert.equal(fighter(b).health,74);
+step(1000);
+send(a,'attack',{nock:drawn});step(500);
+assert.equal(fighter(a).action,null,'a released arrow cannot be repeated');
+send(a,'nock',{heavy:true});
+const cancelled=fighter(a).nock.seq;
+send(a,'cancelBow',{nock:cancelled});
+send(a,'heavy',{nock:cancelled});
+assert.equal(last.shots.length,0);
+assert.equal(fighter(a).action,null);
+send(a,'nock',{heavy:true});
+send(a,'heavy',{nock:fighter(a).nock.seq,charge:1});
+assert.equal(last.shots[0].attack.velocity,21,'tap has no extra charge');
+assert.equal(last.shots[0].attack.damage,20);
+setup();send(a,'equip',{weapon:'bow'});step(500);start();
+send(a,'nock');
+const interrupted=fighter(a).nock.seq;
+send(b,'attack');step(1000);
+assert.equal(fighter(a).nock,undefined);
+send(a,'attack',{nock:interrupted});step(800);
+assert.equal(fighter(b).health,100,'a hit interrupts the held bow');
+setup();send(a,'equip',{weapon:'bow'});step(500);
+send(a,'nock');step(400);
+send(a,'attack',{nock:fighter(a).nock.seq,manual:true});
+assert.equal(last.phase,'peace');
+assert.ok(last.shots[0].attack.practice);
+step(1200);
+assert.equal(last.shots.length,0);
+assert.equal(fighter(b).health,100,'practice arrows never damage a bystander');
+console.log('Bow draw, manual release, power cap, cancellation, interruption and practice arrows OK');
 for(const key of ['bow','staff']){
   setup(49,9);send(a,'equip',{weapon:key});step(500);start();
   send(a,'attack');step(450);

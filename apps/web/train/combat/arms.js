@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {nockPoint} from './bow.js';
 
 // Palm position in the upper body's frame, followed by pitch, yaw and roll.
 // Each row is ready, wind-up, contact (relay windup), then follow-through.
@@ -76,8 +77,21 @@ export function createArmMotion({chest,limbs}) {
       wrist.quaternion.identity();
     }
   }
-  function pose(key,t,impact,attacking,heavy,guard,draw) {
+  function pose(key,t,impact,attacking,heavy,guard,draw,archery) {
     posed=true;
+    if(archery){
+      const {raise,hand,kick}=archery;
+      chest.rotation.set(0,.55*raise,0,'YXZ');
+      palm.set(.30-.165*raise,1.16+.22*raise+.025*kick,-.35-.18*raise+.045*kick);
+      orientation.setFromEuler(angle.set(0,1.42-.40*raise,-.16+.16*raise+.08*kick));
+      arms[1](palm,orientation);
+      palm.add(nockPoint(dirFromGrip,hand).applyQuaternion(orientation));
+      palm.x-=.04+.08*kick;
+      palm.y-=.03+.08*kick;
+      palm.lerp(dirFromGrip.set(-.10,1.18,-.29),1-smooth(raise*2+kick));
+      arms[0](palm,orientation.identity());
+      return;
+    }
     const load=attacking?smooth(t/(impact*.56)):0;
     const strike=attacking?smooth((t-impact*.56)/(impact*.44)):0;
     const follow=attacking?smooth((t-impact)/((1-impact)*.39)):0;

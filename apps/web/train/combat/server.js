@@ -3,7 +3,7 @@ import {control} from '../magic/reactions.js';
 import {spellFor} from '../magic/spells.js';
 import {has,newProgress,resolve,gain,careerBonus,weaponDamage,vitalCaps} from '../magic/growth.js';
 import {createVitals,healthRatio,sprintSpeed,cabinSprintSpeed,teaMultiplier} from '../vitals.js';
-import {weaponFor,skill} from './armory.js';
+import {weaponFor,skill,looseArrow} from './armory.js';
 import {aimScore} from './target.js';
 import {modes,zone,inBounds,crossesFighter} from './zones.js';
 import {createEcology} from '../ecology/simulation.js';
@@ -17,7 +17,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const faces=(a,b,cos)=>-(b.x-a.x)*Math.sin(a.yaw)-(b.z-a.z)*Math.cos(a.yaw)>=distance(a,b)*cos;
 const reset=f=>{
   f.vitals=createVitals(f,vitalCaps(f.learn));
-  Object.assign(f,{rootUntil:0,buff:null,aura:null,travel:0,window:0,action:null,ready:0,cd:{},windup:null,credit:0,breath:0,running:false});
+  Object.assign(f,{rootUntil:0,buff:null,aura:null,travel:0,window:0,action:null,nock:undefined,ready:0,cd:{},windup:null,credit:0,breath:0,running:false});
 };
 
 // Only the relay owns this clock. An offline participant freezes the whole
@@ -79,7 +79,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     sent=now;
     dirty=false;
     const fighters=Array.from(roster.values(),f=>({
-      id:f.id,seq:f.seq,weapon:f.weapon,drawn:f.drawn,action:f.action,revision:f.revision,free:f.free,
+      id:f.id,seq:f.seq,weapon:f.weapon,drawn:f.drawn,action:f.action,nock:f.nock,revision:f.revision,free:f.free,
       health:f.health,stamina:f.stamina,exhausted:f.exhausted,mana:f.mana,caps:f.caps,cd:f.cd,ready:f.ready,
       score:f.score,direct:f.resumeDraw||undefined,rootUntil:f.rootUntil,receipts:f.receipts.length?f.receipts:undefined,
       learn:{...f.learn,visited:undefined},trial:f.trial,buff:f.buff,mark:f.aura?.mark,warp:f.warp,
@@ -89,6 +89,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       targets:mode==='hunt'?wild.pack.map(wild.packet):undefined});
   }
   function animate(f,kind,duration) {
+    f.nock=undefined;
     f.action={kind,start:now,end:now+duration,serial:++serial};
     f.ready=Math.max(f.ready,now+duration);
     dirty=true;
@@ -115,6 +116,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     phase='result';winner=victor?.id;reason=why;until=now+(mode==='hunt'&&group().every(f=>f.resumeDraw&&f.health)?1050:4200);shots=[];
     if(victor&&mode!=='free'){victor.score++;gain(victor,35);}
     for(const f of group()){
+      f.nock=undefined;
       f.windup=null;
       if(f.resumeDraw&&f.health)continue;
       animate(f,f.health<=0?'down':'sheathe',f.health<=0?2600:520);
@@ -148,7 +150,11 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       if(permanent || phase==='invite')peace();
       else paused=true;
     }
-    if(phase==='peace')for(const f of roster.values())f.free=false;
+    for(const f of roster.values()){
+      if(paused||f.peer===peer)f.nock=undefined;
+      if(phase==='peace')f.free=false;
+    }
+    shots=shots.filter(s=>!s.attack.practice||s.owner!==peer.id);
     if(permanent){magic.prune(peer.id);roster.delete(peer.id);peer.profile?.close?.();}
     publish();
   }
@@ -188,7 +194,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       magic.travel(f,p);
       if(magic.explore(f,p))dirty=true;
       if(f.drawn && (p.mode!==peer.state?.mode||p.passing||p.place||p.rest||p.dropping)){
-        f.drawn=f.free=false;f.action=f.windup=null;f.ready=0;dirty=true;
+        f.drawn=f.free=false;f.action=f.windup=null;f.nock=undefined;f.ready=0;dirty=true;
       }
       if(phase==='invite' && members.includes(peer.id) && zone(p)!==mode)peace();
       return true;
@@ -310,7 +316,9 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       magic.release(f,attack);
       if(attack.practice||!attack.damage)return;
     }
-    if(!f.drawn || (mode==='free'&&!f.free) || !inside(a) || !valid(a,mode))return;
+    if(attack.practice){
+      if(!f.drawn||!canDraw(f.peer)||f.peer.rider.away)return;
+    }else if(!f.drawn || (mode==='free'&&!f.free) || !inside(a) || !valid(a,mode))return;
     if(attack.lunge&&now>=f.rootUntil){
       let reach=attack.lunge;
       if(mode==='hunt')for(const enemy of enemies(f)){
@@ -329,7 +337,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       const horizontal=attack.manual?Math.cos(attack.pitch):steep?1/Math.hypot(1,rise):1;
       const slope=attack.manual?Math.sin(attack.pitch):steep?rise*horizontal:Math.max(-.5,Math.min(.5,rise));
       shots.push({owner:f.id,x:a.x,y:a.y,z:a.z,dx:-Math.sin(attack.yaw)*horizontal,dz:-Math.cos(attack.yaw)*horizontal,
-        slope,remaining:attack.range,attack,serial:++serial,kind:attack.spell||f.weapon});
+        slope,remaining:attack.range,attack,serial:++serial,kind:attack.spell||f.weapon,space:a.mode});
       dirty=true;
       return;
     }
@@ -348,8 +356,9 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     const n=Math.ceil(step/.13);
     for(let i=0;i<n;i++) {
       const next={x:s.x+s.dx*step/n,z:s.z+s.dz*step/n,y:s.y+s.slope*step/n};
-      if(!clear(s,next))return false;
+      if(!world.clear(s,next,false,s.attack.practice?s.space:space))return false;
       Object.assign(s,next);
+      if(s.attack.practice)continue;
       for(const foe of enemies(roster.get(s.owner))) {
         const b=foe.peer.state;
         const height=s.y-b.y;
@@ -422,10 +431,10 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       }
       if(f.windup && now>=f.windup.due)release(f);
     }
-    if(phase==='fight' && shots.length) {
+    if(shots.length) {
       for(const s of [...shots]) {
         if(!flight(s,dt)){shots=shots.filter(other=>other!==s);dirty=true;}
-        if(phase!=='fight')break;
+        if(!shots.length)break;
       }
     }
   }
@@ -439,7 +448,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       ms-=step;now+=step;
       tick(step/1000);
     }
-    if(dirty || (active() && now-sent>=(shots.length?45:150)))publish();
+    if(dirty || ((active()||shots.length) && now-sent>=(shots.length?45:150)))publish();
   }
   function canDraw({state:p,rider}) {
     return p && (p.mode==='walk'||p.mode==='field') && !p.passing && !p.dropping &&
@@ -450,6 +459,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     const fighting=mode==='free'&&phase==='fight'&&engaged(f.peer);
     if(phase!=='peace'&&!fighting)return;
     if(!enabled) {
+      f.nock=undefined;
       f.free=false;
       f.windup=null;
       for(const g of roster.values())if(g.aura){
@@ -467,6 +477,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     if(!f.weapon||!f.drawn||!canDraw(f.peer))return '请先站稳并拔出武器';
     if(now<f.nextFree)return '刚结束对战，请稍后再开启';
     if(!world.footing(p,p.mode))return '请移到可站立的空地';
+    f.nock=undefined;
     f.free=true;
     publish();
   }
@@ -498,6 +509,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     match++;
     members=[f,...others].map(g=>g.id);
     for(const member of group()) {
+      member.nock=undefined;
       delete member.peer.state.mount;
       delete member.peer.state.mountYaw;
       member.drawn=!!member.weapon;
@@ -515,6 +527,16 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       m.seq>f.seq+1024 || (m.match!==match&&!switching))return;
     f.seq=m.seq;
     const action=m.action,a=peer.state;
+    // Match each release to a live draw. A hit, cancellation or equipment
+    // change invalidates it, even if the button stays down through recovery.
+    let draw;
+    if(m.nock!==undefined){
+      if(!f.nock||m.nock!==f.nock.seq||action!=='cancelBow'&&action!==f.nock.kind)return;
+      draw=f.nock;
+      f.nock=undefined;
+      dirty=true;
+      if(action==='cancelBow')return publish();
+    }
     if(a?.mount && !engaged(peer)&&!(action==='equip'&&m.stowed===true))return '请先收起地面载具';
     if(action==='free')return toggleFree(f,m.enabled);
     const joining=mode==='hunt'&&phase==='fight'&&!engaged(peer);
@@ -538,6 +560,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
         center={x:origin.x,z:origin.z,animal};wild.start(target,f,now);
       }
       for(const fighter of roster.values()){
+        if(!joining)fighter.nock=undefined;
         fighter.free=false;
         if(fighter.windup?.practice)fighter.windup=null;
       }
@@ -560,6 +583,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       if(!foe || foe===f || foe.peer.rider.away || b?.mount || !modes[area] || zone(b)!==area ||
         !f.weapon || !foe.weapon || distance(a,b)<1 || distance(a,b)>modes[area].invite ||
         !valid(a,area)||!valid(b,area)||!world.clear(a,b))return '请双方装备武器，在同一片空地相距 1 至 '+(modes[area]?.invite||12)+' 米站好';
+      f.nock=foe.nock=undefined;
       f.free=foe.free=false;
       phase='invite';mode=area;members=[f.id,foe.id];match++;until=now+15000;
       return publish();
@@ -611,8 +635,16 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       animate(f,f.drawn?'draw':'sheathe',490);
       return publish();
     }
-    let practice=(phase==='peace'||joining&&!!m.target&&['attack','heavy','tech','cast'].includes(action))&&f.drawn&&canDraw(peer);
+    let practice=(phase==='peace'||joining&&(action==='nock'||!!m.target&&['attack','heavy','tech','cast'].includes(action)))&&f.drawn&&canDraw(peer);
     if(!practice&&(!engaged(peer)||!f.health||phase!=='fight' || !f.drawn || !inside(a) || !valid(a,mode)))return;
+    if(action==='nock'){
+      const kind=m.heavy===true?'heavy':'attack';
+      // A fresh sequence supersedes a lost cancellation without inheriting
+      // any draw time from the previous press.
+      if(f.weapon!=='bow'||now<f.cd[kind]||f.stamina<skill(weaponFor('bow'),kind).cost)return;
+      f.nock={kind,start:now,seq:f.seq};
+      return publish();
+    }
     if(action==='dodge'&&now<f.rootUntil)return;
     if(mode==='hunt' && !joining && action==='rescue') {
       const down=group().find(g=>!g.health&&distance(a,g.peer.state)<4.5&&world.clear(a,g.peer.state));
@@ -650,6 +682,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     }
     const weapon=weaponFor(f.weapon),ability=skill(weapon,action);
     if(!ability || now<f.cd[action] || f.stamina<ability.cost || f.mana<(ability.mana||0))return;
+    const charge=draw?looseArrow(ability,action,now-draw.start):undefined;
     if(ability.damage)ability.damage=weaponDamage(f.learn,ability.damage);
     engage(ability);
     if(joining&&practice)return publish();
@@ -663,20 +696,20 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     f.breath=now+740;
     f.mana-=ability.mana||0;
     animate(f,action,ability.period);
+    if(draw)f.action.charge=charge;
     if(ability.windup)f.action.windup=ability.windup;
-    // Practice sends animations and consumes resources, never queues a hit.
-    if(practice){
-      const note=phase==='peace'&&ability.damage&&magic.practice(f);
-      return publish(note?{kind:'training',id:f.id,note}:undefined);
-    }
-    if(action==='dodge') {
+    // Practice arrows can hit scenery, never a fighter, even if a fight
+    // starts while the arrow is still travelling.
+    if(!practice&&action==='dodge') {
       shift(f,Math.sin(a.yaw),Math.cos(a.yaw),1.52);
-    } else if(ability.windup) {
-      f.windup={...ability,yaw:a.yaw,pitch:a.pitch,manual:m.manual===true,due:now+ability.windup,
+    } else if((!practice||f.weapon==='bow')&&(ability.windup||draw)) {
+      f.windup={...ability,practice,yaw:a.yaw,pitch:a.pitch,manual:m.manual===true,due:now+ability.windup,
         heavy:action==='heavy',tech:action==='tech',
         target:mode==='hunt'?enemies(f)[0]?.id:members.find(id=>id!==f.id)};
+      if(draw)release(f);
     }
-    publish();
+    const note=practice&&phase==='peace'&&ability.damage&&magic.practice(f);
+    publish(note?{kind:'training',id:f.id,note}:undefined);
   }
   function canOpen(peer,message) {
     if(mode!=='free'||phase!=='fight'||paused||!engaged(peer)||!message.value)return false;

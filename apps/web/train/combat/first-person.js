@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {bowPose,nockPoint,rigBow} from './bow.js';
 
 const smooth=x=>T.MathUtils.smoothstep(x,0,1);
 const lengths={sword:1.18,great:1.60,spear:1.69,dual:.74,staff:1.08,bow:.04,shield:.28};
@@ -65,7 +66,7 @@ export function createFirstPerson(scene,asset,ribbon) {
   });
   scene.add(root);
   root.visible=false;
-  let equipped,step=0,lastSwing,leadHand=1;
+  let equipped,step=0,lastSwing,leadHand=1,bowRig;
   function equip(key){
     equipped=key;
     for(const {models,holder,side} of arms){
@@ -84,6 +85,7 @@ export function createFirstPerson(scene,asset,ribbon) {
           }
           m.material=materials.get(m.material);
         });
+        if(key==='bow')bowRig=rigBow(model,foreground);
         models.set(key,model);
       }
       holder.add(models.get(key));
@@ -101,7 +103,9 @@ export function createFirstPerson(scene,asset,ribbon) {
     if(equipped!==key)equip(key);
     const t=a?T.MathUtils.clamp((now-a.start)/(a.end-a.start),0,1):0;
     const tech=kind==='tech',cast=kind==='cast',heavy=kind==='heavy'||cast||tech;
-    const strike=heavy||kind==='attack';
+    const archery=key==='bow'&&bowPose(f,now);
+    if(key==='bow')bowRig.pose(archery);
+    const strike=(key!=='bow'||cast)&&(heavy||kind==='attack');
     const impact=strike?(a.windup||220)/(a.end-a.start):.4;
     const load=strike?smooth(t/(impact*.56)):0;
     const reach=strike?smooth((t/impact-.56)/.44):0;
@@ -132,7 +136,24 @@ export function createFirstPerson(scene,asset,ribbon) {
       grip.visible=sleeve.visible=main||support||bow||cast;
       if(!grip.visible){trail.paint(holder,0,0);return;}
       let x=width,y=-.245,z=-.54,rx=-.69,ry=.31,rz=-.38;
-      if(!main){
+      if(archery&&main){
+        const {raise,hand,kick}=archery;
+        x=width*(.79-.54*raise);
+        y+=.086*raise+.027*kick;
+        z-=.18*raise+.055*hand-.046*kick;
+        rx=-.38+.64*raise;
+        ry=1.23-.16*raise;
+        rz=-.18+.26*raise+.11*kick;
+      }else if(archery){
+        const anchor=arms[lead].grip;
+        nockPoint(offset,archery.hand).multiplyScalar(scale).applyQuaternion(anchor.quaternion);
+        grip.position.copy(anchor.position).add(offset);
+        grip.position.x-=.045+.13*archery.kick;
+        grip.position.y-=.043+.12*archery.kick;
+        grip.position.z+=.045*archery.kick;
+        grip.position.lerp(offset.set(-width*.5,-.245+sway,-.54),1-smooth(archery.raise*2+archery.kick));
+        grip.rotation.set(-.27,-.49,.34,'YXZ');
+      }else if(!main){
         if(support){
           const anchor=arms[lead].grip;
           grip.position.copy(anchor.position).addScaledVector(offset.copy(axis).applyQuaternion(anchor.quaternion),-.128);
@@ -148,8 +169,8 @@ export function createFirstPerson(scene,asset,ribbon) {
         ry=Math.PI-.3;rx=.1;rz=.1;
         x=width*(1.15-.54*hit);y+=.08*wind+.12*hit;z+=(heavy?.15:.09)*wind-(heavy?.39:.27)*hit-.12*follow;
       } else if(bow){
-        rx=0;ry=1.52;rz=-.21+.2*wind;
-        x*=.79-.52*wind-.4*hit;y+=.14*(wind+hit);z-=(heavy?.23:.155)*wind+.105*hit;
+        rx=-.38;ry=1.23;rz=-.18;
+        x*=.79;
       } else if(staff){
         rx=-.64+(heavy?.68:.25)*wind-.69*hit-.98*follow;
         rz=-.33-.23*wind+.3*hit;
@@ -175,7 +196,7 @@ export function createFirstPerson(scene,asset,ribbon) {
         rz+=-.78*wind+.56*hit+1.72*follow;
         ry+=-.6*wind+.35*hit;
       }
-      if(!support){
+      if(!support&&(!archery||main)){
         x*=1-(shield?.75:.52)*guard;
         y+=.14*guard-.47*drop+recoil+sway;
         if(!shield)rz+=1.33*guard;
@@ -203,6 +224,7 @@ export function createFirstPerson(scene,asset,ribbon) {
   }
   return {root,pose,arms,dispose(){
     root.removeFromParent();
+    bowRig?.dispose();
     for(const g of [...parts,gem])g.dispose();
     for(const m of [cloth,glow,...materials.values()])m.dispose();
     for(const {trail} of arms){trail.mesh.geometry.dispose();trail.mesh.material.dispose();}
