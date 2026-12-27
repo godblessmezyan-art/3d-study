@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { multiplayerPlugin } from './train/multiplayer-server.js';
+import { characterRelease } from '../../scripts/characters/release.mjs';
 
 const root = resolve(import.meta.dirname, 'train');
 export default defineConfig({
@@ -21,7 +22,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [multiplayerPlugin(), {
+  plugins: [multiplayerPlugin(), characterRelease(root), {
     name: 'epub-pagehide',
     // Use the supported lifecycle event for the embedded EPUB manager as well.
     transform(code, id) {

@@ -1,0 +1,62 @@
+{
+  "female-knight": {
+    "title": "银甲女骑士",
+    "author": "Grab3D",
+    "source": "https://grab3d.com/models/characters/female-knight/",
+    "download": "https://grab3d.com/dl/female-knight-rigged/female-knight-rigged.glb",
+    "license": "CC0-1.0",
+    "evidence": "https://grab3d.com/license/",
+    "conversionAllowed": true,
+    "sha256": "7f2d2eb73459e06925ada798b3e0ff779ba93255552d2177c4c5a0fbdd83eb4d"
+  },
+  "armored-knight": {
+    "title": "重装骑士",
+    "author": "Grab3D",
+    "source": "https://grab3d.com/models/characters/armored-knight/",
+    "download": "https://grab3d.com/dl/armored-knight-rigged/armored-knight-rigged.glb",
+    "license": "CC0-1.0",
+    "evidence": "https://grab3d.com/license/",
+    "conversionAllowed": true,
+    "sha256": "5a6073df01941b2e5a98d98b34e2924e5dae75c352eeb45d3fc148692a169b4c"
+  },
+  "druid": {
+    "title": "鹿角德鲁伊",
+    "author": "Grab3D",
+    "source": "https://grab3d.com/models/characters/druid/",
+    "download": "https://grab3d.com/dl/druid-rigged/druid-rigged.glb",
+    "license": "CC0-1.0",
+    "evidence": "https://grab3d.com/license/",
+    "conversionAllowed": true,
+    "sha256": "ced84f803e7bcb23cce5d45f6808ecc64d5e94f6548fbd4925858e2d026aa6dc"
+  },
+  "barbarian": {
+    "title": "蛮战士",
+    "author": "Grab3D",
+    "source": "https://grab3d.com/models/characters/barbarian/",
+    "download": "https://grab3d.com/dl/barbarian-rigged/barbarian-rigged.glb",
+    "license": "CC0-1.0",
+    "evidence": "https://grab3d.com/license/",
+    "conversionAllowed": true,
+    "sha256": "ffd23ef2912ffab6a24e8430a84d4dd4ff8ed0102c676d6fa18bcf57ecc00c20"
+  },
+  "hooded-rogue": {
+    "title": "兜帽游侠",
+    "author": "Grab3D",
+    "source": "https://grab3d.com/models/characters/hooded-rogue/",
+    "download": "https://grab3d.com/dl/hooded-rogue-rigged/hooded-rogue-rigged.glb",
+    "license": "CC0-1.0",
+    "evidence": "https://grab3d.com/license/",
+    "conversionAllowed": true,
+    "sha256": "52d1ca7aa97339873727696818d0aa257027f747a024d4c208feef5c68c8bdb7"
+  },
+  "leather-armor-warrior": {
+    "title": "皮甲战士",
+    "author": "Grab3D",
+    "source": "https://grab3d.com/models/characters/leather-armor-warrior/",
+    "download": "https://grab3d.com/dl/leather-armor-warrior-rigged/leather-armor-warrior-rigged.glb",
+    "license": "CC0-1.0",
+    "evidence": "https://grab3d.com/license/",
+    "conversionAllowed": true,
+    "sha256": "f35915e9252a21f8d9109afd778d4cbdb7bed2ad8424a426d36cef7832afe79a"
+  }
+}

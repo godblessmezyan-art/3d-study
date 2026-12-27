@@ -32,3 +32,9 @@ git-mirror/
 dist-train/
 # Optional personal recording for the train player
 /apps/web/train/assets/snow.mp3
+
+# Character lab belongs outside this checkout. Keep accidental copies private.
+character-lab/
+/apps/web/train/characters/released/*
+!/apps/web/train/characters/released/manifest.json
+/apps/web/train/ecology/models/*.glb
