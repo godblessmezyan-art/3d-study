@@ -58,7 +58,7 @@ async function open(mobile) {
     };
   });
   await localBookFixture(p,address);
-  if(!mobile&&!dragon)await p.route(/\/(?:regalia|titan)(?:-[\w-]+)?\.glb(?:\?|$)/,async route=>{
+  if(!mobile&&!dragon)await p.route(/\/titan(?:-[\w-]+)?\.glb(?:\?|$)/,async route=>{
     if(['fetch','xhr'].includes(route.request().resourceType()))await delayedModels;
     await route.continue();
   });
@@ -100,9 +100,10 @@ try {
     await p.evaluate(()=>journey.life.disembark());
     await wait(p,()=>journey.motion.onFoot && journey.life.me.field);
     // Walk from the landing step via ordinary input. No position or combat
-    // state is injected. Separate the players before enabling body collision.
+    // state is injected. Stop outside the boss detection radius to test
+    // explicit lock-on and asset gating before the boss discovers the party.
     await p.keyboard.down('w');
-    try {await wait(p,x=>journey.motion.location().x>x-11,x);}
+    try {await wait(p,x=>journey.motion.location().x>x-19,x);}
     finally {await p.keyboard.up('w');}
     if(p===b){
       await p.keyboard.down('d');

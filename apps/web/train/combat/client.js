@@ -6,7 +6,7 @@ import {baseCaps,refill,setCaps} from '../vitals.js';
 import {creature} from '../ecology/registry.js';
 import {weaponFor,skill,bowCharge,magazine,fireModes} from './armory.js';
 import {stanceHeight} from './stance.js';
-import {aimScore} from './target.js';
+import {creatureAim,hurtbox} from './target.js';
 import {zone,modes} from './zones.js';
 import {doors,inRange} from '../cabin.js';
 import {lockMouse} from '../desktop/preferences.js';
@@ -61,7 +61,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   const hunting=()=>snapshot?.mode==='hunt';
   const freeFight=()=>snapshot?.mode==='free';
   const walking=motion=>motion.onFoot||!motion.transitioning&&!motion.crossing&&
-    (motion.body.mode==='walk'||motion.body.mode==='field'&&motion.body.armed&&!motion.body.dropping);
+    (motion.body.mode==='walk'||motion.body.mode==='field'&&!motion.body.dropping);
   const positionOf=motion=>motion.body.mode==='walk'?motion.body:motion.location();
   function closedDoor() {
     const {motion,rooms}=world();
@@ -275,12 +275,12 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   const inventory=()=>world().adventure.inventory;
   const clock=()=>training?.now??solo?.now??(snapshot?snapshot.at+(snapshot.paused || !client.connected?0:performance.now()-received):performance.now());
   function aimed(ability){
-    if(!ability?.damage||me?.free||active||!choices.length)return;
+    if(!ability?.damage||active&&!hunting()||!choices.length)return;
     const {motion,wild}=world(),p={...motion.location(),pitch:motion.body.pitch,crouched:motion.body.crouched};
     let best,score=Infinity;
     for(const f of choices){
-      if(f.military||!wild.modelReady(f.species))continue;
-      const n=aimScore(p,f.pose,creature(f.species).radius||0,ability);
+      if(!f.military&&!wild.modelReady(f.species))continue;
+      const n=creatureAim(p,f.pose,creature(f.species)||{radius:.55},ability);
       if(n<score){best=f;score=n;}
     }
     return best;
@@ -290,7 +290,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     if(press?.nock&&action!=='nock')release();
     aim();
     if(!training&&!solo)life.sendState(true);
-    if(!active&&me.drawn&&me.weapon&&choices.length){
+    if((!active||hunting()&&!locked)&&me.drawn&&me.weapon&&choices.length){
       const ability=action==='cast'?resolve(me,spellFor(extra.spell),clock()):skill(weaponFor(me.weapon),action);
       const target=aimed(ability);
       if(target)extra.target=target.id;
@@ -345,13 +345,17 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     if(value)stand();
     else stopInput();
   }
+  function inDanger(){
+    const {wild,motion}=world();
+    return motion.body.mode==='field'&&wild.danger(motion.location());
+  }
   async function startSolo(){
     starting=true;
     try{
       const {expedition}=await import('./expedition.js');
-      if(client.room||training||!world()||!wantsWeapon||!walking(world().motion)||root.inert)return;
+      if(client.room||training||!world()||(!wantsWeapon&&!inDanger())||!walking(world().motion)||root.inert)return;
       solo=expedition(world(),handle,notice);
-      solo.start(inventory().weapon);
+      solo.start(inventory().weapon,wantsWeapon);
     }catch(error){
       console.error(error);
       reset();
@@ -363,7 +367,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     solo?.step();
     if(active||life.rest||life.pending||root.inert||!walking(world().motion)||world().motion.body.mount)return;
     if(!me){
-      if(wantsWeapon&&!starting&&!client.room&&inventory().weapon)void startSolo();
+      if(!starting&&!client.room&&(wantsWeapon&&inventory().weapon||inDanger()))void startSolo();
       return;
     }
     if(!connected()||pendingGear||snapshot.paused||!(snapshot.phase==='peace'||hunting()&&snapshot.phase==='fight')||!me.weapon||me.action||me.ready>snapshot.at)return;
@@ -377,7 +381,8 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     const {motion}=world(),p=positionOf(motion),b=motion.body;
     const dx=p.x-foe.pose.x,dz=p.z-foe.pose.z;
     if(Math.hypot(dx,dz)>.05)b.yaw+=Math.atan2(Math.sin(Math.atan2(dx,dz)-p.yaw),Math.cos(Math.atan2(dx,dz)-p.yaw));
-    b.pitch=first||me.weapon==='bow'?Math.atan2(foe.pose.y-p.y-.48,Math.max(.7,Math.hypot(dx,dz))):
+    const targetY=hunting()?hurtbox(creature(foe.species)||{},foe.pose).y:foe.pose.y-.48;
+    b.pitch=first||me.weapon==='bow'||hunting()?Math.atan2(targetY-p.y,Math.max(.1,Math.hypot(dx,dz))):
       -.16+Math.atan2(foe.pose.y-p.y,Math.hypot(dx,dz)+3);
   }
   function reset() {
@@ -507,7 +512,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       callUntil=0;
       locked=active&&!training&&!me.direct&&me.weapon!=='rifle'&&!(touch&&innerWidth>innerHeight)&&!b.aiming;
       if(active&&!me.direct)wantsWeapon=stow=false;
-      if(!withdrew&&!me.direct&&!prev?.direct)motion.clear();
+      if(!withdrew&&!me.direct&&!prev?.direct&&!hunting()&&previous?.mode!=='hunt')motion.clear();
       if(!training&&inventory().zoom)inventory().use('glass');
       if(!active)refill(b);
     }
@@ -516,12 +521,12 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     b.combatRevision=me.revision;
     b.combat=active;
     if(b.mount && (active||me.drawn||e.phase==='invite'))motion.mount(null);
-    if(active && me.pose && (!was&&!me.direct || prev?.revision!==me.revision || e.paused))motion.restore(me.pose,true);
+    if(active && me.pose && (!was&&!me.direct&&!hunting() || prev?.revision!==me.revision || e.paused))motion.restore(me.pose,true);
     if(hit?.kind==='withdraw') {
       if(withdrew){
         release();
         awaiting=0;
-        call='已离开战斗范围';
+        call='已撤离';
         callUntil=received+1250;
       }
     } else if(hit?.kind==='spell'||hit?.kind==='training') {
@@ -740,7 +745,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       }
       pendingShots.delete(id);
     }
-    b.immobilized=active && (frozen || phase!=='fight' || now<me.rootUntil || ['hit','dodge','down','revive'].includes(me.action?.kind));
+    b.immobilized=active && (frozen || phase!=='fight'&&!(hunting()&&me.health) || now<me.rootUntil || ['hit','dodge','down','revive'].includes(me.action?.kind));
     if(active) {
       Object.assign(b,{health:me.health,stamina:me.stamina,exhausted:me.exhausted,mana:me.mana});
       aim();
@@ -761,18 +766,19 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     const hunt=hunting(),fighting=hunt&&active;
     const position=positionOf(motion);
     choices=[];
-    if(show&&field&&!active&&!waiting){
+    if(show&&field&&(!active||hunt)&&!waiting){
       const targets=hunt?snapshot.targets:null;
-      const soldier=client.connected&&world().war?.nearest(position,targets);
+      const soldiers=client.connected&&world().war?.candidates(position);
       choices=wild.candidates(position,targets);
-      if(soldier)choices.unshift(soldier);
+      if(soldiers)choices.unshift(...soldiers);
     }
     near=choices.find(f=>f.id===selected);
     if(!near){
       selected=null;cycle=[];
-      near=choices.length&&mine.weapon&&aimed(skill(weaponFor(mine.weapon),'attack'))||choices[0];
+      near=hunt&&choices.find(f=>snapshot.targets.some(t=>t.id===f.id&&t.health))||
+        choices.length&&mine.weapon&&aimed(skill(weaponFor(mine.weapon),'attack'))||choices[0];
     }
-    const showHunt=!!near && (!snapshot||phase==='peace'||hunt&&phase==='fight');
+    const showHunt=!!near&&!active && (!snapshot||phase==='peace'||hunt&&phase==='fight');
     const nock=press?.nock;
     battle.frame={mine:nock!==mine?.nock?{...mine,nock}:mine,foe:ally,target:foe,preview:showHunt?near:null,crown:inventory().crown,now,
       at:snapshot?.at,first,result:phase==='result'&&!me.direct,opponent:training?.opponent,
@@ -780,7 +786,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     root.classList.toggle('armed',show);
     if(hud.hidden===show)hud.hidden=!show;
     world().magic.time(now);
-    book.update(show&&field&&!waiting&&phase!=='result',me,snapshot,now,!frozen&&!pendingGear&&battle.weaponsReady&&(phase==='peace'||active&&phase==='fight'),foe);
+    book.update(show&&field&&!waiting&&phase!=='result',me,snapshot,now,!frozen&&!pendingGear&&battle.weaponsReady&&(phase==='peace'||(active||hunt)&&phase==='fight'),foe);
     if(!show)return release();
     const weapon=weaponFor(mine.weapon),a=mine.action,bow=weapon?.key==='bow';
     if(weapon&&weaponLabel!==weapon){
@@ -833,11 +839,11 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     const def=subject?.military?{name:subject.label,rank:'敌对军团'}:creature(subject?.species);
     const inviteOnline=client.connected&&online.paired;
     const waitWeapon=!battle.weaponsReady&&(!!mine?.weapon||invitee);
-    const waitCreature=showHunt&&!near.military&&(hunt?snapshot.targets.some(t=>t.health&&!wild.modelReady(t.species)):!wild.modelReady(near.species));
+    const waitCreature=showHunt&&!near.military&&!wild.modelReady(near.species);
     disable('duel-hunt',waitWeapon||waitCreature);
     disable('duel-invite',inviteOnline&&waitWeapon);
     disable('duel-accept',invitee&&waitWeapon);
-    const free=freeFight(),practice=phase==='peace'&&!!mine.drawn;
+    const free=freeFight(),practice=(phase==='peace'||hunt&&!active&&phase==='fight')&&!!mine.drawn;
     hide('free-row',phase!=='peace'&&!(free&&phase==='fight'));
     hide('duel-free',$('free-row').hidden||!!solo);
     const packRow=active?$('duel-options'):$('free-row'),packButton=$('duel-pack');
@@ -850,7 +856,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     label('duel-free',me?.free?'关闭伤害':'自由对战');
     label('free-status',!mine.weapon?'请选择武器':me?.free?(ally?.free?'双方可造成伤害':'你的攻击有伤害'):
       ally?.free?'你可受伤 · 反击无伤害':showHunt?'瞄准生物直接攻击':solo?(field?'野外可直接攻击生物':'车内可自由出招'):'不会伤害旅伴');
-    hide('duel-door',!((phase==='peace'||free&&phase==='fight')&&closedDoor()));
+    hide('duel-door',!((phase==='peace'||(free||hunt)&&phase==='fight')&&closedDoor()));
     const techKey=$('duel-tech').firstElementChild,keyName=$('duel-door').hidden?'E':'中键';
     if(touch&&techKey.textContent!==keyName)techKey.textContent=keyName;
     const loading=waitWeapon?'正在加载武器模型…':waitCreature?'正在加载生物模型…':'';
@@ -858,7 +864,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     hide('duel-loading',!showLoading);
     label('duel-loading',showLoading?loading:'');
     hide('duel-hunt',!showHunt);
-    if(showHunt)label('duel-hunt',near.military?'迎击':def.animal?(hunt?'加入狩猎':'狩猎'):hunt?'加入讨伐':'讨伐');
+    if(showHunt)label('duel-hunt',near.military?'迎击':def.npc?'交战':def.animal?(hunt?'加入狩猎':'狩猎'):hunt?'加入讨伐':'讨伐');
     hide('duel-rescue',!(fighting&&phase==='fight'&&me.health&&ally?.health===0));
     hide('hunt-status',!fighting);
     hud.classList.toggle('boss',!!(fighting&&def?.rank.includes('首领')));
@@ -870,11 +876,11 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
         foe.state==='block'?'盾防 · 绕后攻击':foe.target===me.id?'正向你进攻':
         def.animal?(foe.state==='flee'?'正在逃跑':def.hover?'空中目标 · 推荐弓箭':'狩猎'):def.rank;
       const remaining=snapshot.targets.filter(t=>t.health).length;
-      label('hunt-status',(remaining>1?'余 '+remaining+'　':'')+cue+
+      label('hunt-status',(me.wanted>now?'卫兵追捕 '+Math.ceil((me.wanted-now)/1000)+'s　':'')+(remaining>1?'余 '+remaining+'　':'')+cue+
         (partner?'　·　旅伴 '+(ally.health||'倒地'):solo?'':'　·　等待旅伴'));
     }
-    label('duel-title',training?'竞技场 · '+training.title:fighting?def.name+(foe.phase===2?' · 狂怒':''):showHunt?def.name+(def.animal?'':' · 危 '+near.danger):active?name+' · '+rule.label:waiting?(invitee?name+' 邀你比武':'等待应战'):(me?.free?'自由对战':solo?'探索':rule?.label||'旅行')+' · '+(weapon?.short||'未装备'));
-    label('duel-distance',free?dist.toFixed(1)+' m':active?dist.toFixed(1)+' m  ·  '+Math.max(0,secs)+' s':showHunt?Math.round(Math.hypot(near.pose.x-position.x,near.pose.z-position.z))+' m':waiting?Math.max(0,secs)+' s':rule?'相距 '+rule.invite+' 米内':cabin?'车厢':'和平');
+    label('duel-title',training?'竞技场 · '+training.title:fighting?def.name+(foe.phase===2?' · 狂怒':''):showHunt?def.name+(def.animal||def.npc?'':' · 危 '+near.danger):active?name+' · '+rule.label:waiting?(invitee?name+' 邀你比武':'等待应战'):(me?.free?'自由对战':solo?'探索':rule?.label||'旅行')+' · '+(weapon?.short||'未装备'));
+    label('duel-distance',free||fighting?dist.toFixed(1)+' m':active?dist.toFixed(1)+' m  ·  '+Math.max(0,secs)+' s':showHunt?Math.round(Math.hypot(near.pose.x-position.x,near.pose.z-position.z))+' m':waiting?Math.max(0,secs)+' s':rule?'相距 '+rule.invite+' 米内':cabin?'车厢':'和平');
     hide('duel-enemy',!active&&!showHunt);
     if(active||showHunt) {
       const target=active?foe:near;
@@ -888,7 +894,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     hide('duel-draw',waiting||active);
     hide('duel-invite',waiting||active||!rule||hunt);
     label('duel-invite',!client.connected||!online.paired?'联机比武':area==='arena'?'邀请竞技':'邀请决斗');
-    hide('duel-lock',active?phase==='result':!showHunt||hunt||choices.length<2);
+    hide('duel-lock',active?phase==='result':!showHunt||choices.length<2);
     hide('duel-yield',!!training||free||!active||phase==='result');
     label('duel-lock',active?(locked?'已锁定':'锁定'):'切换目标');
     label('duel-yield',(performance.now()<confirmUntil?'确认':'')+(hunt?'撤离':'认输'));
@@ -899,7 +905,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       const el=$('duel-'+id),cool=Math.max(mine.ready||0,mine.cd[id]||0,id==='dodge'?mine.rootUntil||0:0)-now;
       // Client interpolation only paints the countdown. Wait for the
       // authoritative recovery frame before accepting another action.
-      const disabled=frozen||waitWeapon||!!pendingGear||!!awaiting||(!practice&&phase!=='fight')||!!mine.action||mine.ready>snapshot?.at||cool>0||joining&&!aimed(skill(weapon,id));
+      const disabled=frozen||waitWeapon||!!pendingGear||!!awaiting||(!practice&&phase!=='fight')||!!mine.action||mine.ready>snapshot?.at||cool>0;
       if(el.disabled!==disabled)el.disabled=disabled;
       const timer=cool>0?(cool/1000).toFixed(1):'';
       if(el.lastElementChild.textContent!==timer)el.lastElementChild.textContent=timer;

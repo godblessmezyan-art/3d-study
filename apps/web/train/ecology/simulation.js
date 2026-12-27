@@ -18,7 +18,9 @@ export function entity(home,world,now,def=creature(home.species)) {
   else if(!world.footing(p)||sanctuary(x,z))return;
   return body(home,p,now,def);
 }
-function body(home,p,now,def) {
+// Every live creature (including a promoted route or a combat unit) owns
+// one authoritative body. The packet is the read-only view of that body.
+export function body(home,p,now,def) {
   const f={id:home.id,home,def,beast:true,peer:{state:p},state:'rest',since:now,updated:now,
     threat:new Map(),credit:new Map(),cycle:0,ready:now,phase:1};
   createVitals(f,{...baseCaps,health:def.hp});
@@ -40,9 +42,9 @@ function packet(f) {
 }
 
 function stepTo(f,from,x,z,world) {
-  if((!f.ambient&&sanctuary(x,z))||Math.hypot(x-f.home.x,z-f.home.z)>42)return;
-  const next=ground(x,z,world.height(x,z));
-  if(Math.abs(next.y-from.y)>.48+range(from,next)*.84||!world.clear(from,next,true))return;
+  if(range({x,z},f.home)>84&&range(from,f.home)<=range({x,z},f.home))return;
+  const next=ground(x,z,world.height(x,z,'field'));
+  if(Math.abs(next.y-from.y)>.48+range(from,next)*.84||!world.clear(from,next,true,'field'))return;
   return next;
 }
 // Spawn points and moving actors can briefly overlap. Always allow separation.
@@ -160,6 +162,7 @@ export function flee(f,threats,speed,dt,world,neighbours=[],radius=7) {
     const next=stepTo(f,p,x,z,world);
     if(!next)continue;
     if(reverse)escape.turnUntil=now+1100;
+    if(p.seat)delete p.seat;
     Object.assign(p,next,{yaw});escape.yaw=yaw;
     set(f,'flee',now);
     return true;
@@ -228,16 +231,25 @@ export function fight(f,now,dt,heroes,pack,world,hit) {
   if(!f.health||now<f.rootUntil)return;
   // A passive animal has no attack rotation. Flyers break their high orbit
   // and descend into bow range, swimmers stay in their own basin.
-  if(def.animal){
-    if(def.hover){
+  if(def.temper==='timid'||def.animal&&!def.skills.length||def.temper==='defend'&&!f.provoked){
+    const threats=heroes.filter(h=>h.health).map(h=>h.peer.state);
+    if(def.hover&&!f.holdAltitude){
       const y=world.height(p.x,p.z,'field')+def.hover;
       p.y+=Math.max(-32*dt,Math.min(32*dt,y-p.y));
       set(f,'migrate',now);
-    }else if(f.routed){
-      set(f,'alert',now);
+    }
+    if(f.routed&&(def.flying||def.aquatic)||def.id==='whale'){
+      // Keep fish in their surveyed basin and birds above the terrain.
+      const q=threats.sort((a,b)=>range(p,a)-range(p,b))[0];
+      if(q&&f.provoked&&now-f.flash<2200){
+        const yaw=angle(q,p),step=dt*(def.aquatic?1.8:4.5);
+        const x=p.x-step*Math.sin(yaw),z=p.z-step*Math.cos(yaw);
+        if(!def.aquatic||world.height(x,z,'field')<=p.y+1.17)Object.assign(p,{x,z,yaw});
+        set(f,'flee',now);
+      }else set(f,def.flying?'migrate':'swim',now);
     }else if(now>=f.ready){
-      const threats=heroes.filter(h=>h.health).map(h=>h.peer.state);
-      if(!flee(f,threats,def.speed,dt,f.terrain||world,pack,def.id==='stag'?13:7))set(f,'alert',now);
+      const panic=f.provoked&&now-f.flash<1800;
+      if(!flee(f,threats,def.speed,dt,f.terrain||world,pack,panic?34:def.id==='stag'?13:7))set(f,'alert',now);
     }
     return;
   }
@@ -259,7 +271,7 @@ export function fight(f,now,dt,heroes,pack,world,hit) {
     f.ready=now+a.recovery*(f.phase===2?.72:1);
     for(const hero of heroes) {
       const b=hero.peer.state,d=range(a,b);
-      if(!hero.health||d>a.radius||!world.clear(p,b))continue;
+      if(!hero.health||d>a.radius||Math.abs(p.y-b.y)>5||!world.clear(p,b,false,'field'))continue;
       if(a.cos!=null && Math.cos(angle(a,b)-a.yaw)<a.cos)continue;
       hit(f,hero,{...a,push:a.heavy?.92:.28,damage:Math.round(a.damage*(f.phase===2?1.22:1))},p);
     }
@@ -279,7 +291,7 @@ export function fight(f,now,dt,heroes,pack,world,hit) {
   if(def.temper==='counter' && f.state!=='block' && !f.counter && d<=ability.range) {
     set(f,'block',now);f.ready=now+1650;return;
   }
-  if(d<=ability.range && world.clear(p,q)) {
+  if(d<=ability.range && Math.abs(p.y-q.y)<=5 && world.clear(p,q,false,'field')) {
     f.counter=false;f.cycle++;
     warn(f,ability,target,now);
     return;
@@ -294,7 +306,14 @@ export function fight(f,now,dt,heroes,pack,world,hit) {
 }
 
 export function createEcology(world,fallen=new Map()) {
-  const live=new Map(),loaded=new Map();
+  const live=new Map(),loaded=new Map(),wounds=new Map();
+  // Retain wounds across streaming, day/night and explicit withdrawal.
+  // Only life and expiry are retained, never a whole unloaded simulation.
+  function restore(f){
+    const w=f&&wounds.get(f.id);
+    if(w)f.health=Math.min(f.health,w.health);
+    return f;
+  }
   let night,pack=[],nextSurvey=0,queue=[],turn=0,watch=[],region='';
   function refresh(now) {
     const cells=new Map();
@@ -306,6 +325,7 @@ export function createEcology(world,fallen=new Map()) {
       }
     }
     for(const [key,entry] of loaded)if(!cells.has(key)||now>=entry.until)loaded.delete(key);
+    for(const [id,w] of wounds)if(now>=w.until&&!pack.some(f=>f.id===id))wounds.delete(id);
     for(const [key,time] of fallen)if(now>=time)fallen.delete(key);
     for(const [id,f] of live) {
       if(pack.includes(f))continue;
@@ -333,7 +353,7 @@ export function createEcology(world,fallen=new Map()) {
         if(!home.fixed&&!home.landmark && live.size>=limit-6)continue;
         if(!watch.some(p=>range(p,home)<(home.species==='whale'?250:home.fixed?160:105) &&
           (p.mode==='field'||home.species==='whale'||p.landed||home.fixed||home.landmark)))continue;
-        const f=entity(home,world,now);
+        const f=restore(entity(home,world,now));
         if(f)live.set(f.id,f);
       }
     }
@@ -347,23 +367,57 @@ export function createEcology(world,fallen=new Map()) {
       if(!night&&f.home.nocturnal)live.delete(f.id);
     }
     if(hit)for(const f of pack) {
+      if(!f.health)continue;
+      const nearby=heroes.filter(h=>h.health&&range(h.peer.state,f.peer.state)<48&&
+        (!f.def.npc||f.threat.has(h.id)));
+      if(!f.warning&&now-f.updated<160&&!nearby.some(h=>range(h.peer.state,f.peer.state)<32))continue;
       const dt=Math.min(.18,(now-f.updated)/1000);f.updated=now;
-      fight(f,now,dt,heroes,pack,world,hit);
+      if(!nearby.length||!f.def.animal&&range(f.peer.state,f.home)>78&&f.state!=='flee'){
+        f.warning=null;f.target=null;
+        if(f.health&&!f.routed){
+          set(f,'return',now);
+          if(range(f.peer.state,f.home)>1)steer(f,f.home,f.def.speed,dt,world,pack);
+        }
+        continue;
+      }
+      fight(f,now,dt,nearby,pack,world,hit);
     }
   }
-  function start(target,hero,now) {
-    pack=target.military||target.def.animal?[target]:[...live.values()].filter(f=>f.health && f.home.pack===target.home.pack);
-    for(const f of pack) {
-      if(f.def.animal)f.anchor={x:f.peer.state.x,z:f.peer.state.z};
-      f.threat.set(hero.id,4);f.ready=now+850;f.updated=now;f.cycle=0;
-      set(f,'alert',now);
+  function start(target,hero,now,assist=false) {
+    const recruits=[target];
+    if(!target.military&&!target.def.animal&&!target.def.npc){
+      for(const f of live.values())if(f!==target&&f.health&&
+        (f.home.pack===target.home.pack||f.def===target.def&&f.def.pack>1&&range(f.peer.state,target.peer.state)<16))recruits.push(f);
     }
+    for(const f of recruits){
+      if(!pack.includes(f)){
+        restore(f);
+        pack.push(f);
+        if(f.def.animal)f.anchor={x:f.peer.state.x,z:f.peer.state.z};
+        f.ready=now+850;f.updated=now;f.cycle=0;
+        set(f,'alert',now);
+      }
+      if(assist)f.provoked=true;
+      if(!f.def.npc||assist)f.threat.set(hero.id,4);
+    }
+  }
+  function danger(p){
+    for(const f of live.values())if(f.health&&!f.def.animal&&!pack.includes(f)&&
+      range(f.peer.state,p)<(f.def.temper==='range'?16:12)&&Math.abs(f.peer.state.y-p.y)<5&&
+      world.clear(p,f.peer.state,false,'field'))return f;
   }
   function damage(f,hero,points,now,guard) {
     const id=hero.id;
     f.flash=now;
     if(points>0)f.credit.set(id,(f.credit.get(id)||0)+points);
-    for(const ally of pack)ally.threat.set(id,(ally.threat.get(id)||0)+points*(ally===f?1:.45));
+    f.provoked=true;
+    for(const ally of pack)if(ally===f||ally.home.pack===f.home.pack||ally.def===f.def&&range(ally.peer.state,f.peer.state)<18){
+      ally.threat.set(id,(ally.threat.get(id)||0)+points*(ally===f?1:.45));
+    }
+    if(!f.military&&points){
+      if(f.health)wounds.set(f.id,{health:f.health,until:now+f.def.respawn});
+      else wounds.delete(f.id);
+    }
     if(guard){f.counter=true;f.ready=now;set(f,'chase',now);}
     if(!f.health) {
       set(f,'dead',now);f.warning=null;
@@ -371,19 +425,35 @@ export function createEcology(world,fallen=new Map()) {
       if(!f.military)fallen.set(f.id,now+f.def.respawn);
       return;
     }
-    if(!guard && !f.warning && (f.def.rank==='敌对'||f.def.animal)) {
+    if(!guard && !f.warning && (f.def.rank==='敌对'||f.def.animal||f.def.npc)) {
       set(f,'hit',now);f.ready=Math.max(f.ready,now+210);
     }
   }
+  function retire(f,now){
+    if(!f.health)return;
+    f.anchor=null;f.provoked=f.holdAltitude=false;
+    f.aura=null;f.rootUntil=0;f.updated=now;f.warning=null;f.target=null;f.counter=false;
+    f.threat.clear();set(f,'return',now);
+  }
   function stop(now) {
-    for(const f of pack)if(f.health){
-      f.anchor=null;
-      f.aura=null;f.rootUntil=0;if(!f.military)f.health=f.def.hp;f.updated=now;f.warning=null;f.phase=1;f.target=null;f.counter=false;
-      f.threat.clear();f.credit.clear();set(f,'return',now);
-    }
+    for(const f of pack)retire(f,now);
     pack=[];
   }
-  return {update,start,stop,damage,get:id=>live.get(id),get pack(){return pack;},
+  function prune(now,heroes){
+    pack=pack.filter(f=>{
+      if(!f.health)return now-f.since<3800;
+      if(f.def.guard&&f.provoked&&!f.threat.size){
+        retire(f,now);
+        return false;
+      }
+      if(heroes.some(h=>range(f.peer.state,h.peer.state)<52)){f.lost=null;return true;}
+      f.lost??=now;
+      if(now-f.lost<5500)return true;
+      retire(f,now);
+      return false;
+    });
+  }
+  return {update,start,stop,damage,danger,prune,restore,wounds,get:id=>live.get(id),get pack(){return pack;},
     list:()=>[...live.values()].map(packet),packet,
     stats:()=>({active:live.size,cells:loaded.size,cooldowns:fallen.size})};
 }

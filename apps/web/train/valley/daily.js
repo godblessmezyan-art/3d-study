@@ -36,7 +36,10 @@ export const counters=[...stalls.map(p=>({...p,owner:'town'})),...structures.fil
   const east=p.owner==='city',side=Math.sign((east?city:town).z-p.z);
   const [job,text]=goods[east?4+i%4:i];
   const name=['露卡','麦林','缇娜','托马','艾妲','伊芙','贝伦','佩洛','玛拉','塔娜','文森','维克'][i];
-  return {...address('counter/'+p.id,p.x,p.z),owner:p.owner,x:p.x,z:p.z-side*.24,
+  // The north-west stall overlaps the guild corner. Keep the original
+  // interaction point and ID, but stand on the clear end of the counter.
+  const x=i===0?p.x+.8:p.x;
+  return {...address('counter/'+p.id,p.x,p.z),owner:p.owner,x,z:p.z-side*.24,
     front:[p.x,p.z+side*(east?2.73:1.98)],yaw:side<0?pi:0,side,
     line:job+name+' · '+text,role:'vendor',vendor:true};
 });

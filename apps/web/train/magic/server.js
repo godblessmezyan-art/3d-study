@@ -75,7 +75,6 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
       if(s.id==='recall'&&!anchor(f))return '请先刻下锚点';
       if(['soar','bridge'].includes(s.id)&&zone(p)==='safe')return '请到野外开阔地带';
     }
-    if(s.damage&&mode()==='free'&&zone(p)==='safe')return '安全区不能用魔法对战';
   }
   function release(f,s) {
     const p=f.peer.state,now=clock();
@@ -95,7 +94,7 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
       if(s.charge)f.mana=Math.min(f.caps.mana,f.mana+s.charge);
       if(s.heal) {
         const friends=(mode()==='hunt'?group():[f]).filter(g=>dist(p,g.peer.state)<=s.range&&
-          (g===f||world.clear(p,g.peer.state))).sort((a,b)=>healthRatio(a)-healthRatio(b));
+          (g===f||world.clear(p,g.peer.state,false,'field'))).sort((a,b)=>healthRatio(a)-healthRatio(b));
         const down=friends.find(g=>!g.health);
         if(s.revive&&down) {
           reset(down);down.health=Math.round(down.caps.health*s.revive/100);animate(down,'revive',720);f.rescued=true;
@@ -119,9 +118,9 @@ export function createSorcery({room,world,roster,group,relocate,animate,reset,pu
     if(!amount)return;
     for(let step=Math.abs(amount);step>.1;step-=.3){
       const k=step*Math.sign(amount)/d,x=p.x+k*(p.x-a.x),z=p.z+k*(p.z-a.z);
-      const next={...p,x,z,y:world.height(x,z)};
+      const next={...p,x,z,y:world.height(x,z,'field')};
       if(target.def.animal&&(dist(next,target.home)>fleeRadius||target.anchor&&dist(next,target.anchor)>fleeRadius))continue;
-      if(dist(next,target.home)>36||!world.clear(p,next,true))continue;
+      if(!world.clear(p,next,true,'field'))continue;
       Object.assign(p,next);
       target.path=null;
       break;

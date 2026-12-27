@@ -62,10 +62,14 @@ for(const [id,name,model,temper,hp,speed,pack,item,attack] of frontier){
 // The survey, shoal and pasture routines own placement. Rendering a creature
 // as part of a batch does not change its identity or combat rules.
 function animals(render,rows,extra={}){
-  for(const [id,name,hp,radius,marker,speed,hover] of rows)
-    register({id,name,hp,radius,marker,speed:speed??0,hover,render,animal:true,rank:'动物',
+  for(const [id,name,hp,radius,marker,speed,hover] of rows){
+    const fights=id==='bear'||id==='boar';
+    register({id,name,hp,radius,marker,speed:speed??0,hover,render,animal:true,rank:fights?'中立':'动物',
+      temper:fights?'defend':'timid',
+      skills:fights?[skill(id==='bear'?'挥爪':'冲撞','arc',2.6,3,id==='bear'?18:10,760,1460,{cos:.05})]:[],
       model:render==='rig'?(id==='spirit'?'stag':id):undefined,
       habitat:p=>p.dawn,...extra});
+  }
 }
 animals('rig',[
   ['deer','林鹿',30,.55,2,4.8],['spirit','灵鹿',65,.65,2.7,5.6],
@@ -94,3 +98,18 @@ animals('pasture',[
   ['leviathan','巡天巨鲸',1200,6,9,0,5.5],['wyvern','赤翼飞龙',420,3.5,6,0,3],
   ['sunfalcon','日隼',120,1.6,4,0,1.6]
 ],{flying:true});
+
+// Residents keep the same IDs as their daily routes. Hurting one has
+// consequences, but never grants money or a hunting commission.
+for(const [id,name,hp,model] of [
+  ['resident','居民',42],['merchant','商人',48],['worker','农夫与工人',46],
+  ['guest','酒馆客人',38],['traveler','旅人',44],['hunter','猎人',64],
+  ['watch','城镇卫兵',115],['patrol','巡逻骑士',125,'knight'],
+  ['swordsman','流浪剑士',88,'rogue_hooded']
+]){
+  const guard=id==='watch'||id==='patrol',armed=guard||id==='hunter'||id==='swordsman';
+  register({id,name,hp,model,npc:true,guard,radius:.52,marker:2.15,speed:guard?5.2:3.6,
+    rank:guard?'卫兵':'中立',temper:armed?'defend':'timid',render:model?'rig':'resident',
+    respawn:90000,habitat:()=>false,
+    skills:armed?[skill(guard?'缉捕':'还击','arc',3,3.4,guard?15:10,720,1350,{cos:.1})]:[]});
+}

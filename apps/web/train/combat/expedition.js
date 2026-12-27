@@ -23,13 +23,14 @@ export function expedition(world,handle,notice) {
     const error=sim.intent(player,message);
     if(error)notice(error);
   }
-  function start(weapon){
+  function start(weapon,draw=true){
     sim.join(player);
     starting=false;
-    send({seq:1,match:0,action:weapon==='sword'?'draw':'equip',weapon});
+    if(!draw&&weapon==='sword')handle(state);
+    else send({seq:1,match:0,action:weapon==='sword'?'draw':'equip',weapon,stowed:!draw});
   }
   function step(){
-    if(state.fighters[0].drawn||state.phase!=='peace')move();
+    move();
     sim.advance(performance.now());
   }
   return {id:player.id,start,send,step,get now(){return sim.time();},

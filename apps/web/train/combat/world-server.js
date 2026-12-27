@@ -4,7 +4,7 @@ import {surface} from '../airspace.js';
 import {caves,SIZE,WATER} from '../land.js';
 import {generate} from '../terrain-worker.js';
 import {occupied} from '../adventure/ledger.js';
-import {settlementsBlock,coachBlocks,vegetation,vegetationBlocks} from './collision.js';
+import {aboveCounter,settlementsBlock,coachBlocks,vegetation,vegetationBlocks} from './collision.js';
 import {zone} from './zones.js';
 import {reserved} from './grounds.js';
 import {denClearing} from '../ecology/sites.js';
@@ -16,14 +16,14 @@ import {layoutCity,cityBlocked} from '../city-plan.js';
 // Use the same padded, rotated walls as the walking collision test. The
 // capitals are several kilometres apart, so only the nearest can overlap.
 const districts=new Map();
-function urbanObstacle(x,z) {
+function urbanObstacle(x,z,overCounter) {
   const s=closest(x,z),dx=x-s.x,dz=z-s.z;
   if(Math.abs(dx)>600||Math.abs(dz)>600)return false;
   if(!districts.has(s.id)) {
     if(districts.size>=8)districts.delete(districts.keys().next().value);
     districts.set(s.id,layoutCity(s));
   }
-  return cityBlocked(districts.get(s.id),dx,dz);
+  return cityBlocked(districts.get(s.id),dx,dz,0,overCounter);
 }
 
 // Keep only collision circles, shared by all rooms. Never trust client chunk
@@ -57,23 +57,26 @@ export function battlefield(room,sceneBlocked) {
     }
     return Math.max(surface(x,z),bridgeFloor(room.magic||[],x,z))+1.65;
   }
-  function blocked(x,z,y,space) {
-    if(sceneBlocked)return sceneBlocked(x,z);
+  function blocked(x,z,y,space,ray=false) {
+    if(sceneBlocked)return sceneBlocked(x,z,ray?y:undefined);
     const t=room.flight;
     if(t && Math.abs(y-t.y)<4.5) {
       const dx=x-t.x,dz=z-t.z,c=Math.cos(t.yaw),s=Math.sin(t.yaw);
       if(coachBlocks(dx*c-dz*s,dx*s+dz*c))return true;
     }
+    const overCounter=ray&&aboveCounter(x,z,y);
     if(space==='field') {
       for(const gate of gates) {
+        const {lot}=gate.room;
+        if(Math.abs(x-lot.x)>24||Math.abs(z-lot.z)>24)continue;
         gate.open=!!room.cabin?.entrances?.[gate.room.key];
         gate.step(0,true);
-        const wall=gate.blocked(x,z);
+        const wall=gate.blocked(x,z,ray?y:undefined,room.combat?.atWork?.(gate.room.host.id));
         if(wall!==undefined)return wall;
       }
-      if(urbanObstacle(x,z))return true;
+      if(urbanObstacle(x,z,overCounter))return true;
     }
-    return storyBlocked(x,z)||settlementsBlock(x,z)||occupied(x,z)||caves.blocked(x,z,0)||forest(x,z);
+    return storyBlocked(x,z)||settlementsBlock(x,z,0,overCounter)||occupied(x,z)||caves.blocked(x,z,0)||forest(x,z);
   }
   function footing(p,space) {
     if(space) {
@@ -87,16 +90,23 @@ export function battlefield(room,sceneBlocked) {
   }
   function clear(a,b,walking=false,space) {
     const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.14));
+    let prior=walking&&space==='field'?height(a.x,a.z,space):0;
     for(let i=1;i<=steps;i++) {
       const t=i/steps,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,y=a.y+(b.y-a.y)*t;
       if(space==='walk') {
         if(!cabinClear(x,z,room.cabin?.fixtures,walking))return false;
         continue;
       }
-      if(blocked(x,z,y,space) || (!space&&zone({x,z,mode:'field',grounded:true})==='safe'))return false;
+      if(blocked(x,z,y,space,!walking) || (!space&&zone({x,z,mode:'field',grounded:true})==='safe'))return false;
       if(space==='field') {
         const floor=height(x,z,space);
-        if(walking?Math.abs(floor-y)>.48:floor>=y+1.05)return false;
+        // Walk the actual floor, not the chord between two network samples.
+        // A shore, staircase or crest can differ substantially from the chord.
+        if(walking){
+          const rise=floor-prior;
+          if(rise>.38||rise< -1.34)return false;
+          prior=floor;
+        }else if(floor>=y+1.62 && (floor>WATER+.44||surface(x,z)>=y))return false;
         continue;
       }
       const h=height(x,z)-1.65;

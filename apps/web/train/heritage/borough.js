@@ -175,7 +175,7 @@ const blooms=[0xffae21,0xe63557,0xffedd6,0x985bee];
 function stall(booth,frame,block,far) {
   const {x,z,a,j,sector}=booth,at=frame(x,z,a);
   const paint=dyes[(sector+j)%4];
-  block(x,z,1.78,3.24,a);
+  block(x,z,1.78,3.24,a,true);
   at(far?'hip':'awning',paint,0,3.17,0,7.13,1.29,4.45,PI/2);
   at('board',oak,1.16,.59,0,1,.97,6.29);
   if(far) return;

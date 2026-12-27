@@ -158,14 +158,14 @@ export function shape(x,z,h) {
   return h;
 }
 
-export function blocked(x,z,margin=0) {
+export function blocked(x,z,margin=0,overCounter=false) {
   const lakeX=x-lotus.x,lakeZ=z-lotus.z;
   if(Math.abs(lakeZ)>2 && Math.abs(Math.hypot(lakeX,lakeZ)-8.4)<1.18+margin) return true;
   if(!near(x,z)) return false;
   const u=Math.abs(x-city.x),v=Math.abs(z-city.z);
   if(u<75+margin && v<63+margin) {
     if((Math.abs(u-69)<2.3+margin && v>3.55-margin)||(Math.abs(v-57)<2.3+margin && u>3.55-margin)) return true;
-    if(Math.hypot(u-69,v-57)<4.6+margin || Math.abs(v-9)<1.98+margin &&
+    if(Math.hypot(u-69,v-57)<4.6+margin || !overCounter && Math.abs(v-9)<1.98+margin &&
         (Math.abs(u-10)<2.8+margin || Math.abs(u-17)<2.8+margin)) return true;
     if(Math.abs(v-5)<.55+margin && (Math.abs(u-23)<.55+margin || Math.abs(u-52)<.55+margin)) return true;
   }

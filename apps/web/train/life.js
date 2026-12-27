@@ -4,8 +4,9 @@ import { site, SCALE, PROVINCE, randomAt } from './atlas.js';
 import { foil, whaleSkin } from './wildlife/whale.js';
 import { sunfalcon } from './wildlife/falcon.js';
 import { createFlora } from './flora.js';
-import { bazaar, planFor, processionalWalk, royalTrees } from './heritage/plan.js';
-import { routines } from './heritage/routines.js';
+import { royalTrees } from './heritage/plan.js';
+import {capitalPose,citizen,dayRoutes,nightRoutes} from './ecology/people.js';
+import {nightAt} from './ecology/frontier.js';
 import { riseAt } from './heritage/hill.js';
 import { createIslands } from './levitation.js';
 import {surface} from './airspace.js';
@@ -385,14 +386,6 @@ function contactShadows(root,capacity) {
   root.add(dark);
   return dark;
 }
-function paving(kind,x,z) {
-  if(Math.hypot(x-172,z)<27.4) return .275;
-  if(x>24.5 && x<169.5 && Math.abs(z)<6) return .235;
-  const r=Math.hypot(x,z);
-  if(![1,3,5].includes(kind) && [46,67,88,109].some(a=>Math.abs(r-a)<a*.033)) return .152;
-  if(Math.min(Math.abs(x),Math.abs(z))<5 && r>33 && r<143) return .12;
-  return 0;
-}
 function figures(root,coat,coarse,capacity) {
   const a=artist(true), b=artist(true);
   if(!coarse) outfit(a,b,coat);
@@ -463,8 +456,8 @@ const marketLines=[
 ];
 function residents(kind,additional) {
   const root=new T.Group(), coat=robes[kind];
-  const day=kind===0?routines(planFor(site(0,0))):[], evening=day.filter(r=>r.late);
-  const capacity=32+day.length+additional;
+  const day=kind===0?dayRoutes:[], evening=nightRoutes;
+  const capacity=32+day.length+additional+24;
   const detail=figures(root,coat,false,capacity), distant=figures(root,coat,true,capacity);
   const shadow=contactShadows(root,capacity), all=[...detail,...distant,shadow];
   const hands=kind===0 && additional?gestures(root,artist,instances,upload):null;
@@ -473,7 +466,7 @@ function residents(kind,additional) {
   const person=new T.Object3D(),tmp=new T.Object3D();
   const lines=['钟楼上能看到整条金色河谷。','我们用凝结的云露为浮岛补水。','世界树的种子会跟着季风远行。','等星星出来，抬头看看北方。','水比黄金贵，沿绿洲走才不会迷路。','小心山口，入夜后常有龙群经过。','满潮时，鲸群会在港外换气。','别忘了回望遗迹，巨像还守着旧城。'];
   const people=[];
-  return {root,people,update(s,t,night,low,visible,populated,visitors) {
+  return {root,people,update(s,t,night,low,visible,populated,visitors,wild) {
     const count=populated?(night>.6?10:32):0;
     const royal=s.id==='0,0';
     const schedule=populated && royal?(night>.6?evening:day):[];
@@ -482,29 +475,23 @@ function residents(kind,additional) {
     people.length=0;
     for(let j=0;j<count+schedule.length;j++){
       const route=j<count?null:schedule[j-count], i=route?.index??j;
-      const u=t*.086+i*5.18, r=i<6?0:49+Math.floor(i%4)*21;
-      const x=i<6?162-i*4+sin(u)*5:r*cos(u*.5), z=i<6?((i%2?-1:1)*(6+i*.73)):r*sin(u*.5);
-      // Reuse six daytime residents and the same instanced animation
-      // batches. The public interaction point follows each visible figure.
-      const vendor=royal && !route && i>=10 && i%4===2 ? bazaar[(i-10)/4] : null;
-      const [px,pz,py,yaw,step,stride]=route?route.pose(t):vendor?
-        [vendor.x-1.17,vendor.z-vendor.side*.27,0,
-          (vendor.side>0?pi:0)+.23*sin(t*.68+i),0,0]:
-        kind===0 && i>=6 ? processionalWalk(i,t,royal) :
-        [i===0?175:x,i===0?-8:z,paving(kind,i===0?175:x,i===0?-8:z)];
-      const lift=vendor?vendor.bed+.12:royal?riseAt(px,pz):0;
+      const {px,pz,py,yaw,step,stride,lift,vendor}=capitalPose(s,t,i,route);
       const line=route?(night>.6?route.nightLine:route.line):vendor?marketLines[(i-10)/4]:
         royal && i===0?'欢迎来到曙光王都。打开航图可以找到王宫和各处集市。':i%3===1?s.lore:lines[kind];
-      people.push({x:px+s.x,z:pz+s.z,y:s.y+lift,line,vendor:!!vendor || route?.role==='vendor'});
+      const person={id:s.id+'/'+i,x:px+s.x,z:pz+s.z,y:s.y+lift+py,yaw,line,
+        role:route?.role??(i===1?'guard':undefined),vendor:!!vendor || route?.role==='vendor'};
+      if(wild?.resident?.(citizen(person)))continue;
+      people.push(person);
       const walking=royal && i>=6 && !vendor && stride>0;
       const swing=walking?sin(step)*stride:vendor||route||i===0?0:sin(t*4.7+i);
       const reach=route?(low?11:Math.hypot(px-172,pz)<30?14:27):vendor?(low?12:22):low?23:41;
       const limit=route?(low?54:92):low?165:275;
-      place(i,px,pz,lift,py,yaw??(i===0?0:i<6?Math.sign(cos(u))*pi/2:-u*.5),
+      place(i,px,pz,lift,py,yaw,
         step,stride,walking,swing,reach,limit,vendor?'vendor':route?.role);
     }
     for(const v of visitors) {
-      people.push(v);
+      if(!v.fighting&&wild?.resident?.(citizen(v)))continue;
+      if(!v.fighting)people.push(v);
       place(v.index,v.x-s.x,v.z-s.z,v.y-s.y,0,v.yaw,v.step,v.stride,v.stride>0,
         sin(v.step)*v.stride,low?11:25,v.pushing||v.escort?(low?117:221):low?66:124,v.role,v);
     }
@@ -528,7 +515,7 @@ function residents(kind,additional) {
         else person.scale.set(breadth,stature,breadth);
       }
       person.position.set(px,py+lift,pz);
-      person.rotation.y=yaw;
+      person.rotation.set(0,yaw,visitor?.recoil||0,'YXZ');
       person.updateMatrix();
       torso.setMatrixAt(upper,posed?hands.draw(visitor,person):person.matrix);
       if(posed && visitor.seat)return;
@@ -703,16 +690,16 @@ export function createLife(scene,network,adventure,rooms) {
       const populated=len<(s.id==='0,0'?402:330);
       if(daily) {
         localHour=hour;elapsed=freightTime;
-        local=daily.sample(hour,time,x,z,230,freightTime);
-        workday(local,hour,time,x,z,rooms?.room,animalTime);
+        local=daily.sample(hour,animalTime,x,z,230,wild?.online?animalTime:freightTime);
+        workday(local,hour,animalTime,x,z,rooms?.room,animalTime);
         if(wild && local.sheep.length)local.sheep=local.sheep.flatMap(p=>{
           const animal=wild.animal('pasture/'+p.id);
           if(!animal)return p;
           if(!animal.health)return [];
           return {...p,...animal.pose,y:animal.pose.y-1.65,walk:0,graze:0,rest:0,recoil:recoil(animal,animalTime)};
         });
-        if(s.id==='0,0')countryLife(local.people,x,z,hour,time);
-        local.people.push(...visitors);
+        if(s.id==='0,0')countryLife(local.people,x,z,hour,animalTime);
+        local.people.push(...visitors,...(wild?.combatResidents||[]));
         if(!sheep && local.sheep.length)sheep=createFlock(root,artist,instances,upload,contactShadows);
         sheep?.(local.sheep,visible,ox,oz,low);
         freight(local.carts,visible,ox,oz,hour,low,scene.userData.terrain?.marches==='ready');
@@ -727,7 +714,7 @@ export function createLife(scene,network,adventure,rooms) {
       if(occupied){
         const town=towns.get(s.kind);
         town.root.visible=true;town.root.position.set(dx,s.y,dz);
-        town.update(s,time,night,low,visible,populated,local.people);crowd=town.people;
+        town.update(s,animalTime,wild?Number(nightAt(hour)):night,low,visible,populated,local.people,wild);crowd=town.people;
       }
       traffic(s,ox,oz,time,low);
     },

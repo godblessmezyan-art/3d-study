@@ -9,9 +9,17 @@ import {arenaBlocked} from './grounds.js';
 import {surface} from '../airspace.js';
 
 import {outpostWall} from '../war/outposts.js';
-export function settlementsBlock(x,z,margin=0) {
-  return outpostWall(x,z,margin)||campusWall(x,z,margin)||arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin)||obstructed(x,z,margin)||
-    valley(x,z,margin)||(deck(x,z)===null && mere(x,z))||frost(x,z);
+// Only the open band between the counter and its awning admits a ray.
+// Footsteps, projectiles below the board and solid buildings stay blocked.
+export function aboveCounter(x,z,rayY){
+  if(rayY==null)return false;
+  const height=rayY-surface(x,z);
+  return height>1.03&&height<2.75;
+}
+
+export function settlementsBlock(x,z,margin=0,overCounter=false) {
+  return outpostWall(x,z,margin)||campusWall(x,z,margin)||arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin,overCounter)||obstructed(x,z,margin)||
+    valley(x,z,margin,overCounter)||(deck(x,z)===null && mere(x,z))||frost(x,z);
 }
 
 export function coachBlocks(x,z) {

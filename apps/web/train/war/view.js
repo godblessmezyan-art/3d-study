@@ -2,7 +2,8 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import url from './legions.glb?url';
-import {posts,range,nations,sites} from './atlas.js';
+import {posts,range,nations,occupiedTowns as towns,sentries} from './atlas.js';
+import {citizen} from '../ecology/people.js';
 import {surface} from '../airspace.js';
 
 function silhouette(){
@@ -14,7 +15,6 @@ function silhouette(){
   return g;
 }
 const gold=new T.Color(3,1.7,.6),arcane=new T.Color(1,2,4);
-const towns=sites.filter(t=>['聚落','山地聚落','地方城市','村庄','集镇','次级城市'].includes(t.kind));
 function material(clock,flag) {
   const mat=new T.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.61,side:flag?T.DoubleSide:T.FrontSide});
   mat.customProgramCacheKey=()=>flag?'warFlag':'warUniform';
@@ -96,13 +96,15 @@ export function createWarView(scene,audio,options) {
     b.position.set(p.x+1.05,y+4.02,p.z+.21);
   }
   const view={frame:null,me:null,units:[],
+    candidates(p){
+      if(!loaded)return [];
+      return view.units.filter(f=>f.health&&range(p,f.pose)<30).sort((a,b)=>range(p,a.pose)-range(p,b.pose));
+    },
     nearest(p,targets){
-      if(!loaded||view.me?.peace||view.me?.side==null||view.frame?.war?.phase!=='争夺')return;
-      return view.units.filter(f=>f.health&&f.nation!==view.me.side&&range(p,f.pose)<30&&
-        (!targets||targets.some(g=>g.id===f.id))).sort((a,b)=>range(p,a.pose)-range(p,b.pose))[0];
+      return view.candidates(p).find(f=>!targets||targets.some(t=>t.id===f.id));
     },
     stats:()=>({loaded,active,detail,pools:batches.size}),
-    draw(dt,time,p,camera,ox,oz,low){
+    draw(dt,time,p,camera,ox,oz,low,wild){
       frameTime+=.045*(dt-frameTime);
       const nearby=posts.filter(q=>range(p,q)<260),s=view.frame;
       const occupied=s?towns.filter(t=>s.lands[t.post].owner!==0&&Math.abs(t.x-p.x)<90&&Math.abs(t.z-p.z)<90):[];
@@ -118,19 +120,16 @@ export function createWarView(scene,audio,options) {
       for(const q of occupied){
         const n=s.lands[q.post].owner;
         flag(i++,n,q);
-        put('knight',n,q.x+1.2,surface(q.x+1.2,q.z),q.z,Math.PI);
+      }
+      for(const v of sentries(p,wild?.animalTime??time,s)){
+        const y=surface(v.x,v.z);
+        if(wild?.resident(citizen({...v,y,role:'guard'})))continue;
+        put(range(p,v)>65?'far':v.model,v.nation,v.x,y,v.z,v.yaw);
       }
       for(const q of nearby){
         const l=s?.lands[q.id],n=l?.owner??q.home;
         flag(i++,n,q);
         if(q.model)put(q.model,n,q.x,surface(q.x,q.z-13),q.z-13);
-        if(range(p,q)<160&&q.id!==s?.war?.post){
-          const count=Math.min(fast?5:3,Math.ceil((l?.guard??18)/9));
-          for(let k=0;k<count;k++){
-            const a=time*.39+k*Math.PI*2/count,x=q.x+Math.cos(a)*4,z=q.z+Math.sin(a)*3;
-            put(range(p,q)>65?'far':k?'soldier':'knight',n,x,surface(x,z),z,Math.PI-a);
-          }
-        }
         if(range(p,q)<205&&(q.model==='port'||q.id===s?.war?.post)){
           const a=clock.value*.23;
           put('cutter',n,q.x+Math.sin(a)*32,surface(q.x,q.z)+26+Math.sin(a*2)*2,q.z+Math.cos(a)*32,a-Math.PI/2);
@@ -152,7 +151,7 @@ export function createWarView(scene,audio,options) {
         if(d<58)put('shade',0,f.x,f.y-1.614,f.z);
         const attack=u.state==='attack',move=['patrol','chase','return'].includes(u.state);
         const phase=clock.value*10+active++;
-        const swing=attack?-.3:u.state==='warn'?.15:0;
+        const swing=u.state==='hit'?.24:attack?-.3:u.state==='warn'?.15:0;
         put(high?u.model:'far',u.nation,f.x,f.y-1.65+(move?.047*Math.abs(Math.sin(phase)):0),f.z,f.yaw,u.health?swing:1.42);
         if(attack&&f.prev!=='attack')f.cast=time;
         if(u.flash&&f.flash!==u.flash&&d<52){

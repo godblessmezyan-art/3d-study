@@ -232,9 +232,9 @@ export function createCivilization(scene,daylight){
         item.group.position.set(s.x-ox,s.y,s.z-oz);
       }
     },
-    blocked(x,z,margin=0){
+    blocked(x,z,margin=0,overCounter=false){
       for(const {s,obstacles} of active.values()){
-        if(cityBlocked(obstacles,x-s.x,z-s.z,margin))return true;
+        if(cityBlocked(obstacles,x-s.x,z-s.z,margin,overCounter))return true;
       }
       return false;
     },

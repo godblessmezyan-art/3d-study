@@ -66,8 +66,8 @@ export function survey(cx,cz){
   for(const r of roadSegments(cx,cz)){
     if(r.path.length<48)continue;
     const role=['wheatLane','market'].includes(r.key)?5:Math.floor(r.seed*7);
-    cell.roads.push({path:r.path,offset:r.seed,speed:1.06+r.seed*.34,lane:.72,dwell:4,role});
-    if(r.path.length>80)cell.roads.push({path:r.path,offset:(r.seed+.43)%1,speed:1.31,lane:.68,dwell:5,
+    cell.roads.push({id:key+'/'+cell.roads.length,path:r.path,offset:r.seed,speed:1.06+r.seed*.34,lane:.72,dwell:4,role});
+    if(r.path.length>80)cell.roads.push({id:key+'/'+cell.roads.length,path:r.path,offset:(r.seed+.43)%1,speed:1.31,lane:.68,dwell:5,
       role:r.key==='highway'?2:(role+2)%7});
   }
   cell.stories=frontier(cx,cz);
@@ -157,7 +157,35 @@ export function think(a,actors,observers,world,t,dt){
   if(x===p.x&&z===p.z&&!a.path&&dt>0){a.state='alert';a.goal=null;}
 }
 
-export function createRange(blocked){
+function travellers(roads,observer,t,night,blocked,entities=[],limit=10){
+    const people=[];
+    function walk(pos,job,key,alarm=false){
+      if(range(pos,observer)>83||blocked(pos.x,pos.z,.12)||ground(pos.x,pos.z)<WATER)return;
+      const [role,line,dye]=jobs[job],y=surface(pos.x,pos.z);
+      const rig=role==='patrol'||role==='swordsman';
+      people.push({...pos,y,id:'road/'+key,rig,species:role==='pilgrim'?'traveler':role,
+        role:job===5?'farmer':job===0?'vendor':'shopper',index:920+job,
+        dye,line:alarm?'行商 · 强盗在车后！快去请巡逻队！':line,lantern:night,load:job===0?'tea':undefined});
+    }
+    let n=0;
+    for(const r of roads){
+      if(n>=limit)break;
+      if(night&&r.role!==2&&r.role!==6)continue;
+      const pos=positionOn(r,t);
+      if(range(pos,observer)>83)continue;
+      walk(pos,r.role,r.id);n++;
+    }
+    if(range(observer,{x:54,z:326})<145){
+      const q=caravan(t);
+      const alarm=entities.some(f=>f.species==='bandit'&&f.health&&range(f.pose,q)<12);
+      walk(q,0,'trade',alarm);
+      walk(caravan(t,3),1,'companion');
+      walk(caravan(t,6),2,'guard');
+    }
+    return people;
+}
+
+export function createRange(blocked,restore=f=>f){
   const cells=new Map(),live=new Map();
   let clock=-1,last=-1,focus,queue=[],visitors=[],roads=[],land=[],turn=0;
   const height=(x,z)=>surface(x,z)+1.65;
@@ -204,7 +232,7 @@ export function createRange(blocked){
               pose={x,z,y:height(x,z),yaw:h.seed*tau};break;
             }
             if(!pose)continue;
-            const f=animal(h,pose,t*1000);
+            const f=restore(animal(h,pose,t*1000));
             f.terrain=world;
             live.set(h.id,f);
           }
@@ -231,29 +259,10 @@ export function createRange(blocked){
     step(t,[observer],hour,low,fallen,pack,!!remote);
     visitors=[];
     const draws=remote||land.map(a=>({id:a.id,species:a.def.id,pose:a.peer.state,state:a.state,
-      health:a.health,max:a.def.hp,danger:a.home.danger,local:true}));
-    function walk(pos,job,key,alarm=false){
-      if(range(pos,observer)>83||blocked(pos.x,pos.z,.12)||ground(pos.x,pos.z)<WATER)return;
-      const [role,line,dye]=jobs[job],y=surface(pos.x,pos.z);
-      if(role==='patrol'||role==='swordsman'){
-        draws.push({id:'road/'+key,local:true,species:role,pose:{...pos,y:y+1.65,yaw:pos.yaw+Math.PI},state:pos.stride?'patrol':'alert'});
-      }else visitors.push({...pos,y,role:job===5?'farmer':job===0?'vendor':'shopper',index:920+job,
-        dye,line:alarm?'行商 · 强盗在车后！快去请巡逻队！':line,lantern:night,load:job===0?'tea':undefined});
-    }
-    let n=0;
-    for(const r of roads){
-      if(n>=10)break;
-      if(night&&r.role!==2&&r.role!==6)continue;
-      const pos=positionOn(r,t);
-      if(range(pos,observer)>83)continue;
-      walk(pos,r.role,r.offset);n++;
-    }
-    if(range(observer,{x:54,z:326})<145){
-      const q=caravan(t);
-      const alarm=entities.some(f=>f.species==='bandit'&&f.health&&range(f.pose,q)<12);
-      walk(q,0,'trade',alarm);
-      walk(caravan(t,3),1,'companion');
-      walk(caravan(t,6),2,'guard');
+      health:a.health,max:a.def.hp,since:a.since,flash:a.flash,danger:a.home.danger,local:true}));
+    for(const v of travellers(roads,observer,t,night,blocked,entities)){
+      if(v.rig)draws.push({id:v.id,local:true,species:v.species,pose:{...v,y:v.y+1.65,yaw:v.yaw+Math.PI},state:v.stride?'patrol':'alert'});
+      else visitors.push(v);
     }
     return {draws,visitors,cells:[...cells.values()],night};
   }
@@ -273,5 +282,5 @@ export function createRange(blocked){
       return f;
     }
   }
-  return {update,step,get};
+  return {update,step,get,people:(p,t,hour)=>travellers(roads,p,t,nightAt(hour),blocked,[],Infinity)};
 }

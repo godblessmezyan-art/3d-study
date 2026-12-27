@@ -107,7 +107,7 @@ function fireplace() {
   return flames;
 }
 
-export function createRooms(scene,palette,light) {
+export function createRooms(scene,palette,light,atWork=()=>true) {
   const stats=scene.userData.terrain,materials=new Set(),geometry=new Set();
   const lamps={value:new T.Vector4()},models=new Map();
   const hinge=new T.Group(),entrances=venues.map(createEntrance);
@@ -163,8 +163,11 @@ export function createRooms(scene,palette,light) {
   return {
     get room(){return active?.room;},
     floor:(x,z)=>active?.floor(x,z),
-    blocked:(x,z)=>active?.blocked(x,z),
-    action:p=>active?.action(p),
+    blocked:(x,z,rayY)=>active?.blocked(x,z,rayY,atWork(active.room.host.id)),
+    action(p){
+      const action=active?.action(p);
+      if(action!=='talk'||atWork(active.room.host.id))return action;
+    },
     toggle:p=>active?.toggle(p),
     setDoor(key,open){entrances.find(e=>e.room.key===key).open=open;},
     hitDoor(ray,p) {

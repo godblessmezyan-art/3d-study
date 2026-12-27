@@ -62,7 +62,7 @@ export function createEntrance(room) {
       const [u,v]=local(room,x,z);
       if(inside(room,u,v) || Math.abs(u)<1 && v>=depth && v<depth+.52)return lot.y+.13*lot.scale;
     },
-    blocked(x,z) {
+    blocked(x,z,rayY,staffed=true) {
       const [u,v]=local(room,x,z),gap=v-depth;
       // Only replace the original building mask. Leave the rest of the street
       // (including the quest board) to the normal world collision checks.
@@ -72,7 +72,10 @@ export function createEntrance(room) {
       if(Math.abs(u)>width-.61 || v< -depth+.61)return true;
       if(gap>-.61)return progress!==1 || Math.abs(u)>.66;
       if(progress===1 && gap> -2.34 && Math.abs(u+1)<.39)return true;
-      if(Math.hypot(u-room.keeper[0],v-room.keeper[1])<.51)return true;
+      // Fixtures and the keeper stop walkers. A ray at chest height can
+      // pass over benches and hit the keeper, while walls still occlude.
+      if(rayY>lot.y+1.03*lot.scale)return false;
+      if(staffed&&Math.hypot(u-room.keeper[0],v-room.keeper[1])<.51)return true;
       return room.fixtures.some(([a,b,w,d])=>Math.abs(u-a)<w+.3 && Math.abs(v-b)<d+.3);
     },
     action(p) {

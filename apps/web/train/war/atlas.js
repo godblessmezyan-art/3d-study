@@ -58,3 +58,21 @@ export function frontier(s,p) {
   if(owner!==p.home)return owner;
   return posts.find(q=>q.home===p.home&&q.rival!=null&&s.lands[q.id].owner!==p.home)?.rival;
 }
+
+export const occupiedTowns=sites.filter(t=>['聚落','山地聚落','地方城市','村庄','集镇','次级城市'].includes(t.kind));
+
+// The detail budget may change the uniform mesh, never the route or ID.
+export function* sentries(p,t,state){
+  if(state)for(const q of occupiedTowns){
+    const nation=state.lands[q.post].owner;
+    if(nation!==0&&range(q,p)<90)yield {id:'occupation/'+q.x+','+q.z,x:q.x+1.2,z:q.z,yaw:Math.PI,nation,model:'knight'};
+  }
+  for(const q of posts)if(q.id!==state?.war?.post&&range(q,p)<160){
+    const land=state?.lands[q.id],count=Math.min(5,Math.ceil((land?.guard??18)/9));
+    for(let k=0;k<count;k++){
+      const a=t*.39+k*Math.PI*2/count;
+      yield {id:'post/'+q.id+'/'+k,x:q.x+Math.cos(a)*4,z:q.z+Math.sin(a)*3,yaw:Math.PI-a,
+        nation:land?.owner??q.home,model:k?'soldier':'knight'};
+    }
+  }
+}

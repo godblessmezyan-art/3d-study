@@ -10,7 +10,6 @@ import {orbiting} from '../apps/web/train/ecology/orbits.js';
 import {chunkOf} from '../apps/web/train/world-config.js';
 import {createMovement} from '../apps/web/train/movement.js';
 import {playerSnapshot} from '../apps/web/train/snapshots.js';
-import {modes} from '../apps/web/train/combat/zones.js';
 
 const world=battlefield({});
 const position=(x,z)=>({mode:'field',x,z,y:world.height(x,z,'field'),yaw:0,pitch:0,grounded:true});
@@ -49,7 +48,7 @@ for(const paired of [false,true]){
   const e=roomAt(p,'sword',paired?position(-697.5,-272):null);
   e.send('hunt',{target});
   if(paired)e.send('hunt',{target},1);
-  const {center,match}=e.state;
+  const {match}=e.state;
   assert.equal(e.target.id,target);
   assert.equal(e.state.members.length,paired?2:1);
   const motion=createMovement({x:156.25,z:82,y:21,yaw:0,landed:true,speed:0},{obstacles:[]},{blocked:()=>false});
@@ -66,19 +65,18 @@ for(const paired of [false,true]){
     motion.update(.05,{close:0},true);
     const next=playerSnapshot(motion);
     assert.ok(Math.abs(next.y-world.height(next.x,next.z,'field'))<1e-6);
-    const inside=Math.hypot(next.x-center.x,next.z-center.z)<=modes.hunt.leash;
-    if(!inside&&motion.body.combat){
-      assert.equal(e.move({...next,y:next.y+1}),false,'bad footing cannot withdraw');
+    if(i===61){
+      assert.equal(e.move({...next,y:next.y+1}),false,'forged height outside old perimeter');
       e.advance(50);
       assert.ok(e.state.members.includes('player0'));
     }
     assert.ok(e.move(next),'legal sprint step '+i);
     motion.body.combat=e.state.members.includes('player0');
-    assert.equal(motion.body.combat,inside);
+    assert.ok(motion.body.combat);
   }
   assert.ok(motion.location().z<-313);
-  assert.equal(e.state.phase,paired?'fight':'peace');
-  assert.deepEqual(e.state.members,paired?['player1']:[]);
+  assert.equal(e.state.phase,'fight');
+  assert.deepEqual(e.state.members,paired?['player0','player1']:['player0']);
   assert.ok(e.state.fighters[0].drawn&&!e.state.fighters[0].receipts);
   assert.ok(!e.room.fallen.has(target));
   if(paired){
@@ -149,7 +147,7 @@ for(const def of bestiary().filter(d=>d.animal)){
   assert.equal(e.state.phase,'peace');
   e.send('hunt',{target:cow.id,health:0});
   assert.equal(e.target.health,75);
-  e.send('hunt',{target:e.wild.entities.find(f=>f.species==='cat').id},1);
+  e.send('hunt',{target:'invalid-id'},1);
   assert.equal(e.state.members.length,1);
   e.send('hunt',{target:cow.id},1);
   assert.equal(e.state.members.length,2);

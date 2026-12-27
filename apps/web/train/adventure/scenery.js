@@ -256,7 +256,7 @@ export function createEncounterScenery(scene,artist,events) {
     }
     return people;
   }
-  return {update,blocked:(x,z)=>solids.some(({kind,g})=>touches(g,kind,x,z)),
+  return {update,blocked:(x,z,overCounter=false)=>solids.some(({kind,g})=>!(overCounter&&kind==='fair')&&touches(g,kind,x,z)),
     dispose() {
       const assets=new Set();
       for(const {mesh} of built.values()) {

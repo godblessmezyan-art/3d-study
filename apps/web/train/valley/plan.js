@@ -198,10 +198,10 @@ export function reserved(x,z,margin=0) {
   const {edge,verge}=survey(x,z);
   return edge<margin || verge<margin;
 }
-export function blocked(x,z,margin=0) {
+export function blocked(x,z,margin=0,overCounter=false) {
   if(!inside(x,z)) return false;
   if(penFence(x,z,margin))return true;
-  if(stalls.some(p=>Math.abs(x-p.x)<2+margin && Math.abs(z-p.z)<1.2+margin)) return true;
+  if(!overCounter&&stalls.some(p=>Math.abs(x-p.x)<2+margin && Math.abs(z-p.z)<1.2+margin)) return true;
   if(structures.some(p=>p.model==='post' && (x-p.x)**2+(z-p.z)**2<(.28+margin)**2)) return true;
   for(const b of bridges) {
     const [u,v]=across(b,x,z);

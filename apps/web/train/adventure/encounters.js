@@ -26,8 +26,8 @@ export function caravan(t,delay=0){
 export const traveler=site('help','南岭驿站 · 赶车的旅人','valley',245.9,304,'stationPath',1,'听听求助');
 const parcels=[224,220].map(x=>site('parcel','南岭酒馆西侧 · 蓝绳包裹','valley',x,301.4,
   'postYard',x===224?1:0,'捡起包裹',null,2.6));
-const wagon=site('wagon','翡翠溪 · 抛锚的梨车','valley',290,367.4,'market',1,'帮助车夫',[6,20]);
-const fair=[
+export const wagon=site('wagon','翡翠溪 · 抛锚的梨车','valley',290,367.4,'market',1,'帮助车夫',[6,20]);
+export const fair=[
   site('fair','翡翠溪 · 河市西街','valley',318,360.6,'market',2,'逛流动集市',[6,19]),
   site('fair','金穗村 · 麦田小径','valley',640,271.4,'wheatLane',3,'逛流动集市',[6,19]),
   site('fair','曦门城 · 广场东街','city',1861,-4,'grandWay',4,'逛流动集市',[6,19],4.1),

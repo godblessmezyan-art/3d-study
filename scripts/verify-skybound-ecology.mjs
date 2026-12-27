@@ -23,7 +23,7 @@ const homes=s=>{
 };
 for(const d of bestiary()){
   assert.ok(d.hp>0&&d.radius>0&&d.respawn>0,d.id);
-  if(d.render==='batch'||d.render==='pasture')continue;
+  if(['batch','pasture','resident'].includes(d.render))continue;
   const bytes=readFileSync(new URL('../apps/web/train/ecology/models/'+(d.model||d.id)+'.glb',import.meta.url));
   const glb=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
   if(d.model){

@@ -379,7 +379,7 @@ export function buildDawn(s,emit,block,far) {
           for(const j of [-1,1]) at(board,oak,x+j*3.79,.461,z,.152,.69,3.66);
         } else at('rib',oak,x,.58,z,7.8,.94,3.81);
         at(far?'hip':'awning',dyes[i],x,height,z,8.7,rise,4.94);
-        block(x,z,3.94,2);
+        block(x,z,3.94,2,0,true);
         if(far) continue;
         for(const y of [.21,.98]) at(board,0xb48655,x,y,z-side*1.98,7.86,.13,.16);
         for(const j of [-1,1]) {

@@ -366,8 +366,11 @@ console.log('One fire bolt against a full-health dragon at tiers I, IX and X OK'
 {
   const g=game(pose(x,z+12),pose(x,z+10,Math.PI)),{peers:[a,b],send,cast,step,fighter}=g;
   send(a,'free',{enabled:true});cast(a,'fire0');step(900);
+  assert.equal(g.state.phase,'fight');
+  assert.ok(fighter(b).health<100,'free combat magic also works at the academy');
+  send(a,'free',{enabled:false});
   assert.equal(g.state.phase,'peace');
-  assert.equal(fighter(b).health,100);
+  send(a,'draw');step(500);
   assert.ok(cast(a,'bridge'));
   assert.ok(cast(a,'soar'));
 }

@@ -355,8 +355,8 @@ export function createBattleView(scene,remote,blocked,options,car) {
     get inArena(){return frame.active&&frame.mode==='arena';},
     restricted(from,to) {
       const {mode,foe,center}=frame;
-      // Walking out of a hunt withdraws the player. Duels still have walls.
-      return (mode!=='hunt' && !inBounds({...to,mode:'field',grounded:true},mode,center)) ||
+      // Only invitation duels have a perimeter.
+      return !inBounds({...to,mode:'field',grounded:true},mode,center) ||
         (foe?.pose && crossesFighter(from,to,foe.pose));
     },
     impact(hit,self) {

@@ -83,13 +83,17 @@ export function createWar(room,id,send) {
     if(m.action==='peace')room.air?.ceaseFire(p.id);
     flush();publish();
   }
-  const canFight=(p,f)=>!readonly&&front.active(f)&&s.war?.phase==='争夺'&&!owner(p).peace&&
-    owner(p).side!=null&&owner(p).side!==f.force.id;
-  const credit=(p,points)=>contribute(s,owner(p),Math.ceil(points*.45));
+  // Anyone may attack a live unit. Only service against the opposing
+  // army during a contested battle earns national contribution.
+  const canFight=(p,f)=>!readonly&&front.active(f);
+  function credit(p,points,unit){
+    if(unit&&s.war?.phase==='争夺'&&!owner(p).peace&&owner(p).side!=null&&owner(p).side!==unit.force.id)
+      contribute(s,owner(p),Math.ceil(points*.45));
+  }
   function wound(f,p,points) {
     if(readonly||!front.active(f))return;
     front.damage(f,f.force.hp[f.slot]!=null?f.force.hp[f.slot]-f.health:f.def.hp-f.health,room.combat.time());
-    credit(p,points);
+    credit(p,points,f);
   }
   function fleet(player,position) {
     const p=[...room.players].find(p=>p.id===player),w=s.war;
@@ -109,5 +113,5 @@ export function createWar(room,id,send) {
     } else if(range(position,s.event)>480||!finishMission(s,c,kind))return;
     flush();publish();
   }
-  return {advance,publish,flush,complete,fleet,intent,wound,canFight,credit,field:(...args)=>{if(!readonly)front.field(...args);},active:front.active,get:front.get};
+  return {advance,publish,flush,complete,fleet,intent,wound,canFight,credit,get state(){return s;},field:(...args)=>{if(!readonly)front.field(...args);},active:front.active,get:front.get};
 }

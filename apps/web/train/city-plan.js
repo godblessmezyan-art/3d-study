@@ -62,8 +62,8 @@ export function layoutCity(s,far=false,part=noop,{shade,rod=noop,harbour}={}) {
     const [stoneColor,roof,gold,tile]=palettes[s.kind];
     let iter=0;
     const rand=()=>randomAt(++iter,s.i,s.j+541);
-    const block=(x,z,w,d=w,a=0)=>{
-      obstacles.push([x,z,w+.25,d+.25,Math.sin(a),Math.cos(a)]);
+    const block=(x,z,w,d=w,a=0,counter=false)=>{
+      obstacles.push([x,z,w+.25,d+.25,Math.sin(a),Math.cos(a),counter]);
       shade?.(x,z,w,d,a);
     };
     function tower(x,z,r,h,base=0,hero=false){
@@ -452,8 +452,8 @@ export function layoutCity(s,far=false,part=noop,{shade,rod=noop,harbour}={}) {
     return grid;
 }
 
-export function cityBlocked(grid,dx,dz,margin=0) {
+export function cityBlocked(grid,dx,dz,margin=0,overCounter=false) {
   const cell=grid.get(Math.floor(dx/24)+64*Math.floor(dz/24));
-  return !!cell?.some(([u,v,w,d,sn,cs])=>
+  return !!cell?.some(([u,v,w,d,sn,cs,counter])=>!(counter&&overCounter)&&
     Math.abs((dx-u)*cs-(dz-v)*sn)<w+margin && Math.abs((dx-u)*sn+(dz-v)*cs)<d+margin);
 }

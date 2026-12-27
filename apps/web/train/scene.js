@@ -5,7 +5,7 @@ import {createMagicView} from './magic/view.js';
 import {createWarView} from './war/view.js';
 import {createBattleView} from './combat/view.js';
 import {createArena} from './combat/arena.js';
-import {settlementsBlock} from './combat/collision.js';
+import {aboveCounter,settlementsBlock} from './combat/collision.js';
 import {trainPaint} from './adventure/fleet.js';
 import { createCoach } from './coach.js';
 import { createTerrain } from './terrain.js';
@@ -125,13 +125,13 @@ export function createScene(canvas, train, audio, options, music) {
   const adventure=createAdventure(stageTwo,storage);
   const relics=createRelics(scene,artist,adventure);
   const encounters=createEncounterScenery(scene,artist,adventure.events);
-  const rooms=createRooms(scene,cities.masonry,daylight);
+  const rooms=createRooms(scene,cities.masonry,daylight,id=>!wild.animal('npc/'+id));
   const creatures = createLife(scene,stageTwo,adventure,rooms), weather = createWeather(scene);
   const coach = createCoach(daylight), desk = readingDesk(coach.group);
   let heldBook;
-  const blocked=(x,z,margin,y)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
-    (!margin && y==null && encounters.blocked(x,z)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
-    storyBlocked(x,z,margin)||settlementsBlock(x,z,margin)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin));
+  const blocked=(x,z,margin,y,overCounter=false)=>(!margin && y==null?rooms.blocked(x,z):undefined) ?? (
+    (!margin && y==null && encounters.blocked(x,z,overCounter)) || occupied(x,z,margin,adventure.state.steps.ruin>0) ||
+    storyBlocked(x,z,margin)||settlementsBlock(x,z,margin,overCounter)||terrain.blocked(x,z,margin,y)||cities.blocked(x,z,margin,overCounter));
   const magic=createMagicView(scene,options,audio);
   const war=createWarView(scene,audio,options);
   const air=createAirView(scene,audio,options);
@@ -142,7 +142,8 @@ export function createScene(canvas, train, audio, options, music) {
   const car=coach.group;
   const tilt=new T.Quaternion(),baseYaw=new T.Quaternion(),up=new T.Vector3(0,1,0);
   const remoteTraveler = createTraveler();
-  const wild=createWildView(scene,audio,blocked,artist);
+  const wild=createWildView(scene,audio,blocked,artist,(x,z,y)=>
+    rooms.blocked(x,z,y)??blocked(x,z,0,undefined,aboveCounter(x,z,y)));
   const battle=createBattleView(scene,remoteTraveler,blocked,options,car),arena=createArena(scene);
   remoteTraveler.root.visible = false;
   scene.add(remoteTraveler.root);
@@ -289,13 +290,13 @@ export function createScene(canvas, train, audio, options, music) {
     // Keep this light rig local to the original capital, including at the
     // world origin seam. Distant provinces can share its culture and seed.
     const outside=!!cockpit||body.mode==='field'||body.mode==='view';
-    war.draw(dt,time,p,camera,ox,oz,low);
     if(air.state)air.draw(dt,time,air.state,camera,ox,oz);
     const mountedPeer=drawPeer(dt,body,p,ox,oz);
     rides.draw(dt,motion,mountedPeer,ox,oz);
     battle.draw(dt,motion,ox,oz,camera);
     magic.draw(p,camera,ox,oz,motion,target);
     wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train,low);
+    war.draw(dt,time,p,camera,ox,oz,low,wild);
     arena.update(p,ox,oz);
     const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
