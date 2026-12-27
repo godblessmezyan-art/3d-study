@@ -3,7 +3,9 @@ import {control} from '../magic/reactions.js';
 import {spellFor} from '../magic/spells.js';
 import {has,newProgress,resolve,gain,careerBonus,weaponDamage,vitalCaps} from '../magic/growth.js';
 import {createVitals,healthRatio,sprintSpeed,cabinSprintSpeed,teaMultiplier} from '../vitals.js';
-import {weaponFor,skill,looseArrow} from './armory.js';
+import {weaponFor,skill,looseArrow,magazine,reloadTime,rifleSpread,rifleDirection} from './armory.js';
+import {stanceHeight,combatStance} from './stance.js';
+import {rewindMs,recordPose,pastPose} from './lag.js';
 import {aimScore} from './target.js';
 import {modes,zone,inBounds,crossesFighter} from './zones.js';
 import {createEcology} from '../ecology/simulation.js';
@@ -16,6 +18,8 @@ import {aislePoint,places,stand} from '../cabin.js';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const faces=(a,b,cos)=>-(b.x-a.x)*Math.sin(a.yaw)-(b.z-a.z)*Math.cos(a.yaw)>=distance(a,b)*cos;
 const reset=f=>{
+  f.ammo??=magazine;
+  f.aimSince=null;f.heat=0;f.lastShot=-Infinity;f.history=[];
   f.vitals=createVitals(f,vitalCaps(f.learn));
   Object.assign(f,{rootUntil:0,buff:null,aura:null,travel:0,window:0,action:null,nock:undefined,ready:0,cd:{},windup:null,credit:0,breath:0,running:false});
 };
@@ -79,7 +83,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     sent=now;
     dirty=false;
     const fighters=Array.from(roster.values(),f=>({
-      id:f.id,seq:f.seq,weapon:f.weapon,drawn:f.drawn,action:f.action,nock:f.nock,revision:f.revision,free:f.free,
+      id:f.id,seq:f.seq,weapon:f.weapon,ammo:f.weapon==='rifle'?f.ammo:undefined,drawn:f.drawn,action:f.action,nock:f.nock,revision:f.revision,free:f.free,
       health:f.health,stamina:f.stamina,exhausted:f.exhausted,mana:f.mana,caps:f.caps,cd:f.cd,ready:f.ready,
       score:f.score,direct:f.resumeDraw||undefined,rootUntil:f.rootUntil,receipts:f.receipts.length?f.receipts:undefined,
       learn:{...f.learn,visited:undefined},trial:f.trial,buff:f.buff,mark:f.aura?.mark,warp:f.warp,
@@ -152,6 +156,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     }
     for(const f of roster.values()){
       if(paused||f.peer===peer)f.nock=undefined;
+      if(paused||f.peer===peer)f.history=[];
       if(phase==='peace')f.free=false;
     }
     shots=shots.filter(s=>!s.attack.practice||s.owner!==peer.id);
@@ -185,6 +190,13 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
   }
   function move(peer,p,revision) {
     const f=roster.get(peer.id);
+    combatStance(f,p,now);
+    if(!f.drawn||f.weapon!=='rifle'||p.passing||p.dropping||p.mount||f.action?.kind==='reload')delete p.aiming;
+    if(p.aiming)p.running=false;
+    function accepted(){
+      f.aimSince=p.aiming?(f.aimSince??now):null;
+      return true;
+    }
     if(p.mount && (f.drawn || engaged(peer) || phase==='invite'))return false;
     if(!engaged(peer)) {
       if(f.warp){
@@ -197,7 +209,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
         f.drawn=f.free=false;f.action=f.windup=null;f.nock=undefined;f.ready=0;dirty=true;
       }
       if(phase==='invite' && members.includes(peer.id) && zone(p)!==mode)peace();
-      return true;
+      return accepted();
     }
     if(paused || revision!==f.revision)return false;
     const a=peer.state,d=distance(p,a);
@@ -219,7 +231,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     // Sprint consumption depends on accepted displacement, not the running bit.
     f.travel+=d;
     if(leaving)withdraw(f);
-    return true;
+    return accepted();
   }
   function award(target) {
     const {def,home}=target,{coins,item,shards,relic}=def.loot;
@@ -278,7 +290,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     if(guard) {
       target.stamina-=8;
       target.breath=now+650;
-    } else if(!attack.secondary&&damage) {
+    } else if(!attack.secondary&&damage&&!attack.rapid) {
       target.windup=null;
       if(!attack.spell&&!attack.tech&&attack.root)target.rootUntil=now+attack.root;
       animate(target,'hit',attack.heavy?510:300);
@@ -336,7 +348,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       const rise=target?(target.y-a.y)/Math.max(steep?.01:.5,distance(target,a)):0;
       const horizontal=attack.manual?Math.cos(attack.pitch):steep?1/Math.hypot(1,rise):1;
       const slope=attack.manual?Math.sin(attack.pitch):steep?rise*horizontal:Math.max(-.5,Math.min(.5,rise));
-      shots.push({owner:f.id,x:a.x,y:a.y,z:a.z,dx:-Math.sin(attack.yaw)*horizontal,dz:-Math.cos(attack.yaw)*horizontal,
+      shots.push({owner:f.id,x:a.x,y:a.y+stanceHeight(a),z:a.z,dx:-Math.sin(attack.yaw)*horizontal,dz:-Math.cos(attack.yaw)*horizontal,
         slope,remaining:attack.range,attack,serial:++serial,kind:attack.spell||f.weapon,space:a.mode});
       dirty=true;
       return;
@@ -354,17 +366,23 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
   function flight(s,dt) {
     const step=Math.min(s.remaining,s.attack.velocity*dt);
     const n=Math.ceil(step/.13);
+    // Preserve flight time and sweep the same world geometry. Only the
+    // opponent capsule is sampled in the shooter's delayed view.
+    const delay=s.attack.rewind||0;
+    const targets=s.attack.practice?[]:enemies(roster.get(s.owner)).filter(f=>f.id!==s.owner);
+    const poses=targets.map(f=>delay?pastPose(f,match,now-delay):f.peer.state);
     for(let i=0;i<n;i++) {
       const next={x:s.x+s.dx*step/n,z:s.z+s.dz*step/n,y:s.y+s.slope*step/n};
       if(!world.clear(s,next,false,s.attack.practice?s.space:space))return false;
       Object.assign(s,next);
       if(s.attack.practice)continue;
-      for(const foe of enemies(roster.get(s.owner))) {
-        const b=foe.peer.state;
-        const height=s.y-b.y;
-        if(foe.id!==s.owner && distance(s,b)<.48+(foe.def?.radius||0) &&
-          (s.attack.manual?height>=-1.45&&height<.32+(foe.def?.radius||0):Math.abs(height)<1) &&
-          (foe.beast||valid(b,mode)) && clear(s,b)) {
+      for(let j=0;j<targets.length;j++) {
+        const foe=targets[j],b=poses[j],current=foe.peer.state;
+        const height=s.y-b.y-stanceHeight(b);
+        if(distance(s,b)<.48+(foe.def?.radius||0) &&
+          (s.attack.manual?height>=(b.crouched?-1:-1.45)&&height<.32+(foe.def?.radius||0):Math.abs(height)<1) &&
+          (foe.beast||valid(b,mode)) && clear(s,b) &&
+          (b===current||valid(current,mode)&&clear(s,current))) {
           impact(roster.get(s.owner),foe,s.attack,{x:s.x-s.dx,z:s.z-s.dz});
           return false;
         }
@@ -374,6 +392,9 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     return s.remaining>0;
   }
   function tick(dt) {
+    if(phase==='fight'&&mode!=='hunt'&&members.some(id=>roster.get(id).peer.rtt!=null)){
+      for(const id of members)recordPose(roster.get(id),match,now);
+    }
     if(phase==='invite' && now>=until)peace();
     if(phase==='countdown' && now>=until) {
       phase='fight';until=now+modes[mode].duration;dirty=true;
@@ -406,6 +427,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     for(const f of roster.values()) {
       if(magic.tick(f))dirty=true;
       if(f.action && now>=f.action.end) {
+        if(f.action.kind==='reload'&&f.weapon==='rifle')f.ammo=magazine;
         if(f.action.kind==='down') {
           reset(f);
           animate(f,'revive',1150);
@@ -624,6 +646,7 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
       if(m.weapon===f.weapon)return;
       const wasDrawn=f.drawn;
       f.weapon=m.weapon;
+      f.aimSince=null;
       f.drawn=!!f.weapon && (engaged(peer)||canDraw(peer)&&!m.stowed);
       if(!f.drawn)f.free=false;
       if(f.drawn||wasDrawn)animate(f,f.drawn?'draw':'sheathe',450);
@@ -637,6 +660,12 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     }
     let practice=(phase==='peace'||joining&&(action==='nock'||!!m.target&&['attack','heavy','tech','cast'].includes(action)))&&f.drawn&&canDraw(peer);
     if(!practice&&(!engaged(peer)||!f.health||phase!=='fight' || !f.drawn || !inside(a) || !valid(a,mode)))return;
+    if(action==='reload'){
+      if(f.weapon!=='rifle'||f.ammo>=magazine)return;
+      f.aimSince=null;
+      animate(f,'reload',reloadTime);
+      return publish();
+    }
     if(action==='nock'){
       const kind=m.heavy===true?'heavy':'attack';
       // A fresh sequence supersedes a lost cancellation without inheriting
@@ -682,6 +711,8 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     }
     const weapon=weaponFor(f.weapon),ability=skill(weapon,action);
     if(!ability || now<f.cd[action] || f.stamina<ability.cost || f.mana<(ability.mana||0))return;
+    const shot=f.weapon==='rifle'&&!!ability.damage;
+    if(shot&&!f.ammo)return;
     const charge=draw?looseArrow(ability,action,now-draw.start):undefined;
     if(ability.damage)ability.damage=weaponDamage(f.learn,ability.damage);
     engage(ability);
@@ -689,6 +720,16 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     if(mode==='free'&&ability.damage) {
       if(f.free)lastAttack=now;
       else practice=true;
+    }
+    if(shot){
+      f.ammo--;
+      const steady=a.aiming&&f.aimSince!=null?Math.min(1,(now-f.aimSince)/140):0;
+      const heat=Math.max(0,f.heat-(now-f.lastShot)/870);
+      const cone=rifleSpread(a,steady,heat);
+      Object.assign(ability,rifleDirection(a,cone));
+      if(!practice&&mode!=='hunt')ability.rewind=rewindMs(peer);
+      f.heat=Math.min(1,heat+.44);
+      f.lastShot=now;
     }
     f.cd[action]=now+ability.cooldown;
     f.stamina-=ability.cost;
@@ -698,12 +739,12 @@ export function createCombat(room,emit,relocate,world=battlefield(room),local) {
     animate(f,action,ability.period);
     if(draw)f.action.charge=charge;
     if(ability.windup)f.action.windup=ability.windup;
-    // Practice arrows can hit scenery, never a fighter, even if a fight
+    // Practice projectiles can hit scenery, never a fighter, even if a fight
     // starts while the arrow is still travelling.
     if(!practice&&action==='dodge') {
       shift(f,Math.sin(a.yaw),Math.cos(a.yaw),1.52);
-    } else if((!practice||f.weapon==='bow')&&(ability.windup||draw)) {
-      f.windup={...ability,practice,yaw:a.yaw,pitch:a.pitch,manual:m.manual===true,due:now+ability.windup,
+    } else if((!practice||f.weapon==='bow'||shot)&&(ability.windup||draw)) {
+      f.windup={yaw:a.yaw,pitch:a.pitch,...ability,practice,rapid:shot&&action==='attack',manual:shot||m.manual===true,due:now+ability.windup,
         heavy:action==='heavy',tech:action==='tech',
         target:mode==='hunt'?enemies(f)[0]?.id:members.find(id=>id!==f.id)};
       if(draw)release(f);

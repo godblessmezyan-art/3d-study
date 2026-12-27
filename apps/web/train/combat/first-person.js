@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {bowPose,nockPoint,rigBow} from './bow.js';
+import {riflePose} from './rifle.js';
 
 const smooth=x=>T.MathUtils.smoothstep(x,0,1);
 const lengths={sword:1.18,great:1.60,spear:1.69,dual:.74,staff:1.08,bow:.04,shield:.28};
@@ -66,7 +67,7 @@ export function createFirstPerson(scene,asset,ribbon) {
   });
   scene.add(root);
   root.visible=false;
-  let equipped,step=0,lastSwing,leadHand=1,bowRig;
+  let equipped,step=0,lastSwing,leadHand=1,bowRig,sprint=0,air=0;
   function equip(key){
     equipped=key;
     for(const {models,holder,side} of arms){
@@ -116,13 +117,17 @@ export function createFirstPerson(scene,asset,ribbon) {
     const drop=kind==='draw'?1-smooth(t):kind==='sheathe'?smooth(t):kind==='dodge'?.46*Math.sin(t*Math.PI):0;
     const recoil=kind==='hit'?.07*Math.sin(t*Math.PI):0;
     const portrait=Math.min(1,camera.aspect/1.16);
-    const width=.335*portrait,scale=scales[key]*(.69+.31*portrait);
+    const width=.335*portrait,scale=(scales[key]??.76)*(.69+.31*portrait);
+    const predicted=b.shotAt!=null&&(!a||kind==='attack')?performance.now()-b.shotAt:undefined;
+    const gun=key==='rifle'&&riflePose(arms[1].holder.children[0],a,now,reduced,predicted);
     const shield=key==='shield',bow=key==='bow',staff=key==='staff',dual=key==='dual';
     const thrust=key==='spear'||tech&&key==='sword';
-    const slash=!thrust&&!shield&&!staff&&!bow;
+    const slash=!thrust&&!shield&&!staff&&!bow&&!gun;
     const chop=heavy&&!(tech&&key==='great');
     step+=dt*(b.running?11:7);
-    const sway=reduced?0:b.walking?.015*Math.sin(step):.003*Math.sin(now*.0025);
+    sprint=T.MathUtils.damp(sprint,b.running&&!b.aiming&&!a&&!reduced?1:0,12,dt);
+    air=T.MathUtils.damp(air,b.grounded||reduced?0:T.MathUtils.clamp(b.verticalVelocity/5,-1,1),16,dt);
+    const sway=reduced?0:(b.walking?.015*Math.sin(step):.003*Math.sin(now*.0025))*(b.aiming?.12:1);
     const lead=shield?0:1;
     if(dual&&kind==='attack'&&a.serial!==lastSwing){
       lastSwing=a.serial;
@@ -132,11 +137,24 @@ export function createFirstPerson(scene,asset,ribbon) {
       const {grip,sleeve,holder,side,trail,charge}=arms[i];
       const main=i===lead||dual;
       const offhand=dual&&kind==='attack'&&i!==leadHand;
-      const support=!main&&(key==='great'||key==='spear');
+      const support=!main&&(key==='great'||key==='spear'||gun);
       grip.visible=sleeve.visible=main||support||bow||cast;
       if(!grip.visible){trail.paint(holder,0,0);return;}
       let x=width,y=-.245,z=-.54,rx=-.69,ry=.31,rz=-.38;
-      if(archery&&main){
+      if(gun&&main){
+        const ads=b.scopeBlend||0;
+        x=width*(.78-.78*ads);
+        y=-.25-.018*ads-.085*gun.tilt;
+        z=-.48-.09*ads+.054*gun.kick;
+        rx=.045*(1-ads)+gun.kick*.076-.11*gun.tilt;
+        ry=.16*(1-ads)+.28*gun.tilt;
+        rz=-.06*(1-ads)+.72*gun.tilt;
+      }else if(gun){
+        const anchor=arms[1].grip;
+        offset.set(-.032,.039-(gun.reload*.30),-.37+.19*gun.tilt).multiplyScalar(scale);
+        grip.position.copy(anchor.position).add(offset.applyQuaternion(anchor.quaternion));
+        grip.quaternion.copy(anchor.quaternion);
+      }else if(archery&&main){
         const {raise,hand,kick}=archery;
         x=width*(.79-.54*raise);
         y+=.086*raise+.027*kick;
@@ -198,7 +216,8 @@ export function createFirstPerson(scene,asset,ribbon) {
       }
       if(!support&&(!archery||main)){
         x*=1-(shield?.75:.52)*guard;
-        y+=.14*guard-.47*drop+recoil+sway;
+        y+=.14*guard-.47*drop+recoil+sway-.073*sprint-.037*air;
+        rx-=.28*sprint+.085*air;ry+=.32*sprint;
         if(!shield)rz+=1.33*guard;
         grip.position.set(side*x+sway,y,z+.08*drop+recoil);
         grip.rotation.set(rx-drop,side*ry,side*rz,'YXZ');
@@ -209,7 +228,7 @@ export function createFirstPerson(scene,asset,ribbon) {
       sleeve.scale.y=elbow.length()/.35;
       sleeve.quaternion.setFromUnitVectors(axis,elbow.normalize().negate());
       holder.scale.setScalar(scale);
-      const energy=(heavy||staff)&&main?wind+hit:0;
+      const energy=!gun&&(heavy||staff)&&main?wind+hit:0;
       charge.visible=energy>.01;
       if(charge.visible){
         charge.position.set(0,lengths[key]*scale,0);

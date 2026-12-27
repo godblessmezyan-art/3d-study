@@ -29,6 +29,7 @@ const items={
   千年树心:'<path d="M16 31Q10 3 48 26Q86 3 80 31Q82 60 48 83Q14 60 16 31Z" fill="url(#jade)"/><path d="M48 83V27M48 47 29 31M48 59 70 37" fill="none" stroke-width="4"/>',
   神器碎片:'<path d="M46 7 70 39 51 48 38 84 24 36Z" fill="url(#jade)"/><path d="M46 7 45 33 26 36M45 33 70 39M45 33 38 84M70 55 83 61 58 83Z" fill="#94fff0"/>',
   sword:blade(.93),great:blade(1.13),dual:blade(.76,-12)+blade(.76,12),
+  rifle:'<g transform="rotate(-41 48 48)" stroke="url(#brass)" stroke-width="3"><path fill="#643b33" d="M2 39H56V54H31L25 69H18L21 53L2 59Z"/><path fill="#18333b" d="M29 38H74V53H29ZM74 42H97V49H74ZM38 30H61V38H38Z"/><path fill="#4aefe6" d="M48 54H59L63 68H51ZM36 45L44 40L52 45L44 51Z"/><path d="M90 38V53M66 37V54"/></g>',
   bow:'<path d="M14 24Q49 8 63 33Q89 48 72 82" stroke="url(#brass)" stroke-width="7" fill="none"/><path d="M14 24L72 82M18 78L80 16L67 20L76 28L80 16" fill="none"/>',
   staff:'<path d="M20 81L63 33" stroke="url(#brass)" stroke-width="7"/><circle cx="65" cy="30" r="17" fill="url(#jade)" stroke-width="4"/><g transform="translate(65 30)">'+star+'</g>',
   spear:'<path d="M14 82L62 34" stroke="url(#brass)" stroke-width="6"/><path d="M84 12L68 43L53 46L55 31Z" fill="#cdf0fc"/><path d="M60 36L77 19" stroke="#326181"/>',

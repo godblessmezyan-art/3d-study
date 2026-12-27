@@ -27,6 +27,7 @@ import { createWeather } from './weather.js';
 import { territory,blended,cultures } from './atlas.js';
 import { createFilm } from './film.js';
 import { createSky } from './sky.js';
+import {mobileProfile} from './mobile/performance.js';
 import { createTable } from './table.js';
 import { createFlowers } from './flowers.js';
 import { createObjects } from './objects.js';
@@ -99,10 +100,11 @@ function readingDesk(parent) {
 }
 
 export function createScene(canvas, train, audio, options, music) {
-  const renderer = new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  const renderer = new T.WebGLRenderer({canvas,antialias:!options.mobile&&options.desktop?.aa!==false,powerPreference:'high-performance'});
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.type = T.PCFShadowMap;
+  const aa=renderer.getContext().getContextAttributes()?.antialias;
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(66,1,.035,3900);
   const baseline = createWorldBaseline();
   const stageOne = createVerticalSlice();
@@ -111,7 +113,7 @@ export function createScene(canvas, train, audio, options, music) {
   camera.layers.enable(1);
   const daylight=dawnLight();
   const sky = createSky(scene), terrain = createTerrain(scene), cities = createCivilization(scene,daylight);
-  const film = createFilm(renderer,scene,camera);
+  const film = createFilm(renderer,scene,camera,options.desktop?.aa!==false);
   const mere=createMere(scene,cities.masonry,daylight,film.prepareDistrict);
   const valley=createValley(scene,cities.shapes,cities.masonry);
   const saints=createSaints(scene,cities,daylight,film.prepareDistrict);
@@ -134,7 +136,7 @@ export function createScene(canvas, train, audio, options, music) {
   const war=createWarView(scene,audio,options);
   const air=createAirView(scene,audio,options);
   const rides=createGroundView(scene,train,blocked,options);
-  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor,magic,
+  const motion = createMovement(train,coach,{blocked,roomHeight:rooms.floor,magic,keyboard:!!options.desktop,
     rideBlocked:(x,z,margin)=>rooms.blocked(x,z)||encounters.blocked(x,z)||blocked(x,z,margin),
     migration:()=>wild.migration(),combatBlocked:(from,to)=>battle.restricted(from,to)});
   const car=coach.group;
@@ -161,6 +163,7 @@ export function createScene(canvas, train, audio, options, music) {
     avatar.visible=false;
     if(!visible) return;
     if(!battle.opponent&&performance.now()-lastArrival>400)remote.speed=0;
+    remoteTraveler.aiming=remote.aiming;
     const {x,y,z,yaw,outside}=remote;
     if(outside && wasVisible) {
       avatar.position.x+=originX-ox;
@@ -184,7 +187,7 @@ export function createScene(canvas, train, audio, options, music) {
     const py=lodging?innPillow.y:reclining?2.18:remote.mode==='cab'?1.03:seated?.92:outside?y-1.65:y-1.61;
     const pos=avatar.position;
     pos.x+=(px-pos.x)*k;
-    pos.y+=(py-pos.y)*k;
+    pos.y+=(py+(remote.hop||0)-pos.y)*k;
     pos.z+=(pz-pos.z)*k;
     const facing=lodging?innPillow.yaw:reclining || remote.mode==='cab'?0:remote.mode==='lounge'?Math.sign(x)*Math.PI/2:
       seated?Math.PI/2:yaw;
@@ -209,17 +212,26 @@ export function createScene(canvas, train, audio, options, music) {
   const lantern=new T.PointLight(0xffc278,0,7,1.7);
   scene.add(lantern);
   let magnification=1,lastPaint;
-  let low, limited=false, elapsed=0, prepared=false;
+  let low, limited=false, elapsed=0, prepared=false, dynamicScale=1, profile;
   function resize() {
     const q = options.quality;
-    low = q==='low' || (q==='auto' && (limited || navigator.deviceMemory<=4));
+    profile=options.mobile?mobileProfile(q,limited,dynamicScale,navigator.deviceMemory,navigator.hardwareConcurrency):null;
+    low = profile?.low??(q==='low' || (q==='auto' && (limited || navigator.deviceMemory<=4)));
     const width = innerWidth, height = innerHeight;
-    const pixels = low ? 660000 : q==='high' ? 3200000 : 1800000;
-    const scale = Math.min(devicePixelRatio,Math.sqrt(pixels/(width*height)),low ? 1.15 : 2);
+    if(!width||!height)return;
+    const pixels = profile?.pixels??(low?660000:q==='ultra'?4800000:q==='high'?3200000:1800000);
+    const scale = Math.min(devicePixelRatio,Math.sqrt(pixels/(width*height)),profile?.dpr??(low?1.15:2))*dynamicScale*
+      ((options.desktop?.resolution??100)/100);
     const w=Math.max(1,Math.floor(width*scale)), h=Math.max(1,Math.floor(height*scale));
-    renderer.setSize(w,h,false);
-    film.resize(w,h,low);
-    renderer.shadowMap.enabled = !low;
+    if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
+    film.resize(w,h,low||profile?.tier==='high');
+    if(profile){
+      options.particleLimit=low?8:profile.tier==='high'?12:17;
+      sky.shadowBudget(profile.tier==='ultra'?2048:1024);
+    }
+    const shadows=options.desktop?.shadows;
+    if(shadows)sky.shadowBudget(shadows==='1024'?1024:2048);
+    renderer.shadowMap.enabled = !shadows||shadows==='auto'?!low:shadows!=='off';
     camera.aspect = width/height;
     camera.updateProjectionMatrix();
   }
@@ -294,7 +306,7 @@ export function createScene(canvas, train, audio, options, music) {
     rooms.update(p,ox,oz,dt,time,night,options.reduced);
     const vessel=air.state?.ship;
     const shelter=vessel&&air.state.inside?{lot:{...vessel.position,angle:vessel.yaw,scale:1},width:3.45,depth:8.7}:rooms.room;
-    weather.update(camera,time,night,low,climate,options.weather,ox,oz,train,shelter);
+    weather.update(camera,time,night,low||profile?.tier==='high',climate,options.weather,ox,oz,train,shelter);
     const sacredLight=saints.update(p,ox,oz,options.reduced?0:time,night,low);
     const eastLight=marches.update(p,ox,oz,night,low,options.reduced?0:time,hour);
     daylight.update(Math.max(basin,frost.lightAt(p),sacredLight,eastLight),scene.userData.atmosphere,scene.userData.filmActive);
@@ -435,9 +447,12 @@ export function createScene(canvas, train, audio, options, music) {
       }
     },
     get low(){return low;},
+    get companion(){return target;},
     get failed(){return scene.userData.terrain.failed;},
-    limit(value=true){limited=value;resize();},
-    stats:()=>({...scene.userData.terrain,...renderer.info.render,...renderer.info.memory}),
+    get profile(){return profile;},
+    limit(value=true,scale=1){limited=value;dynamicScale=scale;resize();},
+    stats:()=>({...scene.userData.terrain,...renderer.info.render,...renderer.info.memory,
+      fov:camera.fov,shadows:renderer.shadowMap.enabled,aa}),
     ...(import.meta.env.DEV ? {coverage:terrain.coverage,rides:rides.stats,gear:()=>({zoom:magnification,light:lantern.intensity}),peer:()=>({target,visible:avatar.visible,position:avatar.position.toArray(),tilt:avatar.rotation.x,pose:stream.sample()}),coach} : {}),
   };
 }

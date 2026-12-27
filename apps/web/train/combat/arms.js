@@ -37,7 +37,11 @@ const staff=[
 const balance=[
   [.33,.91,-.19],[.15,1.25,-.32],[.46,1.09,.12],[.51,1.11,.24]
 ];
-const tracks={great,spear,bow,shield,staff};
+const rifle=[
+  [.29,1.08,-.29,-.32,.06,-.18],[.23,1.34,-.37,0,.06,0],
+  [.18,1.36,-.56,0,.07,0],[.19,1.36,-.41,.09,.07,0]
+];
+const tracks={great,spear,bow,shield,staff,rifle};
 const down=new T.Vector3(0,-1,0);
 const smooth=t=>T.MathUtils.smoothstep(t,0,1);
 
@@ -77,7 +81,7 @@ export function createArmMotion({chest,limbs}) {
       wrist.quaternion.identity();
     }
   }
-  function pose(key,t,impact,attacking,heavy,guard,draw,archery) {
+  function pose(key,t,impact,attacking,heavy,guard,draw,archery,aim=0) {
     posed=true;
     if(archery){
       const {raise,hand,kick}=archery;
@@ -120,13 +124,20 @@ export function createArmMotion({chest,limbs}) {
         }
         angle.set(sample(track,3)-1.65*(1-draw)+.31*guard,
           sample(track,4)*(key==='shield'?1:side),side*(sample(track,5)+.92*guard),'YXZ');
+        if(key==='rifle'&&aim){
+          x+=(.16-x)*aim;y+=(1.39-y)*aim;
+          angle.x*=1-aim;angle.z*=1-aim;
+        }
         orientation.setFromEuler(angle);
       } else orientation.identity();
       palm.set(side*x,y,z);
       arms[i](palm,orientation);
     }
     place(lead,tracks[key]||(heavy?overhead:sword),true);
-    if(key==='great'||key==='spear') {
+    if(key==='rifle'){
+      palm.add(dirFromGrip.set(-.044,.045,-.32).applyQuaternion(orientation));
+      arms[0](palm,orientation);
+    }else if(key==='great'||key==='spear') {
       // The support hand shares the same physical handle as the leading hand.
       const offset=key==='great'?-.135:-.185;
       palm.addScaledVector(dirFromGrip.set(0,1,0).applyQuaternion(orientation),offset);

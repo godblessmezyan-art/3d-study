@@ -11,7 +11,9 @@ import {inn,at} from '../apps/web/train/rooms/plan.js';
 import {createTraveler} from '../apps/web/train/traveler.js';
 import {createArmMotion} from '../apps/web/train/combat/arms.js';
 import {bowPose} from '../apps/web/train/combat/bow.js';
-import {weapons,skill} from '../apps/web/train/combat/armory.js';
+import {weapons,skill,magazine,reloadTime} from '../apps/web/train/combat/armory.js';
+import {stickVector,preferences,createPlayerInput} from '../apps/web/train/player-input.js';
+import {createFrameBudget,mobileProfile} from '../apps/web/train/mobile/performance.js';
 import {rollOpponent,sparring} from '../apps/web/train/combat/sparring.js';
 
 // Hit each draw interval once so random matchmaking cannot mask a broken
@@ -83,7 +85,7 @@ import {rollOpponent,sparring} from '../apps/web/train/combat/sparring.js';
   assert.ok(!loose.arrow&&loose.pull===0&&loose.hand===1,'released string springs free of the hand');
   motion.rest();
   actor.dispose();
-  console.log('Seven weapons, attack and heavy arm travel, contact, recovery and joint lengths OK');
+  console.log(weapons.length,'weapons, attack and heavy arm travel, contact, recovery and joint lengths OK');
 }
 
 const pose=(x,z,yaw=0)=>({mode:'field',x,z,y:surface(x,z)+1.65,yaw,pitch:0,grounded:true});
@@ -397,7 +399,101 @@ assert.equal(fighter(b).health,100,'cannot slash a level opponent while looking 
 setup();armBoth();send(a,'tech');step(1500);
 assert.equal(fighter(b).health,100,'no technique damage in practice');
 assert.equal(a.state.z,45,'no displacement in practice');
-console.log('All seven techniques, aim elevation, loadout cooldown and safe practice OK');
+console.log('All techniques, aim elevation, loadout cooldown and safe practice OK');
+
+// The server owns the magazine through swaps and interruptions, including
+// practice. No client-supplied count, duration or airborne height is trusted.
+setup();
+send(a,'equip',{weapon:'rifle'});step(500);
+assert.equal(fighter(a).ammo,magazine);
+for(let i=1;i<=magazine;i++){
+  send(a,'attack',{ammo:500});
+  send(a,'attack');
+  assert.equal(fighter(a).ammo,magazine-i);
+  step(210);
+}
+send(a,'attack',{ammo:500});step(300);
+assert.equal(fighter(a).ammo,0);
+assert.equal(fighter(a).action,null);
+send(a,'equip',{weapon:'sword'});step(500);
+send(a,'equip',{weapon:'rifle'});step(500);
+assert.equal(fighter(a).ammo,0);
+send(a,'reload',{duration:1});step(reloadTime-1);
+send(a,'attack');
+assert.equal(fighter(a).ammo,0);
+assert.equal(fighter(a).action.kind,'reload');
+step(1);
+assert.equal(fighter(a).ammo,magazine);
+send(a,'reload');
+assert.equal(fighter(a).action,null);
+start();
+send(a,'attack');step(260);
+send(a,'reload');send(b,'attack');step(1600);
+assert.equal(fighter(a).ammo,magazine-1);
+const leap={...a.state,leap:true,hop:120};
+assert.ok(s.move(a,leap,fighter(a).revision));
+assert.equal(leap.hop,0);
+step(280);
+assert.ok(s.move(a,leap,fighter(a).revision));
+assert.ok(leap.hop>0&&leap.hop<1);
+assert.equal(s.move(a,{...leap,grounded:false,y:leap.y+1},fighter(a).revision),false);
+console.log('Rifle cadence, reload completion, interruption, swap and jump validation OK');
+
+assert.deepEqual(stickVector(2,-2,100),{x:0,y:-0,running:false});
+assert.ok(stickVector(18,0,100).x<stickVector(32,0,100).x);
+assert.ok(stickVector(-30,-46,100).running);
+assert.ok(stickVector(47,0,100,true).running);
+assert.ok(!stickVector(42,0,100,true).running);
+assert.equal(preferences('not json').look,100);
+assert.equal(preferences('{"assist":100}').assist,40);
+const budget=createFrameBudget();
+let tier;
+for(let i=0;i<510;i++)tier=budget.sample(.04)||tier;
+assert.ok(tier.limited&&budget.limited&&tier.scale===.64&&budget.fps===25);
+for(let i=0;i<510;i++)tier=budget.sample(1/60)||tier;
+assert.ok(tier.scale>.64&&budget.fps===60);
+assert.equal(mobileProfile('auto',false,1,4,8).tier,'low');
+assert.equal(mobileProfile('ultra',true,1,8,8).tier,'low');
+for(const hz of [30,60,90,120,144]){
+  budget.reset();
+  let submitted=0;
+  for(let i=0;i<hz*5;i++)submitted+=Number(budget.due(i*1000/hz));
+  assert.equal(submitted,5*Math.min(hz,60),'frame pacing at '+hz+' Hz');
+  assert.ok(budget.due(60000)&&!budget.due(60001),'no burst after a long pause');
+}
+{
+  const config=preferences('{"haptics":false}'),body={pitch:1.4,yaw:0};
+  const combat={visible:true,aimReady:true,canAim:true,unlock(){},friction:()=>1,look(dx,dy){body.yaw+=dx;body.pitch-=dy;}};
+  const input=createPlayerInput({motion:()=>({body}),battle:()=>combat,config,reduced:()=>false});
+  input.shot();input.step(.1);input.reset();
+  assert.equal(body.pitch,1.4,'a capped kick must not pull the reticle down');
+  body.pitch=0;
+  input.command('holdAim',true);
+  combat.canAim=false;input.step(.016);assert.equal(input.aiming,false);
+  combat.canAim=true;input.step(.016);assert.equal(input.aiming,true);
+  input.command('holdAim',false);input.command('aim',true);
+  combat.canAim=false;input.step(.016);combat.canAim=true;input.step(.016);
+  assert.equal(input.aiming,false,'a toggle does not resume automatically');
+  globalThis.innerWidth=844;
+  function swipe(n){
+    body.yaw=0;
+    for(let i=0;i<n;i++)input.look(80/n,0,'touch');
+    for(let i=0;i<10;i++)input.step(.016);
+    return body.yaw;
+  }
+  const regular=swipe(1);
+  assert.ok(Math.abs(swipe(16)-regular)<1e-9,'equal travel across different pointer event rates');
+  config.assist=0;
+  assert.ok(Math.abs(regular/swipe(1)-.78)<1e-6,'assist only slows a manual swipe');
+  combat.firing=true;
+  const hip=swipe(1);
+  input.command('aim',true);const scoped=swipe(1);
+  input.command('zoom');const twice=swipe(1);
+  input.command('zoom');const four=swipe(1);
+  assert.ok(hip>scoped&&scoped>twice&&twice>four);
+  delete globalThis.innerWidth;
+}
+console.log('Touch dead zone, sprint hysteresis, preferences and adaptive budget OK');
 
 const store={setItem(k,v){this.data=v;},getItem(){return this.data;}};
 const pack=()=>createAdventure(createNetwork(),store).inventory;

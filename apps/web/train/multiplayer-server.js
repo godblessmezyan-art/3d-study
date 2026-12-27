@@ -232,7 +232,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
         if(p.rider.away) {
           if(now>=p.until){room.air?.leave(p.id,true);room.combat.leave(p,true);room.players.delete(p);room.cabin.people.splice(room.cabin.people.indexOf(p.rider),1);sync(room);}
         } else if(now-p.pong>25000)p.socket.terminate();
-        else if(now-p.ping>8000){p.ping=now;p.socket.ping();}
+        else if(now-p.ping>4000){p.ping=now;p.socket.ping(String(now));}
       }
       if(!room.players.size)forget(id,room,now);
     }
@@ -287,6 +287,7 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     peer.socket=socket;
     stale?.close(1000,'resumed');
     peer.pong=peer.ping=now;
+    peer.rtt=undefined;
     peer.rider.away=false;
     if(!cabin.people.some(p=>!p.away && p.id===cabin.pilot) || peer.rider.place==='helm')cabin.pilot=peer.id;
     if(!unanimous(cabin))cabin.remaining=0;
@@ -303,7 +304,13 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     room.war.publish();
     if(room.air){room.air.resume(peer.id);sendAir(room);}
     sync(room,{flight:room.flight});
-    socket.on('pong',()=>{if(peer.socket===socket)peer.pong=performance.now();});
+    socket.on('pong',data=>{
+      if(peer.socket!==socket||String(data)!==String(peer.ping)||peer.pong>peer.ping)return;
+      peer.pong=performance.now();
+      const sample=Math.min(500,peer.pong-peer.ping);
+      peer.rtt=peer.rtt==null?sample:peer.rtt*.75+sample*.25;
+    });
+    socket.ping(String(peer.ping));
     socket.on('message',raw=>{
       if(peer.socket!==socket)return;
       let message;
@@ -374,6 +381,9 @@ function sanitizeState(value,me) {
   return {mode,x,y,z,yaw,pitch:Math.max(-1.5,Math.min(1.5,pitch)),speed,place:me.place,rest:me.rest,
     ...(ride && {mount:ride.id,mountYaw:Number.isFinite(value.mountYaw)?value.mountYaw:yaw}),
     passing:mode==='walk' && value.passing===true,
+    ...(moving&&value.crouched===true&&{crouched:true}),
+    ...(moving&&value.aiming===true&&{aiming:true}),
+    ...(moving&&value.leap===true&&{leap:true}),
     ...(dropping && {dropping,gliding:value.gliding===true,
       verticalVelocity:Number.isFinite(value.verticalVelocity)?Math.max(-30,Math.min(0,value.verticalVelocity)):0}),
     grounded:!moving||value.grounded!==false,running:!ride && !dropping && speed>0 && value.running===true};

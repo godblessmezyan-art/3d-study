@@ -12,6 +12,8 @@ import {createNetwork} from '../apps/web/train/valley/network.js';
 import {generate} from '../apps/web/train/terrain-worker.js';
 import {surveySite} from '../apps/web/train/landing.js';
 import {createMovement} from '../apps/web/train/movement.js';
+import {vegetation,vegetationBlocks} from '../apps/web/train/combat/collision.js';
+import {battlefield} from '../apps/web/train/combat/world-server.js';
 
 assert.deepEqual(planValley(),data,'Run node scripts/plan-skybound-valley.mjs to refresh the survey');
 const observed=new Set();
@@ -64,12 +66,27 @@ for(const s of settlements) assert.ok(net.route(data.roads.highway[0],[s.x,s.z],
 assert.ok(net.route(terminals[0],[6,-104],false).keys.includes('millBridge'));
 assert.ok(net.route(roads.find(r=>r.key==='stationPath').points[0],terminals[0],false));
 assert.equal(structures.filter(p=>p.model==='span').length,bridges.reduce((n,b)=>n+b.length/12,0));
+const world=battlefield({});
 for(const b of bridges) {
   const x=b.x+b.dx/2,z=b.z+b.dz/2;
   assert.equal(surface(x,z),b.y);
   assert.ok(ground(x,z)<(b.dx?WATER:stream(x).y));
   assert.ok(surveySite(x,z,0,blocked).issue);
+  // Exercise the full relay collision path, including generated rocks near
+  // both abutments. The walkable lanes and the parapets must stay distinct.
+  for(const offset of [-2.3,-1.5,0,1.5,2.3]){
+    const a={x:b.x-b.dz/b.length*offset,z:b.z+b.dx/b.length*offset,y:b.y+1.65};
+    const end={...a,x:a.x+b.dx,z:a.z+b.dz};
+    assert.equal(world.clear(a,end,true,'field'),Math.abs(offset)<2,'bridge at '+x+','+z+' offset '+offset);
+  }
 }
+// The millrace rocks remain visible below the deck. Only probes at their
+// own elevation should hit them. A boulder on the bank still blocks travel.
+const rocks=vegetation(generate(0,-1,0),0,-SIZE);
+assert.ok(vegetationBlocks(rocks,108,-37.84,0,1));
+assert.ok(!vegetationBlocks(rocks,108,-37.84,.54));
+assert.ok(vegetationBlocks(rocks,104,-36.08));
+assert.ok(vegetationBlocks([108,-38,1,7],108,-38),'obstacle above the deck');
 for(const p of piers) {
   assert.equal(deck(p.x,p.z),p.y);
   assert.ok(surveySite(p.x,p.z,0,blocked).issue);

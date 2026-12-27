@@ -1,4 +1,8 @@
 import './style.css';
+import {createPlayerInput,preferences} from './player-input.js';
+import {desktopPreferences} from './desktop/preferences.js';
+import {createDesktop} from './desktop/controls.js';
+import {createFrameBudget} from './mobile/performance.js';
 import {createWarClient} from './war/client.js';
 import {createAirClient} from './vehicle/client.js';
 import {createCombatClient} from './combat/client.js';
@@ -21,8 +25,13 @@ import { places, doors, fixtures, inRange, nearby } from './cabin.js';
 import { createOnline } from './online.js';
 import { createMusic } from './music.js';
 import { createWorldDebugPanel } from './world-debug.js';
+import {createMobile,isHandheld} from './mobile/controls.js';
 
 const $ = id => document.getElementById(id);
+function hidden(id,value){
+  const el=$(id);
+  if(el.hidden!==!!value)el.hidden=!!value;
+}
 const root = $('train'), canvas = $('scene');
 const drive = createFlightControl(notice), {train} = drive;
 const audio = createAmbience();
@@ -34,10 +43,13 @@ function save(key,value) {
   try {localStorage.setItem('train2.'+key,value);} catch { /* This session only. */ }
 }
 const settings = {
+  mobile:isHandheld(),
   weather:"auto",
   quality:pref('quality','auto'),
   reduced:pref('motion',matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'1')==='0',
 };
+const desktop=settings.mobile?null:desktopPreferences(pref('desktop.v1','{}'));
+settings.desktop=desktop;
 let hour = 8.6, cycle = +pref('cycle',1);
 let world, motion, title='无尽旅途', mode='seat', lastView='seat';
 const worldDebug = createWorldDebugPanel({
@@ -52,7 +64,9 @@ const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>ac
   onCombat:event=>combat.handle(event),onAir:event=>air.handle(event),onWar:event=>war.handle(event)});
 const multiplayer=online.client;
 const life=createCabinLife({client:multiplayer,world:()=>world,move,drive,audio,pose,settings,notice,releaseInput});
-const combat=createCombatClient({world:()=>world,client:multiplayer,life,online,notice,audio,move,pref,save,
+const config=preferences(pref('controls.v1','{}'));
+const input=createPlayerInput({motion:()=>motion,battle:()=>combat,config,desktop,jump,interact,reduced:()=>settings.reduced});
+const combat=createCombatClient({world:()=>world,client:multiplayer,life,online,notice,audio,move,pref,save,input,touch:settings.mobile,
   stand(){if(!['walk','field'].includes(mode)&&!reader.active&&!air.ship)go('walk');}});
 $('spar-start').onclick=()=>{releaseInput();void combat.spar();};
 const air=createAirClient({world:()=>world,client:multiplayer,life,drive,combat,releaseInput,move,notice,
@@ -64,7 +78,9 @@ const war=createWarClient({client:multiplayer,world:()=>world,notice,release:rel
   motion.drag(0,.82);
   notice(p.name+' · 悬停时从车门下车，空格缓降。落地按 N 查看军情');
 }});
-const touch = matchMedia('(pointer:coarse)');
+const touch = {matches:settings.mobile};
+const budget=createFrameBudget();
+let pendingBudget;
 const fingers = new Map();
 let peeking=false, busy=false, feedback, menu='', pendingExit=false;
 let time=0, prev=performance.now(), lastDraw=0, costly=0, firstFrame=false;
@@ -130,6 +146,18 @@ const book=createBook({
 const pack=createPack({world:()=>world,train,life,client:multiplayer,release:releaseInput,notice,book,act,audio,combat});
 const hotbar=createHotbar({world:()=>world,pack,combat,life,act,notice,
   available:()=>motion&&!busy&&!peeking&&!reader.active&&!life.rest&&!air.ship&&!root.inert});
+const mobile=createMobile({root,canvas,world:()=>world,combat,train,config,input,settings,budget,notice,releaseInput,sceneTap,
+  save:()=>save('controls.v1',JSON.stringify(config)),available:()=>!busy&&!peeking&&!reader.active&&!life.rest&&!life.pending&&!air.ship&&!root.inert,
+  interact:()=>{
+    if(!$('duel-door').hidden)return combat.command('door');
+    if(!$('duel-rescue').hidden)return combat.command('rescue');
+    if(!$('duel-hunt').hidden)return combat.command('hunt');
+    if(combat.active||!near())return notice('靠近可交互的目标');
+    combat.setDrawn(false);input.command('interact');
+  }});
+const pc=desktop&&createDesktop({config:desktop,root,canvas,world:()=>world,combat,input,train,
+  radar:mobile.radar,releaseInput,toggleSound,save:()=>save('desktop.v1',JSON.stringify(desktop)),
+  nearby:()=>{const id=near();return id&&prompt(id);}});
 const landingDialog=$('landing-chart');
 const terrainChart=$('terrain-chart');
 const terrainContext=terrainChart.getContext('2d');
@@ -249,7 +277,7 @@ const jumpButton=$('jump');
 jumpButton.onpointerdown=e=>{
   if(e.button!==0)return;
   e.preventDefault();
-  jump();
+  input.command('jump');
 };
 jumpButton.onclick=e=>{if(e.detail===0)jump();};
 function occupy(value) {
@@ -321,6 +349,7 @@ function go(next) {
   move(next);
 }
 function move(next,instant=false,place,approach) {
+  mobile.reset();input.reset();
   pendingExit=false;drive.clear();fingers.clear();
   clearTimeout(feedback);
   $('tip').textContent='';
@@ -382,8 +411,8 @@ function prompt(id) {
   return label(id);
 }
 function controls() {
-  $('spar-start').hidden=!!multiplayer.room||!motion||!!motion.body.mount||life.pending||motion.transitioning||
-    !motion.body.grounded||motion.crossing||!['seat','walk','field','lounge','look'].includes(mode);
+  hidden('spar-start',!!multiplayer.room||!motion||!!motion.body.mount||life.pending||motion.transitioning||
+    !motion.body.grounded||motion.crossing||!['seat','walk','field','lounge','look'].includes(mode));
   const context=combat.visible||motion?.body.holdingBook?null:near();
   const action=$('context-action');
   const text=context?prompt(context):'';
@@ -401,9 +430,9 @@ function controls() {
       };
     }
   }
-  $('ask-wake').hidden=!life.companionRest;
+  hidden('ask-wake',!life.companionRest);
   root.classList.toggle('passenger',!life.canDrive());
-  $('hour').disabled=$('cycle').disabled=life.shared;
+  if($('hour').disabled!==life.shared)$('hour').disabled=$('cycle').disabled=life.shared;
   const key=mode+peeking;
   if (menu===key) return;
   menu=key;
@@ -686,7 +715,7 @@ for (const [key,initial] of [['quality',settings.quality],['cycle',cycle],['moti
     save(key,value);
     if(key==='cycle') cycle=+value;
     if(key==='motion') settings.reduced=value==='0';
-    if(key==='quality') {settings.quality=value;costly=0;world?.limit(false);}
+    if(key==='quality') {settings.quality=value;costly=0;budget.reset();pendingBudget=null;world?.limit(false);}
   };
 }
 $('weather').onchange=e=>{
@@ -720,7 +749,9 @@ function keyboard(e) {
     return;
   }
   if(e.defaultPrevented || busy || root.inert || document.querySelector('dialog[open]')) return;
-  if(!motion || e.altKey || e.ctrlKey || e.metaKey) return;
+  if(!motion || e.altKey || e.metaKey) return;
+  if(pc&&!peeking&&!reader.active&&!air.ship&&pc.key(e))return;
+  if(e.ctrlKey)return;
   if(e.code==='KeyC' && !e.repeat && !['cab','view','field'].includes(mode)) return act('curtains');
   if(peeking) {if(e.key==='Escape') resume();return;}
   if(reader.active) return;
@@ -737,6 +768,7 @@ function keyboard(e) {
     return hotbar.select(slot);
   }
   if(motion.body.holdingBook&&code==='KeyE'&&!e.repeat)return hotbar.read();
+  if(code==='KeyB'&&e.shiftKey&&!e.repeat)return input.command('crouch');
   if(code==='KeyP'&&!e.repeat&&!root.classList.contains('armed')&&mode!=='view') {
     e.preventDefault();
     return act('combat');
@@ -760,12 +792,12 @@ function keyboard(e) {
   if(['KeyR','KeyM'].includes(code) && !e.repeat) return $('destination').click();
   if(code==='KeyF' && !e.repeat && ['cab','view'].includes(mode)) return openLandingChart();
   if(mode==='door' && ['KeyW','KeyA','KeyS','KeyD'].includes(code) && !e.repeat) {
-    motion.keys.add(code);
+    input.command('key',code);
     return stepAtDoor();
   }
   if(code==='Space') {
     e.preventDefault();
-    if(['walk','field','door'].includes(mode))return !e.repeat && jump();
+    if(['walk','field','door'].includes(mode))return !e.repeat && input.command('jump');
     if(!e.repeat && !stopped() && life.canDrive()) drive.stop();
     return;
   }
@@ -776,9 +808,9 @@ function keyboard(e) {
     if(code==='KeyL' && !e.repeat) return beginLanding();
   }
   if (['KeyW','KeyA','KeyS','KeyD'].includes(code) && ['seat','look','bed','lounge'].includes(mode)) go('walk');
-  motion.keys.add(code);
+  input.command('key',code);
   if(e.repeat) return;
-  if(code==='KeyE') return interact();
+  if(code==='KeyE') return input.command('interact');
   if(mode==='field') return;
   const keyAction={
     KeyV:mode==='view'?'back':'view',
@@ -787,8 +819,16 @@ function keyboard(e) {
   if(keyAction) act(keyAction);
 }
 window.addEventListener('keydown',keyboard);
-window.addEventListener('keyup',e=>{motion?.keys.delete(e.code);drive.keys.delete(e.code);});
+window.addEventListener('keyup',e=>{
+  if(!pc?.up(e.code)){
+    input.command('up',e.code);
+    combat.keyUp(e.code);
+  }
+  drive.keys.delete(e.code);
+});
 function releaseInput() {
+  pc?.clear();
+  mobile.reset();
   combat.stopInput();
   pendingExit=false;
   motion?.clear();
@@ -847,9 +887,10 @@ canvas.onpointermove=e=>{
     const after=Math.hypot(e.clientX-other.x,e.clientY-other.y);
     motion.zoom(30*Math.log(Math.max(12,before)/Math.max(12,after)));
   } else if(combat.visible) {
-    const speed=e.pointerType==='mouse'?.00245:2.85/Math.max(480,Math.min(innerWidth,840));
-    combat.look(dx*speed,dy*speed*.88);
-  } else motion.drag(dx*3.75/Math.min(innerWidth,1200),dy*2.4/innerHeight);
+    if(e.pointerType==='mouse')input.look(dx*.00245,dy*.00245,'mouse');
+    else input.look(dx,dy,'touch');
+  } else if(e.pointerType==='touch'&&innerWidth>innerHeight&&['walk','field'].includes(mode))input.look(dx,dy,'touch');
+  else input.look(dx*3.75/Math.min(innerWidth,1200),dy*2.4/innerHeight,'mouse');
   drag.x=e.clientX; drag.y=e.clientY;
 };
 canvas.onpointerup=e=>{
@@ -862,7 +903,10 @@ canvas.onpointerup=e=>{
   if(!drag) return;
   const tap=!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<drag.slop;
   fingers.delete(e.pointerId);
-  if(!tap||combat.visible) return;
+  if(tap)sceneTap(drag);
+};
+function sceneTap(drag){
+  if(combat.visible)return;
   if(motion?.body.holdingBook)return hotbar.read();
   if(peeking) return resume();
   if(mode==='walk' && (motion.transitioning || life.pending))return;
@@ -874,7 +918,7 @@ canvas.onpointerup=e=>{
   }
   if(mode==='seat' && drag.y<innerHeight*.61) return act('look');
   if(mode==='look') return go('seat');
-};
+}
 canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   if(leverDrag?.pointerId===e.pointerId) {
     drive.stick.thrust=drive.stick.turn=drive.stick.lift=0;
@@ -882,32 +926,22 @@ canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   }
   fingers.delete(e.pointerId);
 };
-canvas.onwheel=e=>{if(mode==='view') motion?.zoom(Math.sign(e.deltaY)*1.8);};
-const joy=$('joystick');
-function moveStick(e) {
-  if(!motion || !joy.hasPointerCapture(e.pointerId)) return;
-  const r=joy.getBoundingClientRect();
-  const x=e.clientX-r.x-r.width/2, y=e.clientY-r.y-r.height/2;
-  const size=r.width*.31, scale=Math.max(size,Math.hypot(x,y));
-  motion.stick.running=Math.hypot(x,y)>r.width*.52;
-  motion.stick.x=x/scale; motion.stick.y=y/scale;
-  joy.firstChild.style.transform='translate('+size*x/scale+'px,'+size*y/scale+'px)';
-}
-joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);moveStick(e);};
-joy.onpointermove=moveStick;
-joy.onlostpointercapture=()=>{
-  if(motion)Object.assign(motion.stick,{x:0,y:0,running:false});
-  joy.firstChild.style.transform='';
+canvas.onwheel=e=>{
+  if(mode==='view')motion?.zoom(Math.sign(e.deltaY)*1.8);
+  else if(input.aiming&&e.deltaY)input.command('zoom',-e.deltaY);
 };
 
 function hud() {
   const signed=Math.round(train.speed*3.6), speed=Math.abs(signed), goal=Math.round(Math.abs(train.target)*3.6);
   const update=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
   const b=motion.body;
-  $('vitals').hidden=!root.classList.contains('armed') && !b.dropping && b.health===b.caps.health && b.stamina===b.caps.stamina;
+  hidden('vitals',!root.classList.contains('armed') && !b.dropping && b.health===b.caps.health && b.stamina===b.caps.stamina);
   for(const id of ['health','stamina','mana']) {
     const stats=id!=='health'&&combat.practice||b;
-    const gauge=$(id),value=String(Math.ceil(stats[id])),max=String(b.caps[id]);
+    // While practising, travel owns sprint fatigue and the simulation owns
+    // weapon costs. Show the resource that currently limits the player.
+    const points=id==='stamina'&&desktop?Math.min(stats[id],b[id]):stats[id];
+    const gauge=$(id),value=String(Math.ceil(points)),max=String(b.caps[id]);
     if(gauge.getAttribute('aria-valuenow')===value&&gauge.getAttribute('aria-valuemax')===max)continue;
     gauge.setAttribute('aria-valuenow',value);
     gauge.setAttribute('aria-valuemax',max);
@@ -915,9 +949,9 @@ function hud() {
     gauge.style.setProperty('--fill',value/b.caps[id]);
     update(id+'-value',value);
   }
-  $('stamina').classList.toggle('exhausted',(combat.practice||b).exhausted);
+  $('stamina').classList.toggle('exhausted',!!(desktop&&b.exhausted||(combat.practice||b).exhausted));
   root.classList.toggle('dropping',b.dropping);
-  $('descent').hidden=!b.dropping;
+  hidden('descent',!b.dropping);
   update('jump',b.dropping?(b.gliding?'取消缓降':'缓降'):'跳跃');
   if(b.dropping) {
     update('descent',(b.gliding?'缓降':'下落')+'　↓ '+Math.round(-b.verticalVelocity)+' m/s　离地 '+Math.max(0,Math.ceil(b.y-b.floorY))+' m');
@@ -943,7 +977,7 @@ function hud() {
   update('effort',train.brake>.08?'制动 '+Math.round(train.brake*100)+'%':train.power>.08?'牵引 '+Math.round(train.power*100)+'%':'惰行');
   update('stopping',train.stoppingDistance>1?'制动距 '+Math.ceil(train.stoppingDistance)+' m':'已稳定');
   update('land',train.landed?'起飞':train.landing?'取消':'降落');
-  $('pilot').hidden=!train.destination && !train.landing;
+  hidden('pilot',!train.destination && !train.landing);
   if(train.destination) update('pilot','巡航至 '+train.destination.capital+' · '+Math.ceil(distance(train,train.destination.port))+' m　×');
   else if(train.landing) update('pilot','正在降落　×');
   if($('options').open) {
@@ -979,10 +1013,9 @@ function tick(now) {
   prev=now;
   if(document.hidden) return;
   const focused=reader.active && !peeking;
-  // At 60 Hz a 39 ms gate skips two frames. Keep combat on a 30 Hz
-  // cadence in low quality, with input and simulation at rAF frequency.
-  const interval=focused?180:world.low?(combat.visible||air.ship||war.units.length?31:39):16;
-  if(!focused && firstFrame && settings.quality==='auto' && !world.low) {
+  const interval=focused?180:combat.visible?0:world.low?(air.ship||war.units.length?31:39):16;
+  const render=settings.mobile&&!focused?budget.due(now):now-lastDraw>=interval;
+  if(!settings.mobile&&!focused && firstFrame && settings.quality==='auto' && !world.low) {
     const slow=combat.visible ? .035 : .054;
     costly=Math.max(0,costly+(dt>slow?1:-.18));
     if(costly>12 || (dt>=.145 && costly>4)) world.limit();
@@ -996,12 +1029,20 @@ function tick(now) {
     const freightTime=world.adventure.advance(dt,hour);
     pack.update();
     war.update();
+    input.step(dt);
     combat.step(dt);
     combat.update();
+    mobile.update(now);
     hotbar.update();
     air.update(dt,hour);
     const {dropping,health}=motion.body;
-    const drawn=world.draw(dt,time,pose,hour,now-lastDraw>=interval,freightTime);
+    // Resizing clears a WebGL drawing buffer. Do it just before repainting.
+    if(render&&pendingBudget){
+      world.limit(pendingBudget.limited,pendingBudget.scale);
+      pendingBudget=null;
+    }
+    const drawn=world.draw(dt,time,pose,hour,render,freightTime);
+    if(drawn)pc?.update(now);
     if(motion.body.dropBlocked) {
       move('walk',true);
       notice('附近没有安全落脚点，已返回车厢');
@@ -1011,6 +1052,9 @@ function tick(now) {
     }
     if(world.failed) throw new Error('Terrain worker failed');
     if(drawn) {
+      if(settings.mobile&&!focused&&firstFrame&&now-lastDraw<1000&&!document.querySelector('dialog[open]')){
+        pendingBudget=budget.sample((now-lastDraw)/1000);
+      }
       lastDraw=now;
       worldDebug.frame(now);
       if(!firstFrame) {
@@ -1038,7 +1082,7 @@ async function boot() {
     prev=performance.now();
     frame=requestAnimationFrame(tick);
     if (multiplayer.room) multiplayer.connect();
-    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug,life,multiplayer,combat,air,war,get hour(){return hour;}};
+    if(import.meta.env.DEV) window.journey={world,train,motion,pose,drive,settings,go,worldDebug,life,multiplayer,combat,air,war,input,get hour(){return hour;}};
   } catch(error) {fallback(error);}
 }
 canvas.addEventListener('webglcontextlost',e=>{

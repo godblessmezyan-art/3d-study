@@ -264,13 +264,16 @@ try {
   await shot(a,'arena');await shot(b,'touch');
   for(const viewport of [{width:320,height:568},{width:568,height:320},{width:667,height:375},{width:390,height:844}]) {
     await b.setViewportSize(viewport);
-    const primary=await b.locator('#duel-attack').boundingBox();
+    const landscape=viewport.width>viewport.height;
+    await wait(b,enabled=>document.querySelector('#train').classList.contains('fps')===enabled,landscape);
+    const primary=await b.locator(landscape?'#pads [data-pad=fire]':'#duel-attack').boundingBox();
     assert.ok(primary.width>=72&&primary.height>=72);
-    const covered=await b.evaluate(()=>[...document.querySelectorAll('#combat button:not([hidden])')].filter(button=>{
+    const covered=await b.evaluate(landscape=>[...document.querySelectorAll(landscape?
+      '#field-kit button:not([hidden]),#joystick':'#combat button:not([hidden])')].filter(button=>{
       const r=button.getBoundingClientRect();
       return r.left<0||r.right>innerWidth||r.bottom>innerHeight||
         !button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-    }).map(button=>button.id||button.dataset.weapon));
+    }).map(button=>button.id||button.dataset.pad||button.dataset.pick||button.dataset.weapon),landscape);
     assert.deepEqual(covered,[]);
   }
   await a.keyboard.down('w');

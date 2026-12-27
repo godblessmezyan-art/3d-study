@@ -1,7 +1,8 @@
+import {stanceHeight} from './stance.js';
 // Lower scores are closer to the reticle. The relay repeats the test using
 // the actual creature and resolved ability before opening an encounter.
 export function aimScore(a,b,radius,ability) {
-  const dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),dy=b.y-a.y;
+  const dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),dy=b.y-a.y+stanceHeight(b)-stanceHeight(a);
   const forward=dx*Math.sin(a.yaw)+dz*Math.cos(a.yaw);
   if(ability.velocity) {
     const pitch=a.pitch||0,along=forward*Math.cos(pitch)+(dy-.45)*Math.sin(pitch);

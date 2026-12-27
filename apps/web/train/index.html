@@ -38,6 +38,7 @@
           <div><h1>无尽旅途</h1><span>苍 穹 旅 人</span></div>
         </div>
         <nav aria-label="列车工具">
+          <button id="landscape" class="glass" data-icon="mobile" title="进入横屏游戏" aria-label="进入横屏游戏">横屏</button>
           <button id="spar-start" class="glass" hidden title="单人竞技场 · 随机迎战一至五阶战士或法师">竞技场</button>
           <button id="pack-open" class="glass" data-icon="pack" aria-label="背包与载具" title="背包 (I) · 载具收藏 (K)" aria-haspopup="dialog">背包</button>
           <button id="menu-open" class="glass circle" data-icon="menu" aria-label="旅途菜单" title="旅途菜单" aria-haspopup="dialog" aria-controls="travel-menu"></button>
@@ -57,6 +58,16 @@
         </div>
       </div>
       <div id="combat" hidden></div>
+      <div id="field-kit">
+        <aside><canvas id="radar" width="216" height="216" aria-label="方位小地图"></canvas><span id="squad"></span></aside>
+        <nav>
+          <button id="fps-settings" class="glass circle" data-icon="controls" aria-label="操作设置"></button>
+          <button id="fps-menu" class="glass circle" data-icon="menu" aria-label="战斗菜单" aria-expanded="false"></button>
+        </nav>
+        <div id="loadout" class="glass"></div>
+        <div id="pads"></div>
+      </div>
+      <div id="rotate-help" hidden><span data-icon="mobile">请将设备横向旋转</span><button>继续竖屏</button></div>
       <div id="joystick" aria-label="拖动行走"><i></i></div>
       <nav id="hotbar" aria-label="物品栏" hidden>
         <button id="slot-empty" data-slot="1" aria-pressed="true" title="空手 · 收起物品">
@@ -144,6 +155,7 @@
       <button id="sound" data-icon="mute" aria-pressed="false">环境音</button>
       <button id="clean" data-icon="eye" title="隐藏界面 (H)">隐藏界面</button>
       <button id="settings" data-icon="settings">旅途设置</button>
+      <button id="touch-options" data-icon="controls">触屏操作</button>
     </nav>
     <p id="travel-hint"></p>
   </dialog>
@@ -255,7 +267,7 @@
   </dialog>
   <dialog class="panel" id="options" aria-labelledby="options-title">
     <header><h2 id="options-title">旅途设置</h2><button class="dismiss" aria-label="关闭" data-icon="close"></button></header>
-    <label>画面质量<select id="quality"><option value="auto">自动</option><option value="low">节能</option><option value="high">精细</option></select></label>
+    <label>画面质量<select id="quality"><option value="auto">自动</option><option value="low">流畅</option><option value="balanced">均衡</option><option value="high">高清</option><option value="ultra">极致</option></select></label>
     <label>天气<select id="weather"><option value="auto">随地域变化</option><option value="sun">晴朗</option><option value="rain">细雨</option><option value="storm">雷暴</option><option value="snow">落雪</option><option value="aurora">极光之夜</option><option value="cloud">云海</option></select></label>
     <label>当地时间 <output id="clock"></output><input id="hour" type="range" min="0" max="23.95" step=".05"></label>
     <label>昼夜变化<select id="cycle"><option value="0">固定时刻</option><option value="1">一小时一天</option><option value="3">二十分钟一天</option></select></label>
@@ -271,7 +283,8 @@
     <p>单人点「竞技场」，每局随机迎战一至五阶战士或法师。默认第一人称，点视角按钮切换到第三人称。</p>
     <p>联机开启「自由对战」后可伤害旅伴。关闭只让自己的攻击对旅伴无伤，仍会被对方击中。</p>
     <p>长弓按住轻击键拉弓，按住重击键强射。准星外圈变青表示满弓，松开发射一箭。触屏可按住射击键拖动瞄准。</p>
-    <p class="touch-help">左手推摇杆，右手滑动画面瞄准。右下角主键轻击，上方重击，绿色键释放武器专属技。除长弓外，按住主键连击，松开或滑出停止。</p>
+    <p class="touch-help">横屏拔出武器后，左手在左下区域推摇杆，右手滑动瞄准。按住任一射击键连击，右射击键可拖动转向。右上角调整按键和灵敏度，战斗菜单中可使用魔法和原有战斗选项。</p>
+    <p class="keyboard-help">按 2 拔出武器，L 快速切换星铸魔导步枪。左键射击，右键开镜，滚轮调倍，B 切换自动、单发和三连发。R 换弹，连续射击打空后自动换弹。按住 Ctrl 蹲伏，或用 Shift + B 切换。Esc 释放鼠标，F2 打开键鼠与画面设置。</p>
       <p>按 G 建房，单人也能修习。下车后按 U 或在旅途菜单中选「角色成长」。一阶为魔法师，累计 40 经验可立誓成为战士或大魔法师，升至 10 级成为战神或法神。想改誓，请找苍穹魔法学院的导师塞蕾娜。</p>
       <p>拔剑后点「典籍」或按 U 配置魔法，Z / C / N / Y 施法。航图选择圣辉王国可前往苍穹魔法学院。</p>
     <p class="keyboard-help">Shift + 1–4 依次前往书桌、过道、驾驶座、床铺。V 步行拔剑 / 乘坐时车外　H 隐藏界面<br>拔剑后点击画面控制视角，Esc 释放鼠标，Tab 切换视角，T 锁定目标。左键或 F 轻击，右键或 R 重击，E 或中键释放专属技，Q 格挡，X 闪避，I 打开背包换装，P 切换自由对战。靠近关闭的门时 E 优先开门。<br>W 牵引，松开惰行。S 制动，停稳再按可倒车。空格刹停悬浮。A / D 转向，Q / E 升降，Z / X 横移。也可上下拖左杆控制动力，拖右杆转向、升降。</p>

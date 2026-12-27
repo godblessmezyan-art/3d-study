@@ -4,18 +4,26 @@ import {spellFor} from '../magic/spells.js';
 import {level,career,pointBudget,resolve} from '../magic/growth.js';
 import {baseCaps,refill,setCaps} from '../vitals.js';
 import {creature} from '../ecology/registry.js';
-import {weaponFor,skill,bowCharge} from './armory.js';
+import {weaponFor,skill,bowCharge,magazine,fireModes} from './armory.js';
+import {stanceHeight} from './stance.js';
 import {aimScore} from './target.js';
 import {zone,modes} from './zones.js';
 import {doors,inRange} from '../cabin.js';
+import {lockMouse} from '../desktop/preferences.js';
 
 const $=id=>document.getElementById(id);
 const buttons={attack:['左键 · F','轻击'],heavy:['右键 · R','重击'],block:['Q','格挡'],dodge:['X','闪避'],tech:['E','武技']};
 const hotkeys={KeyF:'attack',KeyR:'heavy',KeyQ:'block',KeyX:'dodge',KeyT:'lock',KeyV:'draw',KeyE:'tech',Tab:'perspective'};
 const label=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value;};
+function flag(id,prop,value){
+  const el=$(id);
+  if(el[prop]!==!!value)el[prop]=!!value;
+}
+const hide=(id,value)=>flag(id,'hidden',value);
+const disable=(id,value)=>flag(id,'disabled',value);
 const button=(id,name)=>'<button type="button" id="duel-'+id+'" data-command="'+id+'">'+name+'</button>';
 
-export function createCombatClient({world,client,life,notice,online,audio,move,pref,save,stand}) {
+export function createCombatClient({world,client,life,notice,online,audio,move,pref,save,stand,input,touch}) {
   const root=$('train'),hud=$('combat');
   const canvas=$('scene');
   let first=pref('combatView','first')!=='third',training,previous,loading=false;
@@ -38,19 +46,22 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     </section>
     <div id="duel-reticle" aria-hidden="true"><i></i><b></b><svg viewBox="0 0 48 48"><circle pathLength="1" cx="24" cy="24" r="21"/></svg></div>
     <div id="duel-hint"></div>
+    <button id="cartridge" data-command="reload" hidden><span></span><i></i></button>
     <div id="duel-skill"></div>
     <div id="duel-call" role="status"></div>
     <div id="duel-actions">${Object.entries(buttons).map(([id,[key,text]])=>button(id,`<kbd>${key}</kbd><span>${text}</span>${id==='attack'?'<span class="hold-hint">长按连击</span>':''}<small></small>`)).join('')}</div>`;
   const book=createSpellBook({world,send,notice,online,client:{get connected(){return connected();}},hud});
   const reticle=$('duel-reticle'),charge=reticle.querySelector('circle');
-  let hitUntil=0,weaponLabel=null;
+  const ammo=$('cartridge'),pendingShots=new Map();
+  let hitUntil=0,hurtUntil=0,weaponLabel=null,burstUntil=0,reloading=0;
   $('duel-perspective').title='切换第一 / 第三人称 (Tab)';
   let snapshot=null,me=null,foe=null,name='旅伴',received=0,seq=0,locked=false,active=false;
   let pendingGear=0,ally,near,loot='',receiptId;
   let choices=[],selected,cycle=[];
   const hunting=()=>snapshot?.mode==='hunt';
   const freeFight=()=>snapshot?.mode==='free';
-  const walking=motion=>motion.onFoot||motion.body.mode==='walk'&&motion.body.grounded&&!motion.transitioning;
+  const walking=motion=>motion.onFoot||!motion.transitioning&&!motion.crossing&&
+    (motion.body.mode==='walk'||motion.body.mode==='field'&&motion.body.armed&&!motion.body.dropping);
   const positionOf=motion=>motion.body.mode==='walk'?motion.body:motion.location();
   function closedDoor() {
     const {motion,rooms}=world();
@@ -61,9 +72,23 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   let syncGear=false,call='',callUntil=0,show=false,confirmUntil=0;
   const actions=$('duel-actions'),attack=$('duel-attack');
   const actionKeys=Object.keys(buttons);
-  let press=null,awaiting=0,ackDeadline=0;
+  let press=null,awaiting=0,ackDeadline=0,reloadUntil=0;
+  let fireMode=0,previousWeapon='rifle',lastWeapon,localShot=0;
   function release(e,fire=false) {
     if(!press || (e?.pointerId!=null&&e.pointerId!==press.id))return;
+    if(fire&&press.burst&&press.left>0&&press.left<3){
+      press.latched=true;
+      return;
+    }
+    // Save one short click near the end of recovery. Never buffer across
+    // a reload, stun, swap or focus change, or repeat it as an automatic shot.
+    if(fire&&press.left&&!press.sent&&me?.action?.kind==='attack'&&me.ammo&&
+       me.ready-clock()<=110&&performance.now()-press.start<140){
+      press.latched=true;
+      press.expires=performance.now()+170;
+      if(!press.burst)press.left=1;
+      return;
+    }
     const {id,button,nock,match}=press;
     const loose=fire&&nock&&holding()&&!button.disabled;
     press=null;
@@ -74,16 +99,34 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     else if(me?.nock?.seq===nock.seq||me?.seq<nock.seq)send('cancelBow',{nock:nock.seq});
   }
   function stopInput(){
+    reloadUntil=0;
     release();
+    input.reset();
     if(document.pointerLockElement===canvas)document.exitPointerLock();
   }
   function releaseMouse(e){
-    if(e.pointerType==='mouse'&&press?.id===null)release(null,e.type==='pointerup'&&e.button===press.mouse);
+    if(e.pointerType==='mouse'&&(e.button===2||e.type==='pointercancel')&&me?.weapon==='rifle')input.command('holdAim',false);
+    if(e.type==='pointercancel'&&press?.id===null)return release();
+    if(e.pointerType==='mouse'&&press?.id===null&&!press.latched)
+      release(null,e.type!=='pointercancel'&&e.button===press.mouse);
   }
   function look(dx,dy){
     if(!show||!world())return;
     if(Math.abs(dx)+Math.abs(dy)>.001)locked=false;
     world().motion.drag(dx,dy);
+  }
+  // Slow a manual swipe slightly inside a narrow cone. No steering, snapping
+  // or changes to the ray sent to the relay, including when fingers are idle.
+  function friction(){
+    const target=active?foe:near;
+    if(!target?.pose||!target.health||locked)return 0;
+    const m=world().motion,p=positionOf(m),q=target.pose;
+    const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz);
+    if(d<.5||d>30)return 0;
+    const angle=Math.atan2(dx,dz)-p.yaw;
+    const pitch=Math.atan2(q.y+stanceHeight(q)-p.y+(m.body.lower||0)-.45,d);
+    const offset=Math.hypot(Math.atan2(Math.sin(angle),Math.cos(angle)),pitch-m.body.pitch);
+    return Math.max(0,1-offset/.105);
   }
   const bowAttack=kind=>me?.weapon==='bow'&&(kind==='attack'||kind==='heavy');
   function hold(id,button=attack){
@@ -96,6 +139,12 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     }
     button.classList.add('pressed');
     press={id,button,mouse:heavy?2:0,weapon:mine.weapon,free:mine.free,match:snapshot.match,start:performance.now()};
+    if(!touch&&mine.weapon==='rifle'){
+      press.left=[Infinity,1,3][fireMode];
+      press.burst=fireMode===2;
+      if(!button.disabled)repeatAttack();
+      return;
+    }
     if(bowAttack(kind)){
       press.nock={kind,start:clock(),seq:seq+1};
       send('nock',{heavy});
@@ -105,26 +154,44 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   const continuing=()=>me?.direct&&me.health&&snapshot.phase==='result';
   const mouseReady=()=>show&&!stow&&(!snapshot||connected())&&!root.inert&&!document.hidden&&!document.querySelector('dialog[open]')&&
     !snapshot?.paused&&snapshot?.phase!=='result'&&snapshot?.phase!=='invite';
+  const aimReady=()=>!!me?.health&&!actions.hidden&&!pendingGear&&mouseReady();
+  let recapture=false,requesting=false;
   canvas.addEventListener('pointerdown',e=>{
     if(e.pointerType!=='mouse'||!mouseReady()||e.button>2)return;
     e.preventDefault();
     if(!captured()){
       // The pointermove fallback also works if the browser denies pointer lock.
-      try{canvas.requestPointerLock?.()?.catch(()=>{});}catch{}
+      if(!requesting){
+        requesting=true;
+        void lockMouse(canvas).finally(()=>{requesting=false;});
+      }
+      // The click used to return from a menu must not waste ammunition.
+      if(recapture&&me?.weapon==='rifle'&&e.button===0){recapture=false;return;}
     }
-    if(e.button===0)hold(null);
+    if(e.button===0)input.command('fire',null);
+    else if(e.button===2&&me?.weapon==='rifle')input.command('holdAim',true);
     else if(e.button===2&&bowAttack('heavy'))hold(null,$('duel-heavy'));
     else {release();command(e.button===2?'heavy':'tech');}
   });
   window.addEventListener('pointerup',releaseMouse);
   window.addEventListener('pointercancel',releaseMouse);
   document.addEventListener('pointermove',e=>{
+    // A second mouse button changes the existing pointer, even when the
+    // cursor is locked. Only the first button emits pointerdown.
+    if(e.pointerType==='mouse'&&me?.weapon==='rifle'&&show&&(captured()||e.target===canvas)){
+      if((e.buttons&3)===3&&mouseReady()){
+        if(e.button===0)input.command('fire',null);
+        if(e.button===2)input.command('holdAim',true);
+      }
+      if(e.button===2&&!(e.buttons&2))input.command('holdAim',false);
+    }
     if(e.pointerType==='mouse'&&press?.id===null&&!(e.buttons&(press.mouse===2?2:1)))releaseMouse(e);
     if(show&&e.pointerType==='mouse'&&(captured()||e.target===canvas&&(e.buttons&3)))
-      look(e.movementX*.00245,e.movementY*.00245);
+      input.look(e.movementX*.00245,e.movementY*.00245,'mouse');
   });
   document.addEventListener('pointerlockchange',()=>{
-    if(!captured())release();
+    recapture=!captured();
+    if(!captured()){reloadUntil=0;release();input.reset();world()?.motion.clear();}
     else if(!mouseReady())stopInput();
   });
   canvas.addEventListener('contextmenu',e=>{if(show)e.preventDefault();});
@@ -150,8 +217,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     if(e.pointerId!==press?.id)return;
     if(press.nock){
       // Aim with the same thumb that is holding the string.
-      const speed=2.85/Math.max(480,Math.min(innerWidth,840));
-      look((e.clientX-press.x)*speed,(e.clientY-press.y)*speed*.88);
+      input.look(e.clientX-press.x,e.clientY-press.y,'touch');
       press.x=e.clientX;press.y=e.clientY;
       return;
     }
@@ -162,7 +228,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   actions.onpointercancel=actions.onlostpointercapture=release;
   actions.oncontextmenu=e=>e.preventDefault();
   window.addEventListener('blur',release);
-  window.addEventListener('keyup',e=>{if(press?.id===e.code)release(null,true);});
+  function keyUp(code){if(press?.id===code)release(null,true);}
   window.addEventListener('pagehide',release);
   document.addEventListener('visibilitychange',release);
   function battleReady() {
@@ -186,16 +252,31 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     if(!press)return;
     if(!holding())return release();
     if(press.nock)return;
-    if(attack.disabled||performance.now()-press.start<320||awaiting)return;
+    if(press.expires&&(press.expires<performance.now()||me.action&&me.action.kind!=='attack'))return release();
+    if(press.burst&&me.action&&me.action.kind!=='attack')return release();
+    if(press.left===0)return release();
+    if(attack.disabled||awaiting||(!press.left&&performance.now()-press.start<(me.weapon==='rifle'?140:320)))return;
     const mine=me,ability=skill(weaponFor(mine.weapon),'attack');
-    if(mine.stamina<ability.cost || mine.mana<(ability.mana||0))return;
+    if(mine.stamina<ability.cost || mine.mana<(ability.mana||0)){
+      if(press.burst)release();
+      return;
+    }
+    if(press.left){
+      if(!mine.ammo){
+        if(press.left!==Infinity)release();
+        return command('reload');
+      }
+      press.sent=true;
+      press.expires=0;
+      press.left--;
+    }
     command('attack');
   }
   const inventory=()=>world().adventure.inventory;
   const clock=()=>training?.now??solo?.now??(snapshot?snapshot.at+(snapshot.paused || !client.connected?0:performance.now()-received):performance.now());
   function aimed(ability){
     if(!ability?.damage||me?.free||active||!choices.length)return;
-    const {motion,wild}=world(),p={...motion.location(),pitch:motion.body.pitch};
+    const {motion,wild}=world(),p={...motion.location(),pitch:motion.body.pitch,crouched:motion.body.crouched};
     let best,score=Infinity;
     for(const f of choices){
       if(f.military||!wild.modelReady(f.species))continue;
@@ -215,7 +296,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       if(target)extra.target=target.id;
     }
     seq++;
-    if(action in buttons) {
+    if(action in buttons||action==='reload') {
       awaiting=seq;
       ackDeadline=performance.now()+1800;
       for(const button of actions.children)button.disabled=true;
@@ -226,6 +307,13 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       update();
     }
     const message={seq,match:snapshot.match,action,manual:!locked,...extra};
+    // On a networked primary shot only the local muzzle is predicted. Ammo,
+    // projectile, hit marker, damage and the next shot all wait for the room.
+    if(!training&&!solo&&!touch&&action==='attack'&&me.weapon==='rifle'){
+      localShot=seq;
+      world().motion.body.shotAt=performance.now();
+      feedback();
+    }
     if(training||solo)(training||solo).send(message);
     else client.combat(message);
   }
@@ -235,7 +323,10 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     const inHand=!stow&&(wantsWeapon||me?.drawn||active);
     if(connected()) {
       if(pendingGear||!me||snapshot.paused||me.action||me.ready>snapshot.at||!['peace','fight'].includes(snapshot.phase))return '动作结束后可换装';
-      if(me.weapon!==weapon)send('equip',{weapon,stowed:!inHand});
+      if(me.weapon!==weapon){
+        release();reloadUntil=0;input.reset();
+        send('equip',{weapon,stowed:!inHand});
+      }
     }else{
       if(active||client.room)return '正在重连';
       inventory().equip(weapon);
@@ -291,10 +382,13 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   }
   function reset() {
     stopInput();
+    pendingShots.clear();
+    hitUntil=hurtUntil=burstUntil=reloading=localShot=0;
     choices=[];cycle=[];selected=near=null;
     if(world()){
       const body=world().motion.body;
-      body.firstPerson=false;
+      body.firstPerson=body.armed=body.busyRifle=false;
+      delete body.shotAt;
       if(active){
         refill(body,baseCaps);
         body.combat=body.immobilized=false;
@@ -309,7 +403,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     book.close();
     world()?.magic.reset();
     world()?.wild.disconnect();
-    awaiting=pendingGear=seq=0;receiptId=undefined;loot='';
+    awaiting=pendingGear=seq=reloadUntil=0;receiptId=undefined;loot='';
     hud.hidden=true;
     root.classList.remove('armed');
   }
@@ -369,7 +463,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     if(e.type==='peer-name'||e.type==='peer-present'||e.type==='peer-joined'){name=e.name;return;}
     if(e.type==='wild')return world()?.wild.sync(e);
     if(e.type!=='combat'||!world())return;
-    const {motion,battle}=world(),b=motion.body,was=active,prev=me;
+    const {motion,battle}=world(),b=motion.body,was=active,prev=me,previous=snapshot;
     received=performance.now();
     snapshot=e;
     me=e.fighters.find(p=>p.id===(training?.id??solo?.id??client.id));
@@ -411,7 +505,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     if(active!==was) {
       confirmUntil=0;
       callUntil=0;
-      locked=active&&!training&&!me.direct;
+      locked=active&&!training&&!me.direct&&me.weapon!=='rifle'&&!(touch&&innerWidth>innerHeight)&&!b.aiming;
       if(active&&!me.direct)wantsWeapon=stow=false;
       if(!withdrew&&!me.direct&&!prev?.direct)motion.clear();
       if(!training&&inventory().zoom)inventory().use('glass');
@@ -435,7 +529,11 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       if(hit.id===me.id&&hit.note){call=hit.note;callUntil=received+1350;}
     } else if(hit && active) {
       const self=hit.id===me.id;
-      if(!self&&hit.owner===me.id&&hit.damage)hitUntil=received+210;
+      if(self&&hit.damage)hurtUntil=received+280;
+      if(!self&&hit.owner===me.id&&hit.damage){
+        hitUntil=received+210;input.pulse(18);
+        if(me.weapon==='rifle')audio.effect('combat',{kind:'confirmed',self:true});
+      }
       const who=self?'受击  ':hunting()&&!hit.beast?'旅伴受击  ':'命中  ';
       call=hit.kind==='miss'?'闪避':hit.kind==='guard'?'格挡  −'+hit.damage:who+'−'+hit.damage;
       if(hit.reaction)call=(hit.reaction.owners.length>1?'合击 · ':'')+hit.reaction.name+'  −'+hit.damage;
@@ -448,7 +546,12 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     }
     for(const f of e.fighters) {
       const action=f.action;
-      if(action && action.start===e.at && ['attack','heavy','tech'].includes(action.kind))
+      if(action&&previous?.fighters.find(other=>other.id===f.id)?.action?.serial===action.serial)continue;
+      if(action&&action.start===e.at&&f.weapon==='rifle'&&['attack','heavy','tech','reload'].includes(action.kind)){
+        if(action.kind==='reload')audio.effect('combat',{kind:'reload',self:f===me});
+        else if(f===me&&action.kind==='attack'&&localShot&&f.seq===localShot)localShot=0;
+        else pendingShots.set(f.id,action.serial);
+      }else if(action && action.start===e.at && ['attack','heavy','tech'].includes(action.kind))
         audio.effect('combat',{kind:f.weapon==='bow'?'arrow':action.kind==='attack'?'swing':action.kind,
           delay:(action.windup||0)/1000,self:f===me});
     }
@@ -456,6 +559,32 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   }
   function command(action) {
     if(!world()||life.rest||life.pending||root.inert)return;
+    if(action==='mode'&&show&&me.weapon==='rifle'){
+      release();
+      fireMode=(fireMode+1)%fireModes.length;
+      return;
+    }
+    if(action==='swap'&&show){
+      const key=me.weapon!=='rifle'?'rifle':previousWeapon==='rifle'?'sword':previousWeapon;
+      const message=equip(key);
+      if(me.weapon!==key&&!pendingGear)notice(message);
+      return;
+    }
+    if(action==='reload'){
+      if(!mouseReady()||!battleReady()||pendingGear||!me?.health||me.weapon!=='rifle'||actions.hidden)return;
+      // Keep a reload tap made during the last shot's round trip. The relay
+      // still decides when recovery ends and whether to accept the reload.
+      if(awaiting||me.action?.kind==='attack'){
+        reloadUntil=performance.now()+420;
+        return;
+      }
+      if(me.ammo>=magazine||me.action||me.ready>snapshot.at)return;
+      if(press?.burst)release();
+      reloadUntil=0;
+      input.command('lower');
+      reloading=seq+1;
+      return send('reload');
+    }
     if(action==='leave'&&training)return leaveTraining();
     if(action==='again'&&training)return spar();
     if(action==='arena'&&solo&&!active)return spar();
@@ -521,6 +650,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       const mine=me;
       if(!mine?.weapon||!show||$('duel-'+action).disabled||actions.hidden)return;
       const ability=skill(weaponFor(mine.weapon),action);
+      if(mine.weapon==='rifle'&&ability.damage&&!mine.ammo)return command('reload');
       if(mine.stamina<ability.cost || mine.mana<(ability.mana||0)) {
         call=mine.stamina<ability.cost?'精力不足':'魔力不足';
         callUntil=performance.now()+550;
@@ -531,7 +661,7 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   }
   hud.onclick=e=>{
     const button=e.target.closest('button');
-    if(!button)return;
+    if(!button?.dataset.command)return;
     // Touch actions already ran on pointerdown. Keep keyboard and mouse clicks.
     if(actions.contains(button)&&(e.pointerType==='touch'||e.pointerType==='pen'||e.sourceCapabilities?.firesTouchEvents))return;
     if(bowAttack(button.dataset.command)){
@@ -546,6 +676,20 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
   };
   function key(e) {
     if(!world()||!walking(world().motion))return false;
+    if(show&&e.code==='KeyR'&&me.weapon==='rifle'&&!e.shiftKey){
+      e.preventDefault();
+      if(!e.repeat)input.command('reload');
+      return true;
+    }
+    if(show&&!touch&&(e.code==='KeyL'||me.weapon==='rifle'&&['KeyB','KeyF'].includes(e.code))){
+      e.preventDefault();
+      if(!e.repeat){
+        if(e.code==='KeyF')hold(e.code);
+        else command(e.code==='KeyB'?'mode':'swap');
+      }
+      return true;
+    }
+    if(show&&e.code==='Space')return false;
     if((captured()||press?.nock)&&e.code==='Escape'){stopInput();return true;}
     if(training&&e.code==='Escape'&&!captured()){leaveTraining();return true;}
     if(training&&snapshot.phase==='result'&&e.code==='Enter'){spar();return true;}
@@ -565,12 +709,17 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       e.preventDefault();
       if(!e.repeat){
         if(bowAttack(action))hold(e.code,$('duel-'+action));
-        else command(action);
+        else input.command(action);
       }
       return true;
     }
     if(training&&!['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code))return true;
     return (active||show&&world().motion.body.mode==='walk')&&['KeyE','Space','Escape'].includes(e.code);
+  }
+  function feedback(){
+    input.shot();
+    burstUntil=performance.now()+90;
+    audio.effect('combat',{kind:'rifle',self:true});
   }
   function update() {
     const {motion,battle,wild}=world(),b=motion.body;
@@ -580,6 +729,17 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     }
     const mine=me,phase=snapshot?.phase??'peace',now=clock(),waiting=phase==='invite';
     const frozen=!!snapshot&&(!connected()||snapshot.paused);
+    // Run the feedback once at muzzle flash time. An interrupted heavy
+    // round never kicks or sounds, even when the windup spans many packets.
+    if(pendingShots.size&&!frozen)for(const [id,serial] of pendingShots){
+      const action=snapshot.fighters.find(f=>f.id===id)?.action;
+      if(action?.serial===serial){
+        if(now<action.start+action.windup)continue;
+        if(id===mine.id&&show&&!document.hidden)feedback();
+        else if(!document.hidden)audio.effect('combat',{kind:'rifle',self:false});
+      }
+      pendingShots.delete(id);
+    }
     b.immobilized=active && (frozen || phase!=='fight' || now<me.rootUntil || ['hit','dodge','down','revive'].includes(me.action?.kind));
     if(active) {
       Object.assign(b,{health:me.health,stamina:me.stamina,exhausted:me.exhausted,mana:me.mana});
@@ -589,7 +749,14 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     const combatSpace=!root.inert&&(field||cabin&&!life.rest&&!motion.transitioning);
     if((field||cabin)&&mine?.weapon)battle.loadWeapons();
     show=combatSpace && (active||waiting||!!mine?.drawn&&!stow);
-    b.firstPerson=show&&first&&(phase!=='result'||!!me.direct);
+    b.armed=show;
+    b.busyRifle=!touch&&show&&mine.weapon==='rifle'&&!!(press||awaiting||mine.action);
+    if(show&&mine.weapon!==lastWeapon){
+      if(lastWeapon)previousWeapon=lastWeapon;
+      lastWeapon=mine.weapon;
+      if(!touch&&lastWeapon==='rifle')locked=false;
+    }
+    b.firstPerson=show&&(first||b.aiming)&&(phase!=='result'||!!me.direct);
     if(captured()&&!mouseReady()&&!(continuing()&&show&&!root.inert&&!document.hidden&&!document.querySelector('dialog[open]')))stopInput();
     const hunt=hunting(),fighting=hunt&&active;
     const position=positionOf(motion);
@@ -611,13 +778,14 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       at:snapshot?.at,first,result:phase==='result'&&!me.direct,opponent:training?.opponent,
       field:combatSpace&&(!stow||active||waiting),cabin,fixtures:life.cabin.fixtures,active,locked,mode:snapshot?.mode,center:snapshot?.center,shots:snapshot?.shots||[]};
     root.classList.toggle('armed',show);
-    hud.hidden=!show;
+    if(hud.hidden===show)hud.hidden=!show;
     world().magic.time(now);
     book.update(show&&field&&!waiting&&phase!=='result',me,snapshot,now,!frozen&&!pendingGear&&battle.weaponsReady&&(phase==='peace'||active&&phase==='fight'),foe);
     if(!show)return release();
     const weapon=weaponFor(mine.weapon),a=mine.action,bow=weapon?.key==='bow';
     if(weapon&&weaponLabel!==weapon){
       weaponLabel=weapon;
+      $('duel-heavy').querySelector('kbd').textContent=weapon.key==='rifle'?'Shift + R':buttons.heavy[0];
       attack.querySelector('.hold-hint').textContent=bow?'松开发射':'长按连击';
       for(const [id,value] of [['attack',weapon.light],['heavy',weapon.heavy],['tech',weapon.tech]]){
         const el=$('duel-'+id);
@@ -628,14 +796,30 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       label('duel-skill',weapon.tech+' · '+weapon.effect);
     }
     label('duel-perspective',first?'第一人称':'第三人称');
-    $('duel-again').hidden=!training||phase!=='result';
-    $('duel-leave').hidden=!training;
-    $('duel-perspective').hidden=phase==='result';
-    $('duel-skill').hidden=!weapon||waiting||phase==='result';
-    label('duel-hint',phase==='result'||waiting?'':bow?'长按左键拉弓　·　右键强射　·　松开发射':captured()?'Esc 释放鼠标　·　Tab 切换视角':
+    hide('duel-again',!training||phase!=='result');
+    hide('duel-leave',!training);
+    hide('duel-perspective',phase==='result');
+    hide('duel-skill',!weapon||waiting||phase==='result');
+    const rifle=mine.weapon==='rifle';
+    hide('cartridge',!rifle||waiting||phase==='result');
+    if(rifle&&!ammo.hidden){
+      const loading=a?.kind==='reload',mobile=root.classList.contains('fps');
+      const readout=loading?'换弹 '+(Math.max(0,a.end-now)/1000).toFixed(1)+' s':
+        mine.ammo+' / '+magazine+(mobile?(mine.ammo?'':' · 空匣'):' · 换弹');
+      if(ammo.firstChild.textContent!==readout)ammo.firstChild.textContent=readout;
+      const fill=loading?Math.min(1,Math.max(0,(now-a.start)/(a.end-a.start))):mine.ammo/magazine;
+      const spent=+(100-100*fill).toFixed(1)+'%';
+      if(ammo.lastChild.style.getPropertyValue('--spent')!==spent)ammo.lastChild.style.setProperty('--spent',spent);
+      ammo.classList.toggle('loading',loading);
+      ammo.classList.toggle('empty',!loading&&mine.ammo<=3);
+    }
+    label('duel-hint',phase==='result'||waiting?'':rifle?'左键连射 · 右键开镜 · 滚轮调倍 · R 换弹':bow?'长按左键拉弓　·　右键强射　·　松开发射':captured()?'Esc 释放鼠标　·　Tab 切换视角':
       '点击画面控制视角　·　左键轻击　右键重击');
-    reticle.hidden=(!first&&!bow)||waiting||phase==='result';
+    hide('duel-reticle',(!first&&!bow&&!rifle&&!b.aiming)||waiting||phase==='result');
+    reticle.classList.toggle('scoped',!!b.aiming);
+    reticle.classList.toggle('burst',rifle&&performance.now()<burstUntil);
     reticle.classList.toggle('confirmed',performance.now()<hitUntil);
+    if(!touch)hud.classList.toggle('wounded',performance.now()<hurtUntil);
     const tension=nock?bowCharge(nock.kind,now-nock.start):0;
     const charging=a?.windup&&now<a.start+a.windup&&a.kind!=='attack';
     reticle.classList.toggle('charging',!!(nock||charging));
@@ -650,33 +834,33 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     const inviteOnline=client.connected&&online.paired;
     const waitWeapon=!battle.weaponsReady&&(!!mine?.weapon||invitee);
     const waitCreature=showHunt&&!near.military&&(hunt?snapshot.targets.some(t=>t.health&&!wild.modelReady(t.species)):!wild.modelReady(near.species));
-    $('duel-hunt').disabled=waitWeapon||waitCreature;
-    $('duel-invite').disabled=inviteOnline&&waitWeapon;
-    $('duel-accept').disabled=invitee&&waitWeapon;
+    disable('duel-hunt',waitWeapon||waitCreature);
+    disable('duel-invite',inviteOnline&&waitWeapon);
+    disable('duel-accept',invitee&&waitWeapon);
     const free=freeFight(),practice=phase==='peace'&&!!mine.drawn;
-    $('free-row').hidden=phase!=='peace'&&!(free&&phase==='fight');
-    $('duel-free').hidden=$('free-row').hidden||!!solo;
+    hide('free-row',phase!=='peace'&&!(free&&phase==='fight'));
+    hide('duel-free',$('free-row').hidden||!!solo);
     const packRow=active?$('duel-options'):$('free-row'),packButton=$('duel-pack');
     if(packButton.parentElement!==packRow)packRow.append(packButton);
-    packButton.hidden=!!training||!(phase==='peace'||active&&phase==='fight');
-    $('duel-arena').hidden=!solo||phase!=='peace';
-    $('duel-free').disabled=me?.free?!client.connected:waitWeapon;
+    hide('duel-pack',!!training||!(phase==='peace'||active&&phase==='fight'));
+    hide('duel-arena',!solo||phase!=='peace');
+    disable('duel-free',me?.free?!client.connected:waitWeapon);
     const enabled=String(!!me?.free);
     if($('duel-free').getAttribute('aria-pressed')!==enabled)$('duel-free').setAttribute('aria-pressed',enabled);
     label('duel-free',me?.free?'关闭伤害':'自由对战');
     label('free-status',!mine.weapon?'请选择武器':me?.free?(ally?.free?'双方可造成伤害':'你的攻击有伤害'):
       ally?.free?'你可受伤 · 反击无伤害':showHunt?'瞄准生物直接攻击':solo?(field?'野外可直接攻击生物':'车内可自由出招'):'不会伤害旅伴');
-    $('duel-door').hidden=!((phase==='peace'||free&&phase==='fight')&&closedDoor());
+    hide('duel-door',!((phase==='peace'||free&&phase==='fight')&&closedDoor()));
     const techKey=$('duel-tech').firstElementChild,keyName=$('duel-door').hidden?'E':'中键';
-    if(techKey.textContent!==keyName)techKey.textContent=keyName;
+    if(touch&&techKey.textContent!==keyName)techKey.textContent=keyName;
     const loading=waitWeapon?'正在加载武器模型…':waitCreature?'正在加载生物模型…':'';
     const showLoading=!!loading&&(!active||!!training)&&(invitee||!waiting);
-    $('duel-loading').hidden=!showLoading;
+    hide('duel-loading',!showLoading);
     label('duel-loading',showLoading?loading:'');
-    $('duel-hunt').hidden=!showHunt;
+    hide('duel-hunt',!showHunt);
     if(showHunt)label('duel-hunt',near.military?'迎击':def.animal?(hunt?'加入狩猎':'狩猎'):hunt?'加入讨伐':'讨伐');
-    $('duel-rescue').hidden=!(fighting&&phase==='fight'&&me.health&&ally?.health===0);
-    $('hunt-status').hidden=!fighting;
+    hide('duel-rescue',!(fighting&&phase==='fight'&&me.health&&ally?.health===0));
+    hide('hunt-status',!fighting);
     hud.classList.toggle('boss',!!(fighting&&def?.rank.includes('首领')));
     if(fighting) {
       const partner=ally&&snapshot.members.includes(ally.id);
@@ -691,32 +875,41 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
     }
     label('duel-title',training?'竞技场 · '+training.title:fighting?def.name+(foe.phase===2?' · 狂怒':''):showHunt?def.name+(def.animal?'':' · 危 '+near.danger):active?name+' · '+rule.label:waiting?(invitee?name+' 邀你比武':'等待应战'):(me?.free?'自由对战':solo?'探索':rule?.label||'旅行')+' · '+(weapon?.short||'未装备'));
     label('duel-distance',free?dist.toFixed(1)+' m':active?dist.toFixed(1)+' m  ·  '+Math.max(0,secs)+' s':showHunt?Math.round(Math.hypot(near.pose.x-position.x,near.pose.z-position.z))+' m':waiting?Math.max(0,secs)+' s':rule?'相距 '+rule.invite+' 米内':cabin?'车厢':'和平');
-    $('duel-enemy').hidden=!active&&!showHunt;
+    hide('duel-enemy',!active&&!showHunt);
     if(active||showHunt) {
       const target=active?foe:near;
       $('duel-enemy').firstElementChild.style.width=(100*target.health/(target.max||target.caps?.health||baseCaps.health))+'%';
       const number=$('duel-enemy').lastElementChild;
       if(number.textContent!==String(target.health))number.textContent=target.health;
     }
-    $('duel-accept').hidden=!invitee;
-    $('duel-decline').hidden=!waiting;
+    hide('duel-accept',!invitee);
+    hide('duel-decline',!waiting);
     label('duel-decline',invitee?'谢绝':'取消');
-    $('duel-draw').hidden=waiting||active;
-    $('duel-invite').hidden=waiting||active||!rule||hunt;
+    hide('duel-draw',waiting||active);
+    hide('duel-invite',waiting||active||!rule||hunt);
     label('duel-invite',!client.connected||!online.paired?'联机比武':area==='arena'?'邀请竞技':'邀请决斗');
-    $('duel-lock').hidden=active?phase==='result':!showHunt||hunt||choices.length<2;
-    $('duel-yield').hidden=!!training||free||!active||phase==='result';
+    hide('duel-lock',active?phase==='result':!showHunt||hunt||choices.length<2);
+    hide('duel-yield',!!training||free||!active||phase==='result');
     label('duel-lock',active?(locked?'已锁定':'锁定'):'切换目标');
     label('duel-yield',(performance.now()<confirmUntil?'确认':'')+(hunt?'撤离':'认输'));
     const joining=hunt&&!active&&phase==='fight'&&showHunt;
-    actions.hidden=(!active&&!practice&&!joining)||phase==='result'||!mine.weapon;
+    const inactive=(!active&&!practice&&!joining)||phase==='result'||!mine.weapon;
+    if(actions.hidden!==inactive)actions.hidden=inactive;
     if(active||practice||joining)for(const id of actionKeys) {
       const el=$('duel-'+id),cool=Math.max(mine.ready||0,mine.cd[id]||0,id==='dodge'?mine.rootUntil||0:0)-now;
       // Client interpolation only paints the countdown. Wait for the
       // authoritative recovery frame before accepting another action.
-      el.disabled=frozen||waitWeapon||!!pendingGear||!!awaiting||(!practice&&phase!=='fight')||!!mine.action||mine.ready>snapshot?.at||cool>0||joining&&!aimed(skill(weapon,id));
+      const disabled=frozen||waitWeapon||!!pendingGear||!!awaiting||(!practice&&phase!=='fight')||!!mine.action||mine.ready>snapshot?.at||cool>0||joining&&!aimed(skill(weapon,id));
+      if(el.disabled!==disabled)el.disabled=disabled;
       const timer=cool>0?(cool/1000).toFixed(1):'';
       if(el.lastElementChild.textContent!==timer)el.lastElementChild.textContent=timer;
+    }
+    if(reloadUntil){
+      if(!rifle||performance.now()>reloadUntil||frozen||pendingGear||inactive||a&&a.kind!=='attack')reloadUntil=0;
+      else if(!awaiting&&!a&&mine.ready<=snapshot.at){
+        reloadUntil=0;
+        command('reload');
+      }
     }
     repeatAttack();
     const victory=snapshot?.winner===mine.id && !!mine.id;
@@ -727,7 +920,14 @@ export function createCombatClient({world,client,life,notice,online,audio,move,p
       phase==='result'&&hunt?(active?snapshot.reason+(loot?'\n'+loot:''):''):phase==='result'?(snapshot.winner?(victory?'胜利':'落败'):'平局')+' · '+snapshot.reason+'　'+me.score+' ∶ '+foe.score+(victory?'\n'+inventory().honors.title:''):
       performance.now()<callUntil?call:charging?(channel?'凝聚 · '+channel.name:a.kind==='tech'?weapon.tech:weapon.heavy):'');
   }
-  return {handle,key,update,equip,setDrawn,command,look,stopInput,spar,leaveTraining,
+  return {handle,key,keyUp,update,equip,setDrawn,command,look,stopInput,spar,leaveTraining,touch,friction,
+    unlock(){locked=false;},trigger:id=>hold(id,id==='strongBow'?$('duel-heavy'):attack),endTrigger:fire=>release(null,fire),
+    get fighter(){return me;},get ally(){return training?null:ally;},get target(){return active?foe:near;},
+    get aimReady(){return aimReady();},
+    get canAim(){return aimReady()&&me.action?.kind!=='reload'&&(!awaiting||awaiting!==reloading);},
+    get firing(){return !!press;},
+    get fireMode(){return fireModes[fireMode];},
+    get reloadRemaining(){return me?.action?.kind==='reload'?Math.max(0,me.action.end-clock()):0;},
     step,get training(){return !!training;},get visible(){return show;},
     get active(){return active;},get state(){return snapshot;},
     get selected(){return active||snapshot?.phase==='invite'||wantsWeapon||!!me?.drawn&&!stow;},

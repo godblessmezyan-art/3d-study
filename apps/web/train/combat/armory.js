@@ -1,5 +1,20 @@
+export const magazine=12, reloadTime=1460;
+export const fireModes=['自动','单发','三连发'];
+// Half-angle in radians. Shot density and ADS settling use the simulation
+// clock. Walking, a crouched stance and a jump all change the same cone.
+export function rifleSpread(p,settled,heat){
+  const motion=Math.min(1,(p.speed||0)/4);
+  return (.009+.013*motion+.014*heat)*(p.crouched?.66:1)*(1-.83*settled)
+    +(p.leap||p.grounded===false?.027:0)+(p.running?.012:0);
+}
+export function rifleDirection(p,cone,random=Math.random){
+  const radius=cone*Math.sqrt(random()),angle=random()*2*Math.PI;
+  return {yaw:p.yaw+radius*Math.cos(angle)/Math.max(.15,Math.cos(p.pitch||0)),
+    pitch:Math.max(-1.5,Math.min(1.5,(p.pitch||0)+radius*Math.sin(angle)))};
+}
 // All techniques share a cooldown, including across equipment changes.
 const styles={
+  rifle:['射击','重弹','星贯弹','消耗一发，短暂定身',{damage:23,cost:16,velocity:62,root:480,windup:220}],
   sword:['横斩','劈斩','突进斩','前冲 1.8 米后斩击',{damage:29,cost:23,windup:260,lunge:1.8,cos:.68}],
   great:['挥砍','重劈','回旋斩','横扫周身 3.6 米',{damage:39,cost:32,windup:500,range:3.6,radius:3.6,push:1.1}],
   shield:['盾击','猛撞','震退','正面震退近敌',{damage:21,cost:17,range:3.1,push:3.2,cleave:true}],
@@ -9,7 +24,7 @@ const styles={
   dual:['快斩','交叉斩','汲血斩','回复实际伤害的 65%',{damage:28,cost:20,windup:160,leech:.65}],
 };
 
-// Metres, milliseconds, points. All seven training sets are issued to every rider.
+// Metres, milliseconds, points. Equipment is issued to every rider.
 export const weapons=[
   ['sword','曦光长剑','长剑',2.85,23,15,640,210,'均衡的横斩，适合贴身周旋。'],
   ['great','誓约巨剑','巨剑',3.25,34,26,1120,450,'宽刃重击，出招较慢，击退更远。'],
@@ -18,10 +33,11 @@ export const weapons=[
   ['bow','月桂长弓','长弓',24,20,18,960,370,'长按拉弓，松开发射。拉得越满，箭越快、伤害越高。',21],
   ['staff','星潮法杖','法杖',18,27,10,850,235,'星火消耗 20 魔力。星爆消耗 34 魔力，命中后溅射 3 米。',17],
   ['dual','流萤双刃','双刃',2.36,16,12,440,145,'交替斩击，攻击迅捷，距离较短。'],
+  ['rifle','星铸魔导步枪','步枪',30,9,2,195,24,'按住连射，晶匣 12 发。按 R 换弹，右键开镜，滚轮切换倍率，中键武技。',58],
 ].map(([key,name,short,range,damage,cost,period,windup,lore,velocity])=>({
   key,name,short,range,damage,cost,period,windup,velocity,type:'装备',
   light:styles[key][0],heavy:styles[key][1],tech:styles[key][2],effect:styles[key][3],
-  description:lore+' 攻击 '+damage+' · 射程 '+range+' 米 · 精力 '+cost+'。'+styles[key][2]+'（E）'+styles[key][3]+'。装备后按 2 拔出，'+(key==='bow'?'左键拉弓、右键强射。':'左键轻击、右键重击。')+'按 1 收起。',
+  description:lore+' 攻击 '+damage+' · 射程 '+range+' 米 · 精力 '+cost+'。'+styles[key][2]+'（E）'+styles[key][3]+'。装备后按 2 拔出，'+(key==='bow'?'左键拉弓、右键强射。':key==='rifle'?'左键射击。':'左键轻击、右键重击。')+'按 1 收起。',
 }));
 export const weaponFor=key=>weapons.find(w=>w.key===key);
 

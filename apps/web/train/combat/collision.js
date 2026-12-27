@@ -6,6 +6,7 @@ import {blocked as frost} from '../frost/plan.js';
 import {blocked as valley,deck} from '../valley/plan.js';
 import {campusWall} from '../magic/campus.js';
 import {arenaBlocked} from './grounds.js';
+import {surface} from '../airspace.js';
 
 import {outpostWall} from '../war/outposts.js';
 export function settlementsBlock(x,z,margin=0) {
@@ -30,4 +31,16 @@ export function vegetation(tile,ox,oz) {
     }
   }
   return obstacles;
+}
+
+// Each circle stores its world-space top. A river rock can overlap the
+// walkway in plan view while sitting entirely below the bridge deck.
+export function vegetationBlocks(obstacles,x,z,margin=0,minY) {
+  for(let k=0;k<obstacles.length;k+=4) {
+    if((x-obstacles[k])**2+(z-obstacles[k+1])**2>=(obstacles[k+2]+margin)**2)continue;
+    // Sample the walking surface only when a circle actually overlaps.
+    minY??=surface(x,z);
+    if(obstacles[k+3]>=minY)return true;
+  }
+  return false;
 }

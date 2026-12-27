@@ -63,7 +63,7 @@ export function createHotbar({world,pack,combat,life,act,notice,available}){
     const {motion,adventure:{inventory,fleet}}=world(),b=motion.body;
     const blocked=combat.active||combat.state?.phase==='invite';
     const visible=available()&&!['cab','view'].includes(b.mode);
-    bar.hidden=!visible;
+    if(bar.hidden===visible)bar.hidden=!visible;
     if(atDesk(b)){
       book=false;
       if(pending===5)pending=0;
@@ -86,7 +86,7 @@ export function createHotbar({world,pack,combat,life,act,notice,available}){
     if(custom&&(custom!==inventory.data.shortcut||!(custom==='glass'?inventory.zoom:
       custom==='lantern'?inventory.data.lantern:inventory.crown===custom)))custom=null;
     b.holdingBook=book&&visible&&!combat.armed&&!atDesk(b);
-    hint.hidden=!b.holdingBook;
+    if(hint.hidden===b.holdingBook)hint.hidden=!b.holdingBook;
     const velocity=visible&&b.mount?Math.round(b.speed*3.6)+' km/h':'';
     if(speed.textContent!==velocity)speed.textContent=velocity;
     if(!visible)return;

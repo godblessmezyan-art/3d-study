@@ -1,9 +1,10 @@
 import {trainPaint} from './adventure/fleet.js';
+import {interpolationMs} from './combat/lag.js';
 
 // Server stamps are monotonic milliseconds. Sample behind the newest frame
 // so bursty packets interpolate instead of repeatedly restarting a tween.
 const deltaAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
-export function snapshotBuffer(keys,delay=105) {
+export function snapshotBuffer(keys,delay=interpolationMs) {
   const frames=[];
   let offset=Infinity;
   function reset(){frames.length=0;offset=Infinity;}
@@ -57,9 +58,11 @@ export function hoverFlight(flight) {
 export function playerSnapshot(motion) {
   const b=motion.body,field=b.mode==='field',passing=motion.transitioning && !field;
   const p=field?motion.location():passing?motion.eye:b;
-  return {mode:passing?'walk':b.mode,x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch??b.pitch,
+  const leap=(b.combat||b.armed)&&!passing&&!b.grounded&&!b.dropping&&!b.mount;
+  return {mode:passing?'walk':b.mode,x:p.x,y:leap?p.y-(b.y-b.floorY):p.y,z:p.z,yaw:p.yaw,pitch:p.pitch??b.pitch,
+    ...(leap&&{leap:true}),...(b.crouched&&{crouched:true}),...(b.aiming&&{aiming:true}),
     revision:b.combatRevision??0,
     ...(field && b.mount && {mount:b.mount,mountYaw:p.yaw-b.yaw+b.mountYaw}),
-    speed:passing?2.1:b.speed,grounded:b.grounded,running:b.running,passing,
+    speed:passing?2.1:b.speed,grounded:leap||b.grounded,running:b.running,passing,
     ...(b.dropping && {dropping:true,gliding:b.gliding,verticalVelocity:b.verticalVelocity})};
 }

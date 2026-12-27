@@ -1,0 +1,157 @@
+/* Preserve the travel and touch layouts. The battle corners scale inward,
+   independently of the projection and the centre of the sight. */
+#pc-stance,#pc-perf[hidden]{display:none}
+#train.armed:not(.handheld){
+  --ui:min(var(--pc-size),1.3);
+  --corner:clamp(14px,2vw,38px);
+  --cell:54px;
+  --enamel:linear-gradient(120deg,#132f34f5,#0a1924eb 80%);
+}
+#train.armed:not(.handheld) .hud{opacity:var(--pc-opacity)}
+#train.armed:not(.handheld) #combat::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse,transparent 55%,#c1352277);opacity:0;
+}
+#train.armed:not(.handheld) #combat.wounded::after{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+  #train.armed:not(.handheld) #combat::after{transition:opacity .19s ease-out}
+  #train.armed:not(.handheld) #combat.wounded::after{transition-duration:.04s}
+}
+#train.armed:not(.handheld) :is(#duel-hint,#duel-skill,#cartridge){display:none}
+#train.armed:not(.handheld) #field-kit{
+  display:block;position:absolute;left:var(--corner);top:var(--corner);
+  transform:scale(var(--ui));transform-origin:top left;
+}
+#train.armed:not(.handheld) #field-kit>:not(aside){display:none}
+#train.armed:not(.handheld) #field-kit aside{display:grid;justify-items:center;width:136px}
+#train.armed:not(.handheld) #radar{
+  border-radius:50%;width:128px;height:128px;
+  background:radial-gradient(#184244e6,#081b23eb 72%);
+  border:1px solid #ffd687;box-shadow:0 0 0 3px #14212bde,0 0 0 4px #c7ab79b5,0 3px 18px #020b14b8,inset 0 0 0 5px #04131f85;
+}
+#train.armed:not(.handheld) #field-kit aside::before{
+  content:'';width:8px;height:8px;position:absolute;top:-4px;transform:rotate(45deg);
+  border:1px solid #ffda92;background:#327575;box-shadow:0 0 0 2px #0b1d26;
+}
+#train.armed:not(.handheld) #squad:not(:empty){
+  margin-top:10px;border-radius:6px;padding:3px 8px;background:#071a24ba;color:#acefdc;font-size:12px;
+}
+#train.armed:not(.handheld) #vitals,#pc-weapon{
+  position:absolute;top:auto;bottom:var(--corner);width:228px;display:grid;gap:6px;
+  border:1px solid #efc78275;border-radius:3px 15px 3px 15px;padding:12px 16px;
+  box-shadow:0 4px 18px #050b1388,inset 0 1px #fff1;
+  background:var(--enamel);transform:scale(var(--ui));
+}
+#train.armed:not(.handheld) #vitals{left:var(--corner);transform-origin:bottom left}
+#train.armed:not(.handheld) #vitals span {height:5px;border-radius:1px}
+#train.armed:not(.handheld) #pc-stance{
+  display:flex;gap:10px;align-items:center;font:600 14px var(--serif);color:var(--gold);letter-spacing:.18em;
+}
+#pc-stance::before,#pc-weapon strong::before{
+  content:'';display:inline-block;width:6px;height:6px;background:#82f4d3;
+  box-shadow:0 0 0 2px #183138,0 0 0 3px #e3be83;transform:rotate(45deg);
+}
+#pc-stance::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#ddb06a91,transparent)}
+#pc-weapon{right:var(--corner);color:var(--gold);transform-origin:bottom right;font-variant-numeric:tabular-nums}
+#pc-weapon>div{display:flex;align-items:baseline;justify-content:space-between}
+#pc-weapon strong{font:600 15px var(--serif);letter-spacing:.05em}
+#pc-weapon strong::before{margin-right:11px;vertical-align:3px}
+#pc-weapon span{color:#95f4da;font-size:12px}
+#pc-weapon small{font-size:12px;color:#e0d5b8}
+#train #pc-weapon #pc-rounds{justify-content:flex-start;gap:12px}
+#pc-rounds b{font:normal 38px/1 Georgia,serif;color:#fff4cb;letter-spacing:.06em}
+#pc-rounds small{font:16px Georgia,serif}
+#pc-cells{height:7px;background:#ffffff1f;transform:skew(-16deg);mask:repeating-linear-gradient(90deg,#000 0 calc(100% / 12 - 3px),transparent 0 calc(100% / 12))}
+#pc-cells::before{content:'';width:100%;height:100%;background:linear-gradient(90deg,#b09155,#ffdf93);clip-path:inset(0 var(--spent,0%) 0 0)}
+#pc-weapon.low b,#pc-weapon.low span{color:#ff9875}
+#pc-weapon.low #pc-cells::before{background:#ff9875}
+#pc-weapon.loading #pc-cells::before{background:#75ecd6}
+#pc-weapon.loading b{font-size:26px;color:#75ecd6}
+#train:not(.pc-rifle) #pc-weapon :is(#pc-cells,#pc-rounds),#train.pc-paused #pc-weapon{display:none}
+#train.armed:not(.handheld) #duel-header{
+  top:var(--corner);right:var(--corner);background:var(--enamel);border-radius:3px 15px;
+  transform:scale(var(--ui));transform-origin:top right;min-width:240px;
+}
+#train.armed:not(.handheld) #duel-options{flex-wrap:wrap;gap:0 10px}
+#train.armed:not(.handheld) #duel-options button{min-height:34px}
+#combat #pc-gear{min-height:31px;width:100%;border-top:1px solid #e8bd742e;color:#e3d3a8;font-size:12px}
+#train.armed:not(.handheld) #runes{top:calc(var(--corner) + 180px * var(--ui));left:var(--corner);transform-origin:top left;transform:scale(var(--ui))}
+#train.armed:not(.handheld) #hotbar{transform-origin:bottom center;transform:translateX(-50%) scale(var(--ui))}
+#train.armed:not(.handheld) #duel-actions{
+  display:flex;gap:5px;position:absolute;bottom:calc(20px + 74px * var(--ui));left:50%;width:max-content;height:auto;
+  transform:translateX(-50%) scale(var(--ui));transform-origin:bottom center;
+}
+#train.armed:not(.handheld) #duel-actions button{
+  position:relative;inset:auto;width:68px;height:44px;min-height:0;border-radius:7px;
+  border:1px solid #e4c58575;box-shadow:0 2px 5px #020e1799;font-size:12px;
+}
+#train.armed:not(.handheld) #duel-actions .hold-hint{display:none}
+#train.armed:not(.handheld) #duel-actions span::after{display:none}
+#train.armed:not(.handheld) #duel-actions kbd{display:block}
+#train.pc-locked.armed :is(#hotbar,#duel-actions,#free-row,#pc-gear,#duel-options,#duel-door){display:none}
+#train.pc-locked.armed #duel-header{padding-block:10px}
+#train.pc-locked.armed:not(.handheld) #duel-actions{display:none}
+#pc-use,#pc-guide,#pc-perf{
+  position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;color:#ffe6b1;font-size:13px;
+  background:linear-gradient(90deg,transparent,#081922c9 16% 84%,transparent);
+  padding:6px 32px;
+}
+#pc-use{top:60%;font-size:calc(15px * var(--ui));color:#fff4d5}
+#pc-guide{bottom:calc(24px + 124px * var(--ui));font-size:calc(12px * var(--ui))}
+#train.pc-locked #pc-guide{bottom:var(--corner);opacity:.8}
+#pc-perf{top:14px;color:#a4ffe2;font:12px ui-monospace,monospace}
+#pc-use:empty,#pc-guide:empty,#pc-perf:empty{display:none}
+#train:not(.handheld) #duel-reticle{color:var(--pc-color);--gap:10px}
+#train.armed:not(.handheld) :is(#vitals,#duel-header,#runes){z-index:1}
+#train:not(.handheld) #duel-reticle :is(i,b){scale:var(--pc-mark)}
+#train:not(.handheld) #duel-reticle i::after{box-shadow:var(--gap) 0,calc(-1 * var(--gap)) 0}
+#train:not(.handheld) #duel-reticle i::before{box-shadow:0 var(--gap),0 calc(-1 * var(--gap))}
+#train:not(.handheld) #duel-reticle:not(.confirmed) i{color:var(--pc-color)}
+#duel-reticle[data-shape="dot"]:not(.confirmed) i{display:none}
+#duel-reticle[data-shape="ring"]:not(.confirmed) i{inset:calc(24px - var(--gap));border:1.5px solid currentColor;border-radius:100%}
+#duel-reticle[data-shape="ring"]:not(.confirmed) i::before,#duel-reticle[data-shape="ring"]:not(.confirmed) i::after{display:none}
+#train:not(.handheld) #duel-reticle.confirmed i{--gap:11px}
+#train:not(.handheld) #duel-reticle.scoped::before{
+  background:radial-gradient(transparent 65%,#04141b66 70%,#0b2128aa);
+  box-shadow:0 0 0 3px #081320cc,0 0 0 5px #dbb475ad,0 0 0 110vmax #05101c9c,inset 0 0 28px #02111a88;
+}
+@media(max-width:1080px),(max-height:650px){
+  #train.armed:not(.handheld){--ui:min(.84,var(--pc-size));--corner:14px}
+  #train.armed:not(.handheld) #duel-header{max-width:64vw}
+  #train.armed:not(.handheld) #pc-guide{display:none}
+}
+@media(max-width:790px),(max-height:500px){
+  #train.armed:not(.handheld){--ui:min(.72,var(--pc-size));--cell:44px}
+  #train.armed:not(.handheld) #runes{top:12px;left:138px;max-width:200px}
+}
+@media(max-width:620px){
+  #train.armed:not(.handheld) #duel-header{width:75vw;max-width:none;min-width:0}
+  #train.armed:not(.handheld) #vitals,#pc-weapon{bottom:10px;width:205px}
+  #train.armed:not(.handheld) #hotbar{bottom:96px}
+  #train.armed:not(.handheld) #duel-actions{bottom:140px}
+  #train.armed:not(.handheld) #runes{top:150px;left:12px}
+}
+#pc-panel{width:min(94vw,530px);background:radial-gradient(ellipse at top right,#214447,#102230 57%,#0a1721);border:1px solid #dbb3719e}
+#pc-panel header{margin-bottom:14px}
+#pc-panel header small{font:12px var(--serif);color:#8fdacb;line-height:2}
+#pc-panel h2{color:#ffdda4}
+#pc-panel .dismiss{font-size:24px}
+#pc-panel nav,#pc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#pc-panel button:not(.dismiss),#pc-open{
+  min-height:37px;padding:7px 12px;border-radius:7px;font-size:14px;background:#c6fcff08;
+  border:1px solid #d5faff20;color:#def4f0;
+}
+#pc-panel button[aria-pressed=true],#pc-open{border-color:#edc279aa;background:#e8b9591e;color:var(--gold)}
+#pc-open{width:100%}
+#pc-panel section{margin-top:12px}
+#pc-panel label{min-height:47px;font-size:14px}
+#pc-panel input[type=range]{padding:0;margin-left:auto;accent-color:#87dcc6}
+#pc-panel input[type=checkbox]{width:20px;height:20px;accent-color:#87dcc6}
+#pc-panel output{min-width:4.4em;text-align:right;font-variant-numeric:tabular-nums;color:var(--gold)}
+#pc-panel #pc-keys{grid-template-columns:1fr 1fr}
+#pc-keys button{display:flex;justify-content:space-between;align-items:center;gap:5px}
+#pc-keys kbd{color:var(--gold);font:13px system-ui}
+#pc-panel :is(#pc-screen,#pc-audio){margin-top:14px}
+#pc-panel footer{display:flex;align-items:center;justify-content:space-between;margin-top:18px;gap:12px}
+#pc-panel footer span{font-size:12px;color:#abe2d5}
+#pc-panel #pc-defaults{font-size:12px;color:#e3d7be}

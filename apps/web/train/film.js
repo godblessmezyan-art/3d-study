@@ -176,14 +176,14 @@ const finish=`
   }
 `;
 
-export function createFilm(renderer,scene,camera) {
+export function createFilm(renderer,scene,camera,antialias=true) {
   const shadow=scene.getObjectByName('sun').shadow;
   const gl=renderer.getContext();
   const supported=renderer.extensions.has('EXT_color_buffer_float');
   // Some drivers round a requested sample count up independently for
   // color and depth. Only request a count shared by both attachments.
   const msaa=format=>gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES)?.includes(2);
-  const samples=supported && msaa(gl.RGBA16F) && msaa(gl.DEPTH_COMPONENT24) ? 2:0;
+  const samples=antialias && supported && msaa(gl.RGBA16F) && msaa(gl.DEPTH_COMPONENT24) ? 2:0;
   const buffer=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples,
     depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
   const glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,
@@ -260,7 +260,7 @@ export function createFilm(renderer,scene,camera) {
       uniforms.clip.value.set(camera.near,camera.far);
       renderer.setRenderTarget(buffer);
       renderer.render(scene,camera);
-      uniforms.sunDepth.value=shadow.map?.texture??null;
+      uniforms.sunDepth.value=renderer.shadowMap.enabled?shadow.map?.texture??null:null;
       renderer.setRenderTarget(glow);
       screen.material=down;
       screen.render(renderer);

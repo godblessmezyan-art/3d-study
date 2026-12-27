@@ -145,14 +145,14 @@ export function createTraveler() {
   function update(dt,state={},headYaw=0) {
     dress(state.vocation);
     const seated=['seat','look','cab','lounge'].includes(state.mode),lying=state.mode==='bed'||state.place==='innBed';
-    const speed=state.speed||0, moving=speed>.08, jumping=state.grounded===false;
+    const speed=state.speed||0, moving=speed>.08, jumping=state.grounded===false||state.hop>0;
     phase+=dt*(moving?(state.running?10.5:7.4):2);
     const stride=moving?Math.sin(phase)*Math.min(.62,speed/(state.running?9:5.5)):0;
     const bounce=moving&&!jumping?Math.abs(Math.sin(phase))*(state.running?.035:.018):0;
     const ease=1-Math.exp(-dt*(seated||lying?8:16));
     eyes.scale.y+=((state.rest?.14:1)-eyes.scale.y)*ease;
     model.scale.z=1+(lying?.018*Math.sin(phase*.76):0);
-    model.position.y+=(bounce-model.position.y)*ease;
+    model.position.y+=(bounce-(state.crouched?.42:0)-model.position.y)*ease;
     model.rotation.x+=((moving?(state.running?-.09:-.04):0)-model.rotation.x)*ease;
     head.rotation.x+=(T.MathUtils.clamp(state.pitch||0,-.4,.35)*.55-head.rotation.x)*ease;
     head.rotation.y+=(T.MathUtils.clamp(headYaw,-.6,.6)-head.rotation.y)*ease;
@@ -161,8 +161,8 @@ export function createTraveler() {
     cup.visible=emote?.action==='cheer';
     for(const {hip,knee,arm,elbow,side} of limbs) {
       const step=stride*side;
-      const thigh=seated?1.54:lying?.12:jumping?.62:step;
-      const shin=seated?-1.6:lying?-.17:jumping?-.85:Math.min(0,step*.65);
+      const thigh=seated?1.54:lying?.12:jumping?.62:state.crouched?1.05+step:step;
+      const shin=seated?-1.6:lying?-.17:jumping?-.85:state.crouched?-2.1:Math.min(0,step*.65);
       hip.rotation.x+=(thigh-hip.rotation.x)*ease;
       knee.rotation.x+=(shin-knee.rotation.x)*ease;
       let lift=seated?.2:jumping?.5:-step*.75, spread=side*.073;

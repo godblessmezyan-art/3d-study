@@ -194,7 +194,7 @@ export function createSpellBook({world,send,notice,online,client,hud}){
   }
   function update(show,mine,state,now,canAct,foe){
     me=mine;snapshot=state;
-    bar.hidden=!show;
+    if(bar.hidden===show)bar.hidden=!show;
     if(!show&&(!book.open||!world().motion.onFoot||world().motion.body.mount||state?.phase!=='peace')){
       if(book.open)book.close();
       return;
@@ -206,7 +206,8 @@ export function createSpellBook({world,send,notice,online,client,hud}){
     ready=!!(canAct&&me?.learn&&!me.action&&me.health&&me.ready<=state.at);
     for(let i=0;i<slots.length;i++){
       const button=bar.children[i+1],cool=(me?.cd?.[slots[i]]||0)-now;
-      button.disabled=!!(client.connected&&(!ready||cool>0));
+      const blocked=client.connected&&(!ready||cool>0);
+      if(button.disabled!==blocked)button.disabled=blocked;
       const tick=cool>0?(cool/1000).toFixed(1):'';
       if(button.lastChild.textContent!==tick)button.lastChild.textContent=tick;
     }

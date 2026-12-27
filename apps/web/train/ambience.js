@@ -100,7 +100,20 @@ function engine() {
       }
     } else if(id==='combat') {
       const target=value.self?mix:companion;
-      if(value.kind==='arrow'){
+      if(value.kind==='confirmed'){
+        pulse(mix,'highpass',3800,1950,.09,now,.001,.052);
+        pulse(mix,'sine',1440,940,.048,now+.008,.003,.088);
+      }else if(value.kind==='rifle'){
+        pulse(target,'lowpass',1950,74,.54,now,.002,.19);
+        pulse(target,'highpass',5200,940,.23,now,.001,.075);
+        pulse(target,'sine',160,41,.17,now,.002,.14);
+        pulse(target,'triangle',1620,770,.035,now+.021,.004,.29);
+      }else if(value.kind==='reload'){
+        for(const delay of [.16,.81,1.17]){
+          pulse(target,'highpass',2500,850,.12,now+delay,.003,.085);
+          pulse(target,'lowpass',960,195,.21,now+delay,.002,.105);
+        }
+      }else if(value.kind==='arrow'){
         const release=now+value.delay;
         pulse(target,'triangle',285,118,.072,release,.003,.19);
         pulse(target,'bandpass',3200,680,.18,release,.008,.23);
@@ -143,7 +156,7 @@ function engine() {
   woods.connect(mix);
   const song = new Vector3(10,6,-9);
   const pos = new Vector3(), eye = new Vector3(), inverse = new Quaternion();
-  let prev = -1, distance = 0, footstep = 0, chirp = 0, lastHorn = -5;
+  let prev = -1, distance = 0, footstep = 0, chirp = 0, lastHorn = -5, lastLanding=0,heel=false;
   let hornGain = .6;
 
   function horn() {
@@ -284,14 +297,24 @@ function engine() {
     }
     smooth(drive.pitch,65+body.speed*3.2);
     smooth(drive.amp,body.mount==='bike'?.008+body.speed*.00049:0);
+    if(body.landing&&body.landing!==lastLanding){
+      lastLanding=body.landing;
+      if(!body.mount&&body.firstPerson&&body.grounded){
+        pulse(mix,'lowpass',outside?1250:710,94,.36*body.impact,now,.009,.21);
+        pulse(mix,'sine',109,41,.065*body.impact,now,.008,.19);
+        footstep=now+.16;
+      }
+    }
     if(body.mount==='mech' && body.walking && body.grounded && now>=footstep) {
       footstep=now+.32;
       pulse(mix,'lowpass',560,73,.29,now,.012,.29);
       pulse(mix,'sine',86,44,.046,now,.016,.27);
     } else if (!body.mount && body.walking && body.grounded && now >= footstep) {
-      footstep = now + (body.running?.26:.40);
-      pulse(mix,'lowpass',outside ? 1400 : 515,204,.17,now,.02,.22);
-      pulse(mix,'sine',114,66,.011,now,.012,.21);
+      heel=!heel;
+      const strength=Math.min(1,body.speed/3.2)*(body.crouched?.45:1)*(heel?1:.88);
+      footstep = now + (body.running?.26:body.crouched?.54:.40);
+      pulse(mix,'lowpass',(outside?1400:515)*(heel?1:.91),204,.17*strength,now,.02,.22);
+      pulse(mix,'sine',heel?114:105,66,.014*strength,now,.012,.21);
     }
     if (!pass && now >= chirp) {
       chirp = now + 3 + Math.random()*8;

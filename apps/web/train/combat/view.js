@@ -2,6 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import url from './regalia.glb?url';
 import {createArmMotion} from './arms.js';
+import {forgeRifle,riflePose} from './rifle.js';
 import {createFirstPerson} from './first-person.js';
 import {bowPose,createArrow,placeArrow,prepareBow,rigBow} from './bow.js';
 import {createTraveler} from '../traveler.js';
@@ -73,7 +74,7 @@ function ribbon(scene,relative=false) {
   }};
 }
 
-function rig(scene,traveler,asset) {
+function rig(scene,traveler,asset,options) {
   const {model,limbs}=traveler;
   const motion=createArmMotion(traveler);
   const grips=limbs.map(l=>{
@@ -82,7 +83,7 @@ function rig(scene,traveler,asset) {
     return {holder,trail:ribbon(scene)};
   });
   let equipped=null,bowRig;
-  function pose(f,now,visible) {
+  function pose(f,now,visible,aim=0) {
     const a=f?.action,kind=a?.kind;
     const t=a?clamp((now-a.start)/(a.end-a.start),0,1):0;
     const w=weaponFor(f?.weapon);
@@ -108,18 +109,19 @@ function rig(scene,traveler,asset) {
     bowRig?.pose(archery);
     const impact=attacking?(a.windup||skill(w,kind).windup)/(a.end-a.start):.4;
     const weight=attacking?smooth(t*9)*smooth((1-t)*3):0;
-    if(wield)motion.pose(w.key,t,impact,attacking,heavy,guard,draw,archery);
+    if(wield)motion.pose(w.key,t,impact,attacking,heavy,guard,draw,archery,aim);
     else motion.rest();
     model.rotation.z=-down*1.52;
     model.position.x=0;
     if(visible && (wield||down||recoil)) {
       model.rotation.x=.32*recoil-.52*dodge;
-      model.position.y=.22*down-.21*dodge-.075*guard;
+      if(down||dodge||guard)model.position.y=.22*down-.21*dodge-.075*guard;
     }
     for(const [i,{holder,trail}] of grips.entries()) {
       const {knee,hip}=limbs[i];
       const weaponHand=w?.key==='dual' || i===(w?.key==='shield'?0:1);
       holder.visible=!!(wield && weaponHand);
+      if(holder.visible&&equipped==='rifle')riflePose(holder.children[0],a,now,options.reduced);
       if(wield&&dodge) {
         knee.rotation.x-=.44*dodge;
         hip.rotation.x+=.36*dodge;
@@ -138,7 +140,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
   scene.add(local.root,fx);
   local.root.visible=false;
   let weapons=null,disposed=false,frame={},impact=null;
-  const mine=rig(scene,local,()=>weapons),other=rig(scene,remote,()=>weapons);
+  const mine=rig(scene,local,()=>weapons,options),other=rig(scene,remote,()=>weapons,options);
   let hands,first=false;
   const marker=new T.Mesh(new T.OctahedronGeometry(.105),new T.MeshBasicMaterial({color:0xffce72,wireframe:true}));
   const bar=creatureBar();
@@ -177,6 +179,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
       if(disposed)dispose(gltf.scene);
       else {
         weapons=gltf.scene;
+        weapons.add(forgeRifle());
         prepareBow(weapons.getObjectByName('GEO-bow'));
       }
     },undefined,error=>{
@@ -189,11 +192,12 @@ export function createBattleView(scene,remote,blocked,options,car) {
     const {field,active,mine:f}=frame;
     const a=f?.action,fall=a?.kind==='down'||a?.kind==='revive';
     const show=!!(!motion.body.mount && field && (active||f?.drawn||a?.kind==='sheathe' && a.end>frame.now));
-    first=show&&frame.first&&!fall&&!frame.result;
+    first=show&&(frame.first||motion.body.aiming)&&!fall&&!frame.result;
     local.root.visible=show&&!first;
     if(!show)return;
     if(first){
-      p.fov=innerWidth<innerHeight?84:76;
+      p.fov=options.desktop?.fov??(innerWidth<innerHeight?84:76);
+      if(motion.body.zoomPower>1)p.fov=2*Math.atan(Math.tan(p.fov*Math.PI/360)/motion.body.zoomPower)*180/Math.PI;
       return;
     }
     const yaw=p.yaw,s=Math.sin(yaw),c=Math.cos(yaw);
@@ -216,8 +220,8 @@ export function createBattleView(scene,remote,blocked,options,car) {
     p.y+=range*.22+(fall&&!frame.cabin?.48:0);
     if(frame.cabin)p.fov+=9;
     const target=frame.target||frame.foe;
-    if(f?.weapon==='bow'&&!fall){
-      // Converge the shoulder camera on the arrow ray at target depth.
+    if((f?.weapon==='bow'||f?.weapon==='rifle')&&!fall){
+      // Converge the shoulder camera on the projectile ray at target depth.
       // Both perspectives can then use the same yaw and pitch for firing.
       const origin=frame.cabin?motion.body:motion.location();
       const aim=(frame.preview||target)?.pose;
@@ -260,8 +264,8 @@ export function createBattleView(scene,remote,blocked,options,car) {
       local.root.rotation.y=p.yaw;
       local.update(dt,b);
     }
-    mine.pose(f,now,local.root.visible);
-    other.pose(foe,now,remote.root.visible);
+    mine.pose(f,now,local.root.visible,b.scopeBlend);
+    other.pose(foe,now,remote.root.visible,remote.aiming?1:0);
     for(const [i,patch] of patches.entries()){
       const actor=i?remote:local;
       const fighter=i?foe:f,a=fighter?.action,wave=waves[i];
@@ -308,6 +312,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
     if(sparks.visible){
       sparks.position.copy(impact.pos);
       sparks.position.y+=1.15-progress**2*.53;
+      sparks.count=options.particleLimit??sparks.instanceMatrix.count;
       for(let i=0;i<sparks.count;i++) {
         const r=progress*(.47+i%4*.19),theta=i*tau/sparks.count;
         spark.position.set(r*Math.cos(theta),r*Math.sin(theta),r*.48*Math.sin(3*theta));
@@ -327,6 +332,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
         const m=s.kind==='bow'?createArrow(s.attack.tech,!options.reduced):new T.Mesh(new T.OctahedronGeometry(s.attack.heavy?.29:.135,1),
           new T.MeshBasicMaterial({color:s.attack.tech?0x7affcd:s.attack.heavy?0xae94ff:0x4bffec}));
         if(s.kind!=='bow')m.scale.z=1.7;
+        if(s.kind==='rifle')m.scale.set(.115,.115,1.25);
         missiles.set(s.serial,m);fx.add(m);
       }
       const m=missiles.get(s.serial);

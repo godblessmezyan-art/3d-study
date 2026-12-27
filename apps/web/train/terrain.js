@@ -44,7 +44,7 @@ function terrainMesh(tile,material) {
 // A small pool only receives another tile after its last result was consumed.
 // Superseded requests never enter the scene. LOD swaps retain the old tile
 // until a complete replacement (including its vegetation) is available.
-import {vegetation} from './combat/collision.js';
+import {vegetation,vegetationBlocks} from './combat/collision.js';
 export function createTerrain(scene) {
   const detail=detailNoise(), offsetXZ=new T.Vector2();
   const valley=scene.userData.atmosphere.basin;
@@ -267,16 +267,15 @@ export function createTerrain(scene) {
         g.dispose();
       }
     },
-    blocked(x,z,margin=0,y=-Infinity) {
+    blocked(x,z,margin=0,y) {
       if(caves.blocked(x,z,margin))return true;
       const reach=2.1+margin;
+      // Explicit landing and camera probes retain their clearance allowance.
+      const minY=y==null?undefined:y-.5;
       for (let i=Math.floor((x-reach)/SIZE);i<=Math.floor((x+reach)/SIZE);i++) {
         for (let j=Math.floor((z-reach)/SIZE);j<=Math.floor((z+reach)/SIZE);j++) {
           const a=active.get(i+','+j)?.obstacles;
-          if (!a) continue;
-          for(let k=0;k<a.length;k+=4) {
-            if (a[k+3]>=y-.5 && (x-a[k])**2+(z-a[k+1])**2<(a[k+2]+margin)**2) return true;
-          }
+          if(a && vegetationBlocks(a,x,z,margin,minY))return true;
         }
       }
       return false;

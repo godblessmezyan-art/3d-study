@@ -4,7 +4,7 @@ import {surface} from '../airspace.js';
 import {caves,SIZE,WATER} from '../land.js';
 import {generate} from '../terrain-worker.js';
 import {occupied} from '../adventure/ledger.js';
-import {settlementsBlock,coachBlocks,vegetation} from './collision.js';
+import {settlementsBlock,coachBlocks,vegetation,vegetationBlocks} from './collision.js';
 import {zone} from './zones.js';
 import {reserved} from './grounds.js';
 import {denClearing} from '../ecology/sites.js';
@@ -38,8 +38,7 @@ function forest(x,z) {
         if(tiles.size>=64)tiles.delete(tiles.keys().next().value);
         tiles.set(key,vegetation(generate(i,j,0,0,1),i*SIZE,j*SIZE));
       }
-      const a=tiles.get(key);
-      for(let k=0;k<a.length;k+=4)if((x-a[k])**2+(z-a[k+1])**2<a[k+2]**2)return true;
+      if(vegetationBlocks(tiles.get(key),x,z))return true;
     }
   }
   return false;

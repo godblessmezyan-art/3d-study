@@ -351,5 +351,10 @@ export function createSky(scene) {
     }
     sun.dispose();
   }
-  return { update, dispose };
+  return { update, dispose, shadowBudget(size){
+    if(sun.shadow.mapSize.x===size)return;
+    sun.shadow.map?.dispose();
+    sun.shadow.map=null;
+    sun.shadow.mapSize.set(size,size);
+  }};
 }
