@@ -3,7 +3,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 
-export function startViewer(models,decoder){
+export function startViewer(models,decoder,initial='armored-knight',onReady=()=>{}){
 const $=q=>document.querySelector(q), canvas=$('canvas'), status=$('#load');
 const labels={Idle:'待机',Stride:'行走',Run:'奔跑',Threat:'格挡',Strike:'攻击',Hit:'受击',Fall:'倒地'};
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(32,1,.03,50);
@@ -82,6 +82,7 @@ function release(old){
 }
 async function select(id){
   const token=++generation;
+  onReady(null);
   const entry=models.find(m=>m.id===id);
   status.textContent='正在载入'+entry.title+'…';
   mark('nav',id);
@@ -110,6 +111,7 @@ async function select(id){
     $('#rank').textContent='NO. 0'+(models.indexOf(entry)+1)+'　/　'+id.toUpperCase().replaceAll('-',' ');
     $('#stats').textContent=entry.triangles.toLocaleString('en-US')+' 三角面　·　'+helper.bones.length+' 关节　·　'+entry.size+' MB';
     status.textContent='';
+    onReady(id);
   }catch(err){
     if(token!==generation)return;
     status.textContent='预览失败　'+err.message;
@@ -154,5 +156,5 @@ renderer.setAnimationLoop(now=>{
   renderer.render(scene,camera);
 });
 resize();
-select('armored-knight');
+select(initial);
 }

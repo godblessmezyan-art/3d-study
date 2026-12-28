@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {createCompany} from '../characters/company.js';
 import {createEcology} from './simulation.js';
 import {creature} from './registry.js';
 import {surface} from '../airspace.js';
@@ -58,6 +59,7 @@ function release(root) {
 }
 
 export function createWildView(scene,audio,blocked,artist,collision=blocked) {
+  const company=createCompany(scene);
   const field=createField(scene,artist),range=createRange(blocked,f=>local.restore(f));
   let visitors=[],nearby=[],animalTime=0,engaged;
   const routes=new Map(),hidden=new Set(),wounds=new Map();
@@ -203,6 +205,7 @@ export function createWildView(scene,audio,blocked,artist,collision=blocked) {
     }
   }
   function draw(dt,p,ox,oz,hour,observer,low) {
+    company.begin(paused?0:dt,p,ox,oz,low);
     motes.count=0;
     listener=p;
     const stamp=performance.now();
@@ -284,6 +287,7 @@ export function createWildView(scene,audio,blocked,artist,collision=blocked) {
       const floor=f.local||creature(species)?.model?surface(a.x,a.z):a.y-1.65;
       a.model.position.set(a.x-ox,floor+(species==='ghost'?.43+.19*Math.sin(now*.003):0),a.z-oz);
       a.model.rotation.y=a.yaw+(species==='cat'?Math.PI/2:0);
+      a.model.visible=!!a.uniform||!company.show(id,species,{x:a.x,y:floor,z:a.z,yaw:a.yaw},state);
       const far=d>(species==='whale'?100:43);
       if(a.far!==far){
         a.far=far;
@@ -308,7 +312,7 @@ export function createWildView(scene,audio,blocked,artist,collision=blocked) {
         a.soundAt=stamp+15000;sound(f,state);
       }
       a.timer+=paused?0:dt;
-      if(!far||a.timer>.18) {
+      if(a.model.visible&&(!far||a.timer>.18)) {
         a.mixer.update(a.timer*(state==='flee'||state==='chase'?1.6:1));
         a.timer=0;
       }
@@ -372,6 +376,13 @@ export function createWildView(scene,audio,blocked,artist,collision=blocked) {
     return whale&&active.get(whale.id);
   }
   return {offline,candidates,nearest:(p,targets)=>candidates(p,targets)[0],impact,draw,sync,connect,migration,modelReady,
+    portray:company.show,characters:company.stats,
+    dressResident(v,moving){
+      if(v.vendor||v.seat||v.pushing||v.load||v.room||v.lantern||v.id==null)return false;
+      const role=v.role==='guard'?'watch':v.species||(!v.role||v.role==='shopper'?'resident':null);
+      if(!role)return false;
+      return company.show('npc/'+v.id,role,{x:v.x,y:v.y,z:v.z,yaw:(v.yaw||0)+Math.PI},moving?'patrol':'rest');
+    },
     resident(q){
       if(routes.has(q.id)||(online?hidden:fallen).has(q.id))return true;
       if(listener&&distance(q.pose,listener)<42){
@@ -389,6 +400,7 @@ export function createWildView(scene,audio,blocked,artist,collision=blocked) {
         if(creature(f.species).render!=='resident')continue;
         const fall=f.health?0:(animalTime*1000-f.since)/720;
         if(fall>1)continue;
+        if(company.show(f.id,f.species,{...f.pose,y:f.pose.y-1.65},fall?'dead':f.state))continue;
         const step=animalTime*11,moving=['chase','flee','return'].includes(f.state);
         out.push({...f.pose,sip:0,y:f.pose.y-1.65+(f.pose.seat?.61-f.pose.seat:0),yaw:f.pose.yaw+Math.PI,index:920,dye:f.species==='watch'?2:4,
           role:f.species==='merchant'?'vendor':f.species==='watch'?'guard':'shopper',
@@ -403,7 +415,7 @@ export function createWildView(scene,audio,blocked,artist,collision=blocked) {
     disconnect(){online=paused=false;entries=[];nearby=[];engaged=null;routes.clear();hidden.clear();wounds.clear();},
     stats:()=>[...active].map(([id,a])=>({id,species:a.species,clip:a.clip,far:a.far,details:a.fine.length})),
     dispose(){
-      disposed=true;field.dispose();motes.dispose();group.removeFromParent();release(group);
+      disposed=true;company.dispose();field.dispose();motes.dispose();group.removeFromParent();release(group);
       for(const asset of cache.values())if(asset)release(asset.scene);
       for(const list of pool.values())for(const a of list){release(a.model);release(a.shadow);}
     }};

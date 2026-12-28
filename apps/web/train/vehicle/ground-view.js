@@ -6,7 +6,7 @@ import {groundModel} from './ground-models.js';
 
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-function createMount(scene) {
+function createMount(scene,peer=false) {
   const models=new Map();
   let active;
   function show(id) {
@@ -15,7 +15,7 @@ function createMount(scene) {
     active=null;
     if(!id)return;
     if(!models.has(id)) {
-      const model=groundModel(id);
+      const model=groundModel(id,peer);
       scene.add(model.root);
       models.set(id,model);
     }
@@ -57,7 +57,7 @@ function createMount(scene) {
 }
 
 export function createGroundView(scene,train,blocked,options) {
-  const local=createMount(scene),peer=createMount(scene);
+  const local=createMount(scene),peer=createMount(scene,true);
   let visible=false;
   function camera(p,motion) {
     const b=motion.body;

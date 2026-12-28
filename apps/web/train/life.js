@@ -483,6 +483,7 @@ function residents(kind,additional) {
       if(wild?.resident?.(citizen(person)))continue;
       people.push(person);
       const walking=royal && i>=6 && !vendor && stride>0;
+      if(wild?.dressResident?.(person,walking))continue;
       const swing=walking?sin(step)*stride:vendor||route||i===0?0:sin(t*4.7+i);
       const reach=route?(low?11:Math.hypot(px-172,pz)<30?14:27):vendor?(low?12:22):low?23:41;
       const limit=route?(low?54:92):low?165:275;
@@ -492,6 +493,7 @@ function residents(kind,additional) {
     for(const v of visitors) {
       if(!v.fighting&&wild?.resident?.(citizen(v)))continue;
       if(!v.fighting)people.push(v);
+      if(!v.fighting&&wild?.dressResident?.(v,v.stride>0))continue;
       place(v.index,v.x-s.x,v.z-s.z,v.y-s.y,0,v.yaw,v.step,v.stride,v.stride>0,
         sin(v.step)*v.stride,low?11:25,v.pushing||v.escort?(low?117:221):low?66:124,v.role,v);
     }

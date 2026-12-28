@@ -38,7 +38,12 @@ header button,.controls button{font-size:13px;padding:6px 12px}
 input{flex:1;min-width:36px;accent-color:var(--gold)}
 #time{font-variant-numeric:tabular-nums;font-size:13px;color:#c9d9e7}
 #load{position:absolute;top:44%;text-align:center;width:100%;padding:20px;pointer-events:none}
+#wear{width:100%;background:var(--gold);color:#162537;font-weight:600}
+#wear:disabled{cursor:default;background:#203e48;color:#d3eadf;border-color:#629e93}
+.equip{margin-bottom:16px;text-align:center}
+.equip small{display:block;margin-top:6px;letter-spacing:0}
 @media(max-width:820px){
+.equip{margin-bottom:0}#wear{font-size:14px;padding:6px}.equip small{font-size:11px;margin-top:3px}
 main{display:flex;flex-direction:column}aside{padding:12px 14px 0}aside h1,aside>small,footer,nav span,nav button::after,.info small{display:none}
 nav{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}nav button{justify-content:center;flex:1 1 29%;padding:5px 2px;font-size:13px}
 article{min-height:530px;flex:1}header{top:12px}h2{font-size:20px}header button{padding:5px 7px}
@@ -47,10 +52,11 @@ article{min-height:530px;flex:1}header{top:12px}h2{font-size:20px}header button{
 </style>
 <main>
 <aside>
-<div class="eyebrow"><a id="back" href="./" hidden>进入游戏 ↗</a>苍穹旅人　/　美术实验</div>
+<div class="eyebrow"><a id="back" href="./" hidden>进入游戏 ↗</a>苍穹旅人　/　人物志</div>
 <h1>角色试装间</h1>
 <small>选择角色　·　06</small>
 <nav aria-label="角色"></nav>
+<div class="equip" hidden><button id="wear" disabled>设为我的角色</button><small>外观仅在本机生效 · 持武器时切换到第三人称查看</small></div>
 <footer><b id="edition">本地版　·　原尺寸贴图</b>角色与走跑动作　Grab3D<br>战斗动作　Kay Lousberg / KayKit<br>两组素材均标注 CC0 1.0<br>动作已重定向，未配手持武器。</footer>
 </aside>
 <article>

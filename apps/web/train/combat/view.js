@@ -75,11 +75,12 @@ function ribbon(scene,relative=false) {
 }
 
 function rig(scene,traveler,asset,options) {
+  traveler.controlled=true;
   const {model,limbs}=traveler;
   const motion=createArmMotion(traveler);
   const grips=limbs.map(l=>{
     const holder=new T.Group();
-    l.wrist.add(holder);
+    l.mount.add(holder);
     return {holder,trail:ribbon(scene)};
   });
   let equipped=null,bowRig;
@@ -111,21 +112,12 @@ function rig(scene,traveler,asset,options) {
     const weight=attacking?smooth(t*9)*smooth((1-t)*3):0;
     if(wield)motion.pose(w.key,t,impact,attacking,heavy,guard,draw,archery,aim);
     else motion.rest();
-    model.rotation.z=-down*1.52;
-    model.position.x=0;
-    if(visible && (wield||down||recoil)) {
-      model.rotation.x=.32*recoil-.52*dodge;
-      if(down||dodge||guard)model.position.y=.22*down-.21*dodge-.075*guard;
-    }
+    model.rotation.x=.12*recoil-.36*dodge;
+    if(visible)traveler.animate({kind,wield,down,dodge,guard});
     for(const [i,{holder,trail}] of grips.entries()) {
-      const {knee,hip}=limbs[i];
       const weaponHand=w?.key==='dual' || i===(w?.key==='shield'?0:1);
-      holder.visible=!!(wield && weaponHand);
+      holder.visible=!!(wield && weaponHand && traveler.appearance);
       if(holder.visible&&equipped==='rifle')riflePose(holder.children[0],a,now,options.reduced);
-      if(wield&&dodge) {
-        knee.rotation.x-=.44*dodge;
-        hip.rotation.x+=.36*dodge;
-      }
       trail.paint(holder,({dual:.76,great:1.58,spear:1.64})[w?.key]||1.18,
         attacking&&!w.velocity && w.key!=='shield' && t>impact-.15 && t<impact+.42?weight:0);
     }
@@ -136,7 +128,7 @@ function rig(scene,traveler,asset,options) {
   }};
 }
 export function createBattleView(scene,remote,blocked,options,car) {
-  const local=createTraveler(),fx=new T.Group();
+  const local=createTraveler('player'),fx=new T.Group();
   scene.add(local.root,fx);
   local.root.visible=false;
   let weapons=null,disposed=false,frame={},impact=null;
@@ -364,6 +356,7 @@ export function createBattleView(scene,remote,blocked,options,car) {
     },
     stats:()=>({arm:hands?.root.visible?{hand:hands.arms[1].grip.position.toArray(),
       elbow:vector().set(0,-.22,0).applyQuaternion(hands.arms[1].sleeve.quaternion).add(hands.arms[1].grip.position).toArray()}:joints(local),
+      hero:local.appearance,companion:remote.appearance,clip:local.clip,
       peerArm:joints(remote),loaded:!!weapons,first:!!hands?.root.visible,local:local.root.visible,
       weapon:(hands?.root.visible?hands.arms:mine.grips).find(g=>g.holder.visible&&g.holder.children.length)?.holder.children[0]?.name,
       peer:other.grips.find(g=>g.holder.visible)?.holder.children[0]?.name,

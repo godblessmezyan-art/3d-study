@@ -53,7 +53,7 @@ function workshop() {
   return {put,plate,barrel,ring,finish,metal,light};
 }
 
-function motorcycle(root,{put,plate,barrel,ring}) {
+function motorcycle(root,{put,plate,barrel,ring},peer) {
   const wheels=[],jets=[];
   for(const z of [-.91,.91]) {
     const wheel=joint(root,0,.44,z);
@@ -106,13 +106,11 @@ function motorcycle(root,{put,plate,barrel,ring}) {
     put(jet,new T.ConeGeometry(.077,1,12),glow,0,0,.5,half);
     jets.push(jet);
   }
-  const rider=createTraveler();
+  const rider=createTraveler(peer?'companion':'bike');
   root.add(rider.root);
   rider.root.position.set(0,.161,.168);
   rider.chest.rotation.x=-.315;
-  for(const {hip,knee,arm,elbow,side} of rider.limbs) {
-    hip.rotation.set(1.27,0,.54*side);
-    knee.rotation.x=-1.69;
+  for(const {arm,elbow,side} of rider.limbs) {
     arm.rotation.set(1.015,0,.08*side);
     elbow.rotation.x=.68;
   }
@@ -122,6 +120,7 @@ function motorcycle(root,{put,plate,barrel,ring}) {
       for(const jet of jets)jet.scale.z=.024+speed**2*.00076;
       root.rotation.z=T.MathUtils.damp(root.rotation.z,reduced?0:turn*Math.min(.32,speed*.018),10,dt);
       rider.chest.rotation.x=-.315-speed*.002;
+      rider.update(dt,{mode:'bike'});
     },
     dispose:rider.dispose
   };
@@ -223,9 +222,9 @@ function colossus(root,{put,plate,barrel,ring}) {
   };
 }
 
-export function groundModel(id) {
+export function groundModel(id,peer=false) {
   const root=new T.Group(),kit=workshop();
-  const rig=id==='bike'?motorcycle(root,kit):colossus(root,kit);
+  const rig=id==='bike'?motorcycle(root,kit,peer):colossus(root,kit);
   const platform=joint(root);
   for(const r of [1.2,1.32])kit.ring(platform,glow,0,.008,0,r,.015,0,half);
   for(let i=0;i<12;i++) {

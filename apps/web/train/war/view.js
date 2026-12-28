@@ -124,7 +124,10 @@ export function createWarView(scene,audio,options) {
       for(const v of sentries(p,wild?.animalTime??time,s)){
         const y=surface(v.x,v.z);
         if(wild?.resident(citizen({...v,y,role:'guard'})))continue;
-        put(range(p,v)>65?'far':v.model,v.nation,v.x,y,v.z,v.yaw);
+        if(!wild?.portray?.('npc/'+v.id,v.model,{...v,y,yaw:v.yaw+Math.PI},
+          v.id.startsWith('post/')?'patrol':'rest',dyes[v.nation])){
+          put(range(p,v)>65?'far':v.model,v.nation,v.x,y,v.z,v.yaw);
+        }
       }
       for(const q of nearby){
         const l=s?.lands[q.id],n=l?.owner??q.home;
@@ -152,7 +155,10 @@ export function createWarView(scene,audio,options) {
         const attack=u.state==='attack',move=['patrol','chase','return'].includes(u.state);
         const phase=clock.value*10+active++;
         const swing=u.state==='hit'?.24:attack?-.3:u.state==='warn'?.15:0;
-        put(high?u.model:'far',u.nation,f.x,f.y-1.65+(move?.047*Math.abs(Math.sin(phase)):0),f.z,f.yaw,u.health?swing:1.42);
+        if(!high||!wild?.portray?.(u.id,u.model,{x:f.x,y:f.y-1.65,z:f.z,yaw:f.yaw},
+          u.health?u.state:'dead',dyes[u.nation])){
+          put(high?u.model:'far',u.nation,f.x,f.y-1.65+(move?.047*Math.abs(Math.sin(phase)):0),f.z,f.yaw,u.health?swing:1.42);
+        }
         if(attack&&f.prev!=='attack')f.cast=time;
         if(u.flash&&f.flash!==u.flash&&d<52){
           f.flash=u.flash;

@@ -1009,6 +1009,9 @@ let frame;
 function tick(now) {
   if(!world) return;
   frame=requestAnimationFrame(tick);
+  // A queued animation frame can predate boot or tab restoration. Never
+  // run damping backwards and poison the camera, weather and audio state.
+  if(now<=prev)return;
   const dt=Math.min(.15,(now-prev)/1000);
   prev=now;
   if(document.hidden) return;
