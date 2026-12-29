@@ -30,7 +30,10 @@ const pose=(x,z)=>({mode:'field',grounded:true,x,z,y:real.height(x,z,'field'),ya
 function collect(q){
   const id=q.species??q.def.id;
   assert.ok(creature(id),id);
-  if(!samples.has(id))samples.set(id,q);
+  if(samples.has(id))return;
+  // Sample birds over walkable ground so they can descend during the hunt.
+  if(q.state==='flight'&&!real.footing(pose(q.pose.x,q.pose.z),'field'))return;
+  samples.set(id,q);
 }
 function birthsAt(cx,cz,hour){
   for(const h of births(cx,cz,hour,1)){

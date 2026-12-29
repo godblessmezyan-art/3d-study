@@ -129,6 +129,8 @@ for(const [i,ring] of rings.slice(0,-1).entries()){
       a+=(w/2+1+rand(1)*4)/r;
       const u=r*cos(angle),v=r*sin(angle);
       if(u>132 || bend(v)-u>387 || boulevard(u,v)<w/2+6 || !outsideDen(bend(v)-u,v,19))continue;
+      // Keep the valley highway clear between the bends at x=-387 and -283.
+      if(Math.hypot(Math.max(0,abs(home.x+u+335)-52),home.z+v-366)<Math.hypot(w,18)/2+4)continue;
       if(courts.some(([,q,b,width])=>Math.abs(q-r)<41&&Math.abs(b-angle)*r<width/2+w/2+4))continue;
       const roll=rand(2);
       const model=roll<.055?'mage':roll<.26?'croft':roll<.5?'guild':roll<.77?'villa':'manor';
