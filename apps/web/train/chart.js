@@ -6,7 +6,7 @@ import {arena} from './combat/grounds.js';
 import { closest, provinceAt, site, capitals, SCALE, randomAt, WORLD } from './atlas.js';
 import { distance } from './navigation.js';
 import { streetMap } from './heritage/street-map.js';
-import { plainRadius } from './heritage/bounds.js';
+import { withinCapital } from './heritage/highcity/terraces.js';
 import {createJournal} from './saints/journal.js';
 import {createExploration} from './geology/exploration.js';
 
@@ -78,7 +78,7 @@ export function createChart(drive, player, onDepart, notify, network, war) {
     center=closest(player().x,player().z);
     selected=t.destination || center;
     if(t.destination) center=selected;
-    const city=player().walking && center.id===capitals[0].id && distance(player(),center)<plainRadius;
+    const city=player().walking && center.id===capitals[0].id && withinCapital(player().x,player().z);
     $('districts').hidden=!city;
     toggleCity(city);
     $('depart').hidden=$('warp').hidden=player().walking;

@@ -1,0 +1,165 @@
+{
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "assets": {
+    "citadel": {
+      "page": "https://mint.gg/free-3d-models/neuschwanstein-castle",
+      "source": "https://mint.gg/free-3d-models/download/neuschwanstein-castle",
+      "sha256": "5e47fd467e24d373585516a510dc382579ffc1e16c4d2def0f0790a1e2996f15"
+    },
+    "choir": {
+      "page": "https://mint.gg/free-3d-models/gothic-stone-cathedral",
+      "source": "https://mint.gg/free-3d-models/download/gothic-stone-cathedral",
+      "sha256": "1ccd6472898e9d08b768e52e3e91900cb334599b36fe933d27d3b91a888ce9fc"
+    },
+    "duomo": {
+      "page": "https://mint.gg/free-3d-models/milan-cathedral",
+      "source": "https://mint.gg/free-3d-models/download/milan-cathedral",
+      "sha256": "940c025939ec1004ecd87293fb0e8dba12650cd670508eec7c58b5e5b2b92210"
+    },
+    "palace": {
+      "page": "https://mint.gg/free-3d-models/royal-palace",
+      "source": "https://mint.gg/free-3d-models/download/royal-palace",
+      "sha256": "a3b13127802e98756073b7a0428a97807a5f8c038c49922eccf7e35373add167"
+    },
+    "manor": {
+      "page": "https://mint.gg/free-3d-models/english-country-manor",
+      "source": "https://mint.gg/free-3d-models/download/english-country-manor",
+      "sha256": "19107f35aeacc33c3d2601ef603857a4e4e5d4b63261ed4e48a99380d7b5c189"
+    },
+    "villa": {
+      "page": "https://mint.gg/free-3d-models/french-country-manor",
+      "source": "https://mint.gg/free-3d-models/download/french-country-manor",
+      "sha256": "316dfb34934da2f9e0c1767112f6f9fc45b2c42b77cb5c4e1c3e90d28a460343"
+    },
+    "guild": {
+      "page": "https://mint.gg/free-3d-models/medieval-timber-frame-house",
+      "source": "https://mint.gg/free-3d-models/download/medieval-timber-frame-house",
+      "sha256": "ea971d61c77b711932afd1ec87479f8557a1a6218588f01f5ff4a318f0948a0b"
+    },
+    "croft": {
+      "page": "https://mint.gg/free-3d-models/medieval-house",
+      "source": "https://mint.gg/free-3d-models/download/medieval-house",
+      "sha256": "a0e15c3054854a88b0b9877c42524803583d4cb4d51ecc137e821b79bc830547"
+    },
+    "spire": {
+      "page": "https://mint.gg/free-3d-models/fantasy-elven-tower",
+      "source": "https://mint.gg/free-3d-models/download/fantasy-elven-tower",
+      "sha256": "aaceb01903178ac995592ecaa4342ac1871939576644a8b0b0b94aaf163139a2"
+    },
+    "aerostat": {
+      "page": "https://mint.gg/free-3d-models/steampunk-airship",
+      "source": "https://mint.gg/free-3d-models/download/steampunk-airship",
+      "sha256": "75aaab2fa2a683887c9570762ffaf2bced385361d988ade0383eadf232883e24"
+    },
+    "abbey": {
+      "page": "https://mint.gg/free-3d-models/mont-saint-michel-abbey",
+      "source": "https://mint.gg/free-3d-models/download/mont-saint-michel-abbey",
+      "sha256": "d3f7d2361331e95e76e3aa2482471d11899eefc92498560267581adaa8cb6960"
+    },
+    "village": {
+      "page": "https://mint.gg/free-3d-models/medieval-village-diorama",
+      "source": "https://mint.gg/free-3d-models/download/medieval-village-diorama",
+      "sha256": "219df0dde479071d92fe964527f9acc52bc6c60f6c47abf4b6f0d58664355973"
+    },
+    "bridge": {
+      "page": "https://tevy.dev/models/stone-arch-bridge",
+      "source": "https://tevy.dev/models/stone-arch-bridge/v1/lod0.glb",
+      "sha256": "87eb994b5324f39731c48f2578b885218b7baf51c1fa2e3bec61c58f5933dbbb",
+      "lodHashes": [
+        "21e3b902e1f811e6e87438c59ccba9daa721bf4a584d8e269e5acf5c704ec860",
+        "8fa7f3d49956d32946c898bf08d748db1e3ed9ff1e3763bfd825b6a6e0075ead"
+      ]
+    },
+    "tower": {
+      "page": "https://tevy.dev/models/round-tower",
+      "source": "https://tevy.dev/models/round-tower/v2/lod0.glb",
+      "sha256": "b4be06fde4e3eb458cf7008ab9bb7bd81314f8405cdf9fe6a99a74cfdb1e6ea3",
+      "lodHashes": [
+        "6fbeff39ae22c27bd3d8877fdff035b59bc86935cf0293321f1d096b950222ff",
+        "1b7a8553098485ea9326ec2ec62a8b51437ff947b622ae8fcd0616cb878d5d0c"
+      ]
+    },
+    "wall": {
+      "page": "https://tevy.dev/models/castle-curtain-wall-straight",
+      "source": "https://tevy.dev/models/castle-curtain-wall-straight/v1/lod0.glb",
+      "sha256": "a3d16830f98cfa7f8c6e4006bea9a49cd343fb0a55134003855245e67b184ccc",
+      "lodHashes": [
+        "7b930f07d21fa4b5647377a0868efcfabeb1b8f142262027664721853b5ff31e",
+        "7b7264b357e8fb909256008c2afbc21f73265aba91009a584b9ddb640b60f5fb"
+      ]
+    },
+    "gate": {
+      "page": "https://tevy.dev/models/gatehouse",
+      "source": "https://tevy.dev/models/gatehouse/v2/lod0.glb",
+      "sha256": "7a66b6cd6791c20143d0375bd95be2961ea65f056d77638337bc2d29e135413f",
+      "lodHashes": [
+        "0f4bd780852e10b420802ca71c53a75762d6cc645330e610e08c2219c11b7cad",
+        "4fb4ef4d607e911ac7b0bda6d42efd8a176ab9b7c6de7297d2ad1a1a41dc3fbe"
+      ]
+    },
+    "mage": {
+      "page": "https://tevy.dev/models/wizard-tower",
+      "source": "https://tevy.dev/models/wizard-tower/v1/lod0.glb",
+      "sha256": "1d0d412830d29a47a9b85ae3550acfb0652232a953064545bdb9ada0b8c11b4e",
+      "lodHashes": [
+        "da8c6007030baf09a8a1e112452b5cbffa399d4b285e6fc05f47c103c6259204",
+        "d99d3d607433ed2ab39b6312126f1106c690987bfa856a03dee6faa961272f1e"
+      ]
+    },
+    "basilica": {
+      "page": "https://mint.gg/free-3d-models/cologne-cathedral",
+      "source": "https://mint.gg/free-3d-models/download/cologne-cathedral",
+      "sha256": "4cbbb4063394e683273ab48b00db50592c3a63cec234af48f360b7fb995d76b3"
+    },
+    "chateau": {
+      "page": "https://mint.gg/free-3d-models/chateau-de-chambord",
+      "source": "https://mint.gg/free-3d-models/download/chateau-de-chambord",
+      "sha256": "0a3fc8143f1f3bb7b0e7c14a6adf84531613ce760ac137a53fc78426098bdc0c"
+    },
+    "rotunda": {
+      "page": "https://mint.gg/free-3d-models/st-peters-basilica",
+      "source": "https://mint.gg/free-3d-models/download/st-peters-basilica",
+      "sha256": "6bd26836c192de31d0cfbfc12146f7fd1d0d5ba44ac9d0b8f00881deede07e78"
+    },
+    "sanctum": {
+      "page": "https://mint.gg/free-3d-models/sacre-coeur-basilica",
+      "source": "https://mint.gg/free-3d-models/download/sacre-coeur-basilica",
+      "sha256": "e796b4356a43088f16d43e652b25a57c292f569fb8a1762daf45f230b972c745"
+    },
+    "minster": {
+      "page": "https://mint.gg/free-3d-models/westminster-abbey",
+      "source": "https://mint.gg/free-3d-models/download/westminster-abbey",
+      "sha256": "836ab299fcbf052d94950863ebd6d022feb576fbd8161561e7b45e9ae5c52e1d"
+    },
+    "senate": {
+      "page": "https://mint.gg/free-3d-models/parliament-building",
+      "source": "https://mint.gg/free-3d-models/download/parliament-building",
+      "sha256": "24cd1e2021f77f49b728d97606d1c90cf68b0080ad7b7423a06fdbf8cb479e2c"
+    },
+    "clock": {
+      "page": "https://mint.gg/free-3d-models/town-clock-tower",
+      "source": "https://mint.gg/free-3d-models/download/town-clock-tower",
+      "sha256": "3bed87e26ee046e0160ab62e86f984a7916c2f4056264f349a77b43f8b17b4df"
+    },
+    "court": {
+      "page": "https://mint.gg/free-3d-models/palace-of-versailles",
+      "source": "https://mint.gg/free-3d-models/download/palace-of-versailles",
+      "sha256": "df4214b5414047dd40c68c243a6161071f0f9365220f22fdfc4015d1c1d38b00"
+    },
+    "dome": {
+      "page": "https://mint.gg/free-3d-models/florence-cathedral-dome",
+      "source": "https://mint.gg/free-3d-models/download/florence-cathedral-dome",
+      "sha256": "2e72ce04f752a844003a346a6af573a251a4cc54f6f3be00b369abafb9856bec"
+    },
+    "bailey": {
+      "page": "https://mint.gg/free-3d-models/carcassonne-citadel",
+      "source": "https://mint.gg/free-3d-models/download/carcassonne-citadel",
+      "sha256": "4f7b2de3f15c015b741457e89dfcb4388c5d922ada903e0faf31ea8573e53740"
+    },
+    "transept": {
+      "page": "https://mint.gg/free-3d-models/notre-dame-cathedral",
+      "source": "https://mint.gg/free-3d-models/download/notre-dame-cathedral",
+      "sha256": "5be429211d993c0ef46e246f4b306f016ced82f1db634962fdbc3c4ddedee5a1"
+    }
+  }
+}

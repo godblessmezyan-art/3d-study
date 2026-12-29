@@ -20,7 +20,7 @@ const varyings = `
   varying vec2 vDeposits;
   varying float vTrack;
 `;
-export function createSurface(offset,noise,valley) {
+export function createSurface(offset,noise,valley,highland={value:0}) {
   const loader = new T.TextureLoader();
   const ready = { value: 0 };
   const maps = {
@@ -30,7 +30,7 @@ export function createSurface(offset,noise,valley) {
   const textures = [];
   const uniforms = {
     terrainOrigin:{value:offset},geologyReady:ready,geologicalNoise:{value:noise},
-    valley,seaLevel:{value:WATER},terrainLow:{value:0}
+    valley,highland,seaLevel:{value:WATER},terrainLow:{value:0}
   };
   let loaded=0;
   for (const [name,url] of Object.entries(maps)) {
@@ -57,7 +57,7 @@ export function createSurface(offset,noise,valley) {
       vLandPosition = (modelMatrix*vec4(position,1.)).xyz;
       vLandNormal = normal;
       vDeposits = deposits; vTrack = tracks;`);
-    shader.fragmentShader = varyings+surface+shader.fragmentShader.replace(
+    shader.fragmentShader = 'uniform float highland;\n'+varyings+surface+shader.fragmentShader.replace(
       '#include <color_fragment>',`#include <color_fragment>
       vec3 baseNormal = normalize(vLandNormal);
       Sample land = surfaceAt(vLandPosition+vec3(terrainOrigin.x,0.,terrainOrigin.y),
@@ -88,7 +88,8 @@ export function createSurface(offset,noise,valley) {
       #ifdef USE_FOG
         // Resolve the far skyline against the same horizon as the sky
         // before MSAA. At crest pixels the resolved depth may be sky.
-        float horizon = smoothstep(885.,1340.,length(vViewPosition));
+        float ridge=highland*(.77+.23*smoothstep(10.,85.,vLandPosition.y));
+        float horizon = smoothstep(885.+ridge*1310.,1340.+ridge*1720.,length(vViewPosition));
         gl_FragColor.rgb = mix(gl_FragColor.rgb,fogColor,horizon);
       #endif`);
   };

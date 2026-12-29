@@ -48,7 +48,7 @@ import {vegetation,vegetationBlocks} from './combat/collision.js';
 export function createTerrain(scene) {
   const detail=detailNoise(), offsetXZ=new T.Vector2();
   const valley=scene.userData.atmosphere.basin;
-  const material=createSurface(offsetXZ,detail,valley);
+  const material=createSurface(offsetXZ,detail,valley,scene.userData.atmosphere.highland);
   const limestone=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:.93});
   limestone.onBeforeCompile=material.onBeforeCompile;
   const water=createWater(scene,detail,material.userData.riverbed);
@@ -157,17 +157,22 @@ export function createTerrain(scene) {
 
   let lastBand=-1;
   function survey(out,x,z,low,radius) {
-    const cells=Math.ceil(radius/SIZE);
+    // Keep the western massif under the skyline beyond the normal tile
+    // radius. Extend only the distant, coarse ground, never the foliage.
+    const ridge=radius>1100 && Math.hypot(x+1235,z+48)<3560;
+    const cells=Math.ceil((ridge?3220:radius)/SIZE);
     const ix=Math.floor(x/SIZE), iz=Math.floor(z/SIZE);
     for (let cx=ix-cells;cx<=ix+cells;cx++) for (let cz=iz-cells;cz<=iz+cells;cz++) {
       const distance=Math.hypot((cx+.5)*SIZE-x,(cz+.5)*SIZE-z);
-      if (distance>radius) continue;
+      const west=ridge && cx>=-22 && cx<=-2 && cz>=-16 && cz<=15;
+      if (distance>radius && (!west || distance>3220)) continue;
       const key=cx+','+cz;
       const old=active.get(key)?.coverLod;
       const delta=old===undefined ? 0 : 16;
       const limit=(l,r)=>r+(old<=l?delta:0);
       const coverLod=distance<limit(0,low?135:164)?0:distance<limit(1,low?250:315)?1:distance<limit(2,low?540:690)?2:3;
       let lod=coverLod;
+      if(west && distance<1470)lod=Math.min(lod,distance<340?0:distance<895?1:2);
       if(distance<680 && (detailedTile(cx,cz)||marchTile(cx,cz)||countryTile(cx,cz))) lod=Math.min(lod,distance<280?0:1);
       // A 4 m grid cuts through the stepped plots. Keep their 2 m lattice
       // until even the chapel disappears, without increasing foliage density.

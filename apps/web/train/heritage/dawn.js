@@ -11,7 +11,7 @@ const TAU=2*PI;
 const alabaster=0xeee8d9, stone=0xdfd3bf, base=0x9d8977, oak=0x54372a;
 const gold=0xf1b752, brass=0xb47d43, midnight=0x344757, enamel=0x38687d, glass=0x194363;
 
-export function buildDawn(s,emit,block,far) {
+export function buildDawn(s,emit,block,far,substitute) {
   const plan=planFor(s);
   const royal=s.id==='0,0';
   let datum=0;
@@ -494,7 +494,8 @@ export function buildDawn(s,emit,block,far) {
   }
   for(const [x,,z] of plan.trees) block(x,z,.31);
   for(const lot of plan.lots) {
-    if(royal) townhouse(lot,frame,block,far,belfry);
+    if(substitute?.(lot))block(lot.x,lot.z,lot.d/2,Math.min(13.8,lot.w)/2,lot.a);
+    else if(royal) townhouse(lot,frame,block,far,belfry);
     else house(lot);
   }
   farms(plan,part,block,frame,far,royal);
@@ -502,5 +503,5 @@ export function buildDawn(s,emit,block,far) {
   cathedral();
   datum=0;
   rampart();sunGate();bazaar();
-  if(royal) buildWards(plan,frame,block,far,banner,light,belfry);
+  if(royal) buildWards(plan,frame,block,far,banner,light,belfry,!!substitute);
 }

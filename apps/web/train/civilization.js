@@ -4,6 +4,7 @@ import {layoutCity,cityBlocked} from './city-plan.js';
 import {riseAt} from './heritage/hill.js';
 import { landmarkGeometry, rod, harbour } from './landmarks.js';
 import {nearby} from './atlas.js';
+import {createHighCity,replaceFront} from './heritage/highcity/view.js';
 
 const TAU=Math.PI*2;
 // At 640 x 360 across the lake these details are narrower than a pixel.
@@ -11,6 +12,7 @@ const TAU=Math.PI*2;
 const dryDetails=new Set(['cordon','produce','grain','promenade','shade','post','reveal','board','cask']);
 const frontage=new Set(['casement','balcony','flowerBox']);
 export function createCivilization(scene,daylight){
+  let imported=false;
   const stone=new T.MeshStandardMaterial({roughness:.73});
   // Metric masonry coordinates keep the joint spacing uniform on scaled
   // instances, including tapered towers. Derivatives suppress distant moiré.
@@ -74,6 +76,7 @@ export function createCivilization(scene,daylight){
       diffuseColor.rgb*=lit*(.85+.48*fract(1204.1*dot(f,f.zxy+.73)));`);
   };
   const heritage=paints(scene.userData.atmosphere?.storm), distant=skyline(), compact=compactKit();
+  const mountain=createHighCity(scene,daylight,heritage.materials.limestone.map);
   daylight?.bind(heritage.materials.lancet,.53);
   daylight?.bind(heritage.materials.choir,.53);
   daylight?.bind(heritage.materials.render,.13);
@@ -121,7 +124,8 @@ export function createCivilization(scene,daylight){
       const lift=plaza?riseAt(x,z)+.095:0;
       part('shade',0xffffff,x,lift+.062,z,w*1.98,1,d*1.98,a);
     };
-    const grid=layoutCity(s,far,part,{shade,rod,harbour});
+    const substitute=imported && s.id==='0,0'?replaceFront:null;
+    const grid=layoutCity(s,far,part,{shade,rod,harbour,substitute});
     const materials={...heritage.materials,hourHand:trim,minuteHand:trim,needle:trim,post:trim,lantern:lanterns,crown:leaves,shade:occlusion,lamp:lights,gold:trim,ring:trim,arch:trim,
         sleeve:relic,hood:relic,robe:relic,gem:jewel,sail:fabric,deck:fabric,keel:fabric,rope:fabric};
     for(const [bin,poses] of Object.entries(batches)){
@@ -185,7 +189,13 @@ export function createCivilization(scene,daylight){
       standby.group.position.copy(current.group.position);
       return standby.group;
     },
-    update(x,z,ox,oz,time,night,low,height=0,hour=9){
+    update(x,z,ox,oz,time,night,low,height=0,hour=9,camera){
+      const ready=mountain.update(x,z,ox,oz,time,night,low,height,camera);
+      if(ready!==imported){
+        imported=ready;
+        const prior=active.get('0,0');
+        if(prior)remove(prior);
+      }
       heritage.update(night,time);
       lights.color.setScalar(.081+night*3.3);
       lanterns.emissiveIntensity=.24+night*2.8;
@@ -239,6 +249,7 @@ export function createCivilization(scene,daylight){
       return false;
     },
     dispose(){
+      mountain.dispose();
       for(const record of active.values()) remove(record);
       heritage.dispose();
       for(const resource of [stone,trim,lights,lanterns,leaves,fabric,relic,jewel,occlusion,...Object.values(distant),...Object.values(compact),...Object.values(shapes)]) resource.dispose();

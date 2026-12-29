@@ -62,7 +62,7 @@ const finish=`
   uniform vec2 pixel, clip;
   uniform mat4 fromClip, eyeWorld;
   uniform vec3 solar, cloudEye, haze;
-  uniform float night, amber, storm, basin;
+  uniform float night, amber, storm, basin, highland;
 
   float distanceAt(vec2 uv) {
     float raw=texture2D(zMap,uv).r;
@@ -119,6 +119,7 @@ const finish=`
     // roofs, plazas and vertical views through the clear upper air crisp.
     depth+=(1.-basin)*grazing*smoothstep(255.,890.,d)
       *(.21+.28*base)*(1.-.7*night)*(1.-.65*storm);
+    depth*=1.-highland*(.28+.34*smoothstep(10.,130.,world.y))*(1.-storm);
     vec3 extinction=1.-exp(-vec3(.83,.97,1.08)*depth);
     vec3 light=haze*mix(vec3(.53,.74,.96),vec3(1.,.74,.56),amber*.7);
     light+=vec3(1.,.71,.4)*shaft*(.24+.32*amber);
@@ -145,7 +146,8 @@ const finish=`
       vec3 glowColor=mix(vec3(1.,.86,.61),vec3(1.,.49,.16),amber);
       aerial+=glowColor*direct*basin*forward*min(190.*path,d);
     }
-    return mix(aerial,haze,smoothstep(1000.,1370.,d));
+    float ridge=highland*(.77+.23*smoothstep(10.,85.,world.y));
+    return mix(aerial,haze,smoothstep(1000.+ridge*1150.,1370.+ridge*1670.,d));
   }
   void main(){
     float rand=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));

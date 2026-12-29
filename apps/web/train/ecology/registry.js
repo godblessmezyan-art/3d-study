@@ -27,7 +27,7 @@ register({id:'guard',name:'遗迹禁卫',rank:'精英',hp:148,speed:2.4,temper:'
   habitat:p=>p.ruin,loot:{item:'古王徽印',coins:18,shards:1},
   skills:[skill('盾锋反击','arc',3.5,3.85,21,870,1520,{cos:.22})]});
 register({id:'titan',name:'泰坦岩魔',rank:'区域首领',hp:340,speed:2.8,radius:1.55,temper:'siege',marker:4.86,
-  respawn:600000,habitat:p=>p.altitude>92&&p.mountain&&p.kind!==5,
+  respawn:600000,habitat:p=>p.rockShelf || p.altitude>92&&p.mountain&&p.kind!==5,
   loot:{item:'泰坦岩芯',coins:45,shards:2,relic:'山岳之冠'},
   skills:[skill('裂地重锤','arc',4.8,5.2,27,1400,1800,{cos:.23,heavy:true}),
     skill('震地波','burst',10,10,24,1700,2100,{heavy:true})]});

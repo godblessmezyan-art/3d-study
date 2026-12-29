@@ -1,7 +1,7 @@
 // Surveyed shelves on the existing mountain, taiga, forest and volcanic cone.
 // Keep the neighbouring slopes intact, including the graded temple approach.
 export const sites=[
-  ['titan','圣辉王国 · 西陲石脊',-806,-344,125.16],
+  ['titan','圣辉王国 · 西陲石脊',-806,-344,37],
   ['wolf','凛冬王国 · 霜牙雪岭',-9087,-9495,191.39],
   ['elder','永恒之森 · 翠冠林',-9144,-250,51.67],
   ['guard','圣辉王国 · 失落圣殿',712,-207,22.86],

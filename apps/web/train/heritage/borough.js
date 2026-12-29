@@ -22,14 +22,18 @@ function doors(at,x,w,h) {
   at('rib',brass,x-.16,h*.48,0,.18,h*.96,.12);
 }
 
-function fortifications(plan,frame,block,far) {
+function fortifications(plan,frame,block,far,imported) {
   for(const {x,z,gate,last} of plan.walls) {
     const tower=frame(x,z,0);
     const r=gate?4.7:3.4, h=gate?21:12;
+    block(x,z,r);
+    if(imported){
+      if(last)block((last.x+x)/2,(last.z+z)/2,hypot(z-last.z,x-last.x)/2,1.85,-atan2(z-last.z,x-last.x));
+      continue;
+    }
     tower('drum',stone,0,h/2,0,r,h,r);
     tower('drum',ivory,0,h-.7,0,r*1.14,1.55,r*1.14);
     tower('steeple',ink,0,h,0,r*1.21,gate?15:7,r*1.21);
-    block(x,z,r);
     if(!far){
       tower('drum',ochre,0,1,0,r*1.09,2,r*1.09);
       tower('gold',brass,0,h-1.53,0,r*1.15,.28,r*1.15);
@@ -249,8 +253,8 @@ function wagon(at,x,z,y) {
   }
 }
 
-export function buildWards(plan,frame,block,far,banner,light,belfry) {
-  fortifications(plan,frame,block,far);
+export function buildWards(plan,frame,block,far,banner,light,belfry,imported) {
+  fortifications(plan,frame,block,far,imported);
   for(const booth of plan.booths) stall(booth,frame,block,far);
   if(!far) for(const {x,z,a,seed} of plan.lines) {
     const at=frame(x,z,a);

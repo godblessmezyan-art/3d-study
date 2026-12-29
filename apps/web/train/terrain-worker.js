@@ -4,6 +4,8 @@ import { farmVerge } from './geology/verges.js';
 import { inside, survey, reserved as reservedMere, fade, garden, orchard, ecology, stream } from './mere/plan.js';
 import { reserved as reservedFrost, insideFrost, survey as frostSurvey, standDensity } from './frost/plan.js';
 import { plainEdge } from './heritage/bounds.js';
+import {avenue,inRange,riverBank} from './heritage/highcity/terraces.js';
+import {highBlocked,highDeck} from './heritage/highcity/plan.js';
 import * as valley from './valley/plan.js';
 import {reserved as sacred,pathEdge} from './saints/plan.js';
 import * as marches from './marches/plan.js';
@@ -15,7 +17,8 @@ import {reserved as arenaReserved} from './combat/grounds.js';
 import {frontier,highlights} from './ecology/frontier.js';
 import {denClearing} from './ecology/sites.js';
 import {musterGround} from './war/outposts.js';
-const reserved=(x,z,margin=0,grass=false)=>musterGround(x,z,margin)||onDeck(x,z,margin)||denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
+const reserved=(x,z,margin=0,grass=false)=>avenue(x,z)<margin||riverBank(x,z)<margin+2||highDeck(x,z)!==null||highBlocked(x,z,margin)||
+  musterGround(x,z,margin)||onDeck(x,z,margin)||denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
   valley.reserved(x,z,margin)||sacred(x,z,margin)||marches.reserved(x,z,margin)||country.reserved(x,z,margin,grass)||caves.reserved(x,z,margin);
 
 // Linear albedos for uplands, lowlands and cliffs.
@@ -117,7 +120,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const cut=smooth(0,4,-transport), gravel=smooth(0,3,transport);
       const stone=smooth(.92,.58,ny+variation*.5-.17*cut) * smooth(0,10,h+4);
       const shore=1-smooth(WATER+.12,WATER+1.75,h+variation);
-      const snowline=blended(province,snowlines);
+      const snowline=province.dawn&&inRange(province.u,province.v)?272:blended(province,snowlines);
       const ice=smooth(snowline-13,snowline+31,h+variation*67+noise(x,z,58,77)*22)*smooth(.24,.76,ny);
       const concavity=(west+east+north+south-4*h)/step;
       // Match the larger masses of foliage even beyond individual tree
@@ -133,7 +136,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       deposits[2*v+1]=255*ice;
       const local=inside(x,z), lot=local?survey(x,z):null;
       const oldLane=local?lot.verge:insideFrost(x,z)?frostSurvey(x,z).verge:100;
-      const lane=Math.min(oldLane,pathEdge(x,z),marches.verge(x,z),country.verge(x,z),valley.inside(x,z)?valley.survey(x,z).verge:100);
+      const lane=Math.min(avenue(x,z),oldLane,pathEdge(x,z),marches.verge(x,z),country.verge(x,z),valley.inside(x,z)?valley.survey(x,z).verge:100);
       // Keep the dark green masses of distant woods visible as individual
       // crowns disappear. The same world-space field drives tree placement.
       const grove=province.dawn && province.d>550 && h>WATER && h<144 && lane>0 ?
@@ -260,7 +263,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
         scatter(rocks,u,y,v,.4+size*size*(y>12?4:1.5),rx,rz);
       }
       const winter=insideFrost(x,z);
-      const forestLine=kind===3?169:kind===2?150:kind===0?136:101;
+      const forestLine=kind===3?169:kind===2?150:dawn&&inRange(province.u,province.v)?278:kind===0?136:101;
       if (kind!==3 && coverLod<2 && y>WATER+.47 && y<forestLine && slope<1.24 &&
           kind!==5 && (kind!==4 || y<8)) {
         const thicket=noise(x,z,19,306)*.83+forest*.39;

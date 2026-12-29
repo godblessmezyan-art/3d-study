@@ -55,8 +55,9 @@ function triangleHeight(tile,x,z) {
 const water=createWater({userData:{atmosphere:{storm:{value:0}}}},null);
 const reedSeams=[0,0], reedRoots={submerged:0,exposed:0};
 let stitched=0,rootChecks=0,shorelines=0,maxError=0,maxCorrection=0;
-// Include the new steep edge of the north-west agricultural terrace.
-for(const [cx,cz] of [[-6,-3],[-5,-4],[-2,-2],[-1,0]]) for(let lod=0;lod<3;lod++) {
+// Retain the agricultural terrace and sample the steep new watershed
+// behind the palace. The two gate roads now run across a level plain.
+for(const [cx,cz] of [[-6,-3],[-5,-4],[-2,-2],[-1,0],[-11,-4],[-11,2],[-21,-7],[-20,11]]) for(let lod=0;lod<3;lod++) {
   const raw={...generate(cx,cz,lod),cx,cz,lod},n=SIZE/(2<<lod);
   const wanted=new Map([[cx+','+cz,raw]]);
   assert.equal(seamMask(raw,wanted),0);

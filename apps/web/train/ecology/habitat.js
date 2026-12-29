@@ -17,6 +17,7 @@ import {creature} from './registry.js';
 
 const towns=[...country,...east,...valley];
 const volcano=capitals[5],temple=sites.find(s=>s.species==='guard');
+const ledge=sites.find(s=>s.species==='titan');
 export function sanctuary(x,z) {
   return zone({mode:'field',x,z,grounded:true})!=='field' || arenaDistance(x,z)<74 ||
     lake(x,z) || insideFrost(x,z) || towns.some(t=>Math.abs(x-t.x)<(t.radius||80)+22 &&
@@ -31,6 +32,7 @@ export function habitat(x,z,hour,seconds) {
   const danger=Math.min(5,1+Number(mountain)+Number(night||storm>.4)+Number(altitude>150)+
     Math.min(2,Math.floor(Math.hypot(x,z)/6000)));
   return {dawn:r.dawn,altitude,cover,night,form,kind:r.kind,temperature,rain,cloud,snow,storm:storm>.38,danger,mountain,
+    rockShelf:Math.hypot(x-ledge.x,z-ledge.z)<34,
     ruin:Math.hypot(x-temple.x,z-temple.z)<34,
     volcano:r.kind===5&&Math.hypot(x-volcano.x+393,z-volcano.z+97)<200};
 }

@@ -8,6 +8,7 @@ import {campusWall} from '../magic/campus.js';
 import {arenaBlocked} from './grounds.js';
 import {surface} from '../airspace.js';
 
+import {highBlocked} from '../heritage/highcity/plan.js';
 import {outpostWall} from '../war/outposts.js';
 // Only the open band between the counter and its awning admits a ray.
 // Footsteps, projectiles below the board and solid buildings stay blocked.
@@ -18,7 +19,7 @@ export function aboveCounter(x,z,rayY){
 }
 
 export function settlementsBlock(x,z,margin=0,overCounter=false) {
-  return outpostWall(x,z,margin)||campusWall(x,z,margin)||arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin,overCounter)||obstructed(x,z,margin)||
+  return highBlocked(x,z,margin)||outpostWall(x,z,margin)||campusWall(x,z,margin)||arenaBlocked(x,z,margin)||country(x,z,margin)||east(x,z,margin,overCounter)||obstructed(x,z,margin)||
     valley(x,z,margin,overCounter)||(deck(x,z)===null && mere(x,z))||frost(x,z);
 }
 

@@ -250,6 +250,7 @@ export function createSky(scene) {
   const solar = new T.Vector3(), light = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3();
   scene.userData.sunDirection = light;
   const uniforms = {
+    highland:{value:0},
     solar:{value:solar}, horizon:{value:haze.color}, cloudEye:{value:new T.Vector3()},
     t:{value:0}, night:{value:0}, amber:{value:0}, low:{value:false},
     lattice:{value:atmosphereNoise()}, aurora:{value:0}, storm:{value:0}, cloudSea:{value:0}, basin:{value:0},
@@ -284,6 +285,9 @@ export function createSky(scene) {
     sun.color.setHex(0xffe1b7).lerp(tint.setHex(0xff9d4d),amber).lerp(tint.setHex(0xabcaff),night);
     sun.intensity = 3.65*smoothstep(solar.y,-.015,.24) + .59*smoothstep(-solar.y,.04,.34);
     const basin=uniforms.basin.value;
+    const highland=1-smoothstep(Math.hypot(eye.x+originX+1235,eye.z+originZ+48),2460,3280);
+    uniforms.highland.value=highland;
+    haze.density*=1-highland*(scene.userData.filmActive?.65:.67);
     if(basin>0){
       // Leave the near field clear. HDR adds elevation-dependent in-scatter
       // in the film pass; on SDR the built-in fog supplies the entire range.

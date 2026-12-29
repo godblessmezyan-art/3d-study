@@ -57,7 +57,7 @@ function guardian(part,block,far,rod) {
 // Run the same seeded layout for travellers and relay. Mesh-only callbacks
 // are optional, so the relay retains just the near-detail collision grid.
 const noop=()=>{};
-export function layoutCity(s,far=false,part=noop,{shade,rod=noop,harbour}={}) {
+export function layoutCity(s,far=false,part=noop,{shade,rod=noop,harbour,substitute}={}) {
     const obstacles=[];
     const [stoneColor,roof,gold,tile]=palettes[s.kind];
     let iter=0;
@@ -114,7 +114,7 @@ export function layoutCity(s,far=false,part=noop,{shade,rod=noop,harbour}={}) {
       }
       block(x,z,4.6);
     }
-    if(s.kind===0) buildDawn(s,part,block,far);
+    if(s.kind===0) buildDawn(s,part,block,far,substitute);
     else legacyDistricts();
     function legacyDistricts(){
       // The port opens onto a processional street. Neighbourhoods occupy

@@ -10,6 +10,8 @@ import { createCaves } from './geology/caves.js';
 import { createLandforms, relief } from './geology/landforms.js';
 import { createErosion } from './geology/erosion.js';
 import { hill } from './heritage/hill.js';
+import { mountain } from './heritage/highcity/terraces.js';
+import { estateGround } from './heritage/highcity/marches.js';
 import { plainEdge } from './heritage/bounds.js';
 import { WORLD_CONFIG } from './world-config.js';
 import {shape as valleyShape} from './valley/plan.js';
@@ -190,7 +192,10 @@ export function createLandscape(seed) {
 
 const landscape=createLandscape(seed);
 export const {landformsAt,caves,reliefChange,naturalGround,surveyGround}=landscape;
-const countryHeight=(x,z)=>denGrade(x,z,gradeArena(x,z,country(x,z,landscape.settledHeight(x,z))));
+const countryHeight=(x,z)=>{
+  const terrain=mountain(x,z,landscape.settledHeight(x,z));
+  return denGrade(x,z,gradeArena(x,z,country(x,z,estateGround(x,z,terrain))));
+};
 export const ground=(x,z)=>interpolate(x,z,countryHeight);
 settleTrees(ground);
 export function woodland(x,z) {

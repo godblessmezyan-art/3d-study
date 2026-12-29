@@ -21,6 +21,29 @@ const [fx,fz]=process.env.FRAME_OLD_ATLAS==='1'?[-2189,-2261]:[frostX,frostZ];
 const frost=(x,y,z,a,b,c,fov=52,hour=9.6)=>mere(x+fx,y,z+fz,a+fx,b,c+fz,fov,hour);
 const east=offset=>[offset,221,0,offset+250,12,0,57,9.6];
 const cameras={
+  imperial:[915,315,-130,-604,138,0,51,8.6],
+  highBridge:[-1049,148,175,-1030,79,562,52,9.1],
+  forum:[-758,154,538,-1360,156,568,59,8.3],
+  harbourFlight:[649,128,-319,-437,139,-49,46,8.2],
+  dawnFleet:[512,142,114,-705,129,-110,53,7.43],
+  lightwell:[460,188,-162,-516,116,1,53,9.14],
+  airRoad:[1100,242,475,-740,141,-30,46,8.3],
+  palaceRoad:[-670,236,-738,-1420,209,-212,54,9.1],
+  royalGardens:[-1303,187,-228,-1550,239,-248,68,9.7],
+  panorama:[1156,495,-320,-577,92,0,55,7.8],
+  royalApproach:[912,206,82,-345,103,-20,49,9.3],
+  dawnKingdom:[558,263,245,-460,81,-30,51,8.45],
+  sunriseFlight:[687,187,-415,-420,86,0,47,7.25],
+  moonrise:[497,205,216,-455,89,0,47,19.62],
+  twinFalls:[-143,205,262,-700,106,135,51,9.4],
+  lakeBasin:[675,421,-141,-475,63,-25,51,10.3],
+  boulevard:[73,96,-691,-315,20,-66,56,8.7],
+  glacierBridge:[-482,11,152,-486,13,198,67,9.2],
+  vassal:mere(-2200,121,-2820,-2412,30,-2910,52,9.6),
+  citadel:[-397,147,303,-835,179,-17,59,9.3],
+  waterfall:[-357,102,223,-687,64,153,58,9.3],
+  westgate:[-478,10.8,0,-570,21,0,72,9.2],
+  upperCity:[-82,445,-640,-647,134,-16,58,15.2],
   // Saintlight terrain, V12.1. Survey in world space, with the same
   // ground height, lens and look direction across material revisions.
   gravel:mere(81.3,2.11,111.8,75.33,-1.09,103.78,76,8.6),
@@ -215,7 +238,7 @@ try {
       route==='mere'?[mere(-85,97,32,285,20,-134,55,15.3),[288,-46,-127]]:
       [[705,126,40,0,47,0,57,9.4],[-560,-71,-52]];
     await page.evaluate(args=>frameAt(args,false),start);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().highCity!=='loading' && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
     report.approach=await page.evaluate(async ({start,offset})=>{
       const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
       const frames=480, deltas=[];
@@ -244,7 +267,7 @@ try {
   for(const name of selected.length?selected:Object.keys(cameras)){
     const data=cameras[name];assert.ok(data,name);
     await page.evaluate(args=>frameAt(args,false),data);
-    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
+    await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().highCity!=='loading' && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
     await page.evaluate(args=>frameAt(args,true),data);
     await page.waitForTimeout(450);
     // Let outstanding depth queries resolve before measuring submission.

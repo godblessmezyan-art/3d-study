@@ -312,7 +312,7 @@ export function createScene(canvas, train, audio, options, music) {
     const eastLight=marches.update(p,ox,oz,night,low,options.reduced?0:time,hour);
     daylight.update(Math.max(basin,frost.lightAt(p),sacredLight,eastLight),scene.userData.atmosphere,scene.userData.filmActive);
     terrain.update(p.x,p.z,ox,oz,time,low,p.y);
-    cities.update(p.x,p.z,ox,oz,time,night,low,p.y,hour);
+    cities.update(p.x,p.z,ox,oz,options.reduced?0:time,night,low,p.y,hour,camera);
     mere.update(p,ox,oz,time,night,low,hour);
     valley.update(p,ox,oz,low,motion.boatX,options.reduced?0:time);
     frost.update(p,ox,oz,time,night,low);
