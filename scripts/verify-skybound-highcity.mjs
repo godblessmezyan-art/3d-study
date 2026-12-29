@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {MeshoptDecoder} from '../apps/web/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js';
+import {MeshoptDecoder as jsDecoder} from '../apps/web/node_modules/meshoptimizer/meshopt_decoder_reference.js';
 import {surface,clearance} from '../apps/web/train/airspace.js';
 import {ground} from '../apps/web/train/land.js';
 import {settlementsBlock,vegetation} from '../apps/web/train/combat/collision.js';
@@ -44,8 +45,11 @@ for(const key of ids){
     const a=view.extensions?.EXT_meshopt_compression;
     if(!a)continue;
     const buffer=new Uint8Array(a.count*a.byteStride);
-    MeshoptDecoder.decodeGltfBuffer(buffer,a.count,a.byteStride,
-      data.subarray(a.byteOffset||0,(a.byteOffset||0)+a.byteLength),a.mode,a.filter);
+    const source=data.subarray(a.byteOffset||0,(a.byteOffset||0)+a.byteLength);
+    MeshoptDecoder.decodeGltfBuffer(buffer,a.count,a.byteStride,source,a.mode,a.filter);
+    const fallback=new Uint8Array(buffer.length);
+    jsDecoder.decodeGltfBuffer(fallback,a.count,a.byteStride,source,a.mode,a.filter);
+    assert.deepEqual(fallback,buffer,key+' JS decoder '+a.mode);
   }
 }
 assert.equal(bridges.length,8);

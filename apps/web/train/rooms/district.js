@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {loadDistrict} from '../district-loader.js';
 import {finish,joinery,primitives} from '../district-materials.js';
 import {venues,inn,createEntrance} from './plan.js';
 
@@ -122,8 +121,7 @@ export function createRooms(scene,palette,light,atWork=()=>true) {
   }
   async function load() {
     stats.rooms='loading';
-    const {scene:model}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync(new URL('./hearths.glb',import.meta.url).href);
+    const {scene:model}=await loadDistrict(new URL('./hearths.glb',import.meta.url).href);
     model.traverse(o=>{
       if(o.isMesh){materials.add(o.material);geometry.add(o.geometry);}
     });

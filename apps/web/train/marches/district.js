@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {loadDistrict} from '../district-loader.js';
 import {finish,joinery,primitives,homeWindows} from '../district-materials.js';
 import {destinations,structures} from './plan.js';
 import {hall} from '../rooms/plan.js';
@@ -134,8 +133,7 @@ function district(scene,palette,light,places,status,url,compile) {
       }
       if(stats[status]==='unloaded') {
         stats[status]='loading';
-        new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-          .loadAsync(url)
+        loadDistrict(url)
           .then(install).catch(error=>{
             if(dead) return;
             release();

@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {loadDistrict} from '../district-loader.js';
 import {finish,joinery,primitives} from '../district-materials.js';
 import {ground,hash,noise} from '../land.js';
 import {fade} from '../survey.js';
@@ -191,7 +190,7 @@ export function createFrost(scene,palette,light){
         // The production train receiver accepts JS chunks. Keep the source
         // as a real GLB and fetch its inline URL only upon entering the pass.
         import('./frostcrown.glb?url&inline')
-          .then(({default:url})=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url))
+          .then(({default:url})=>loadDistrict(url))
           .then(install).catch(e=>{
             if(!dead){release();requested=true;stats.frost='failed';console.error('霜冠峡谷资产加载失败',e);}
           });

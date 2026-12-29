@@ -28,10 +28,17 @@ node scripts/verify-skybound-highcity.mjs
 
 Blender 5.3.1 批处理统一坐标轴、底部原点和比例，清理退化面并处理法线。近景保留原有细节，远景采用作者提供的精度级别或从近景独立减面。每个 GLB 含三个精度级别，解码后按距离和视锥分批实例化。主建筑保留原 UV，石墙套件统一顶点色并复用项目石材贴图。地面碰撞使用 Blender 从建筑底层投影得到的二维分段轮廓，保存在 `footprints.js`。桥面、栏杆、门洞和飞行净空单独处理。
 
+## 手机端加载排查
+
+在游戏地址末尾加 `?debug=1`，从初始座位看向王都。调试面板的「王都模型」显示已加载的模型种类、总数和解码方式。正常完成时显示 `28/28`。浏览器无法启动 WebAssembly 时会按需加载 JS 解码器。模型加载失败时，面板列出对应文件名，重试成功后移除。
+
+`highcity/stream.js` 同时加载最多 4 个模型，使用 JS 解码时最多 2 个。单个文件下载超过 30 秒会取消，失败后分别等待 1.5 秒、5 秒再排队。新城区按模型分批显示。旧城区的民居、塔楼和城墙沿用原外观，直到替换它们的 7 个模型都已就绪。离开加载范围时取消剩余请求并释放模型。
+
 ## 验收
 
 `pnpm verify` 覆盖资产解码、地基、建筑净空、城门、桥梁、主干道、植被与地形接缝。联机复查使用 `scripts/verify-skybound-cabin-browser.mjs` 和 `scripts/verify-skybound-pve-browser.mjs`。本地 Vite 启动后设置 `SKYBOUND_URL`，无书库服务的单机环境可用 `SKYBOUND_FIXTURE=1` 提供测试书籍。
 
 ```powershell
+node scripts/verify-skybound-highcity-browser.mjs
 node scripts/skybound-frames.mjs capital sunriseFlight harbourFlight dawnFleet fly twinFalls highBridge palaceRoad moonrise
 ```

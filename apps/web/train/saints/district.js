@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {loadDistrict} from '../district-loader.js';
 import {finish,joinery,primitives} from '../district-materials.js';
 import {landmarks,meadow,piers,wheat,windmills,markers} from './plan.js';
 import {canopyMaterial} from '../wildlife/canopy.js';
@@ -178,8 +177,7 @@ export function createSaints(scene,cities,light,compile) {
       }
       if(stats.saints==='unloaded' && nearest<1020) {
         stats.saints='loading';
-        new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-          .loadAsync(new URL('./saintlight.glb',import.meta.url).href)
+        loadDistrict(new URL('./saintlight.glb',import.meta.url).href)
           .then(install).catch(e=>{
             if(dead) return;
             release();

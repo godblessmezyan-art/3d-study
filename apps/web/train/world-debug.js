@@ -221,6 +221,11 @@ export function createWorldDebugPanel({getWorld, getPosition}) {
           `航行监测　${format(fps)} FPS　P95 ${format(p95)} ms　${world.low?'节能':'精细'}`,
           `绘制 ${stats.calls} 次　${format(stats.triangles/10000)} 万三角形`,
           `地形 ${stats.tiles} 块　待处理 ${stats.pending}　预取命中 ${stats.preloaded}`);
+        if(stats.highCityTotal && stats.highCity!=='unloaded'){
+          const failed=stats.highCityFailed.length?'　失败 '+stats.highCityFailed.join('、'):'';
+          const decoder=stats.highCityDecoder || (stats.highCity==='failed'?'解码器加载失败':'准备中');
+          lines.splice(5,0,`王都模型 ${stats.highCityModels}/${stats.highCityTotal}　${decoder}${failed}`);
+        }
       }
       if (mode === 'slice' && stage) {
         const report = stage.report;

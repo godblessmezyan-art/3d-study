@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {streamModels} from './stream.js';
 import {planFor} from '../plan.js';
 import {home} from './terraces.js';
 import {highCity} from './plan.js';
@@ -41,28 +40,20 @@ function distanceLevel(row,dist,low){
   if(dist<range*Math.min(178,Math.max(32,h*1.8)))return 0;
   return dist<range*Math.min(525,Math.max(132,h*8))?1:2;
 }
-function releaseAsset(root){
-  const resources=new Set();
-  root.traverse(o=>{
-    if(!o.isMesh)return;
-    for(const item of [o.geometry,o.material,o.material.map,o.material.normalMap])if(item)resources.add(item);
-  });
-  for(const item of resources)item.dispose();
-}
-
 // One instanced draw per source and *occupied* LOD. The 3 levels of each
 // building use a shared material and UV set, so no texture swaps on approach.
 export function createHighCity(scene,daylight,stone){
   const stats=scene.userData.terrain??{};
-  const root=new T.Group(),batches=[],assets=[];
+  const root=new T.Group(),batches=[];
   const sun={value:0};
   const view=new T.Frustum(),clip=new T.Matrix4(),sphere=new T.Sphere(),rotation=new T.Quaternion();
   let projection;
-  let falls,epoch=0,lastX=Infinity,lastY=0,lastZ=0,lastLow;
+  let falls,stream,wardReady=false,lastX=Infinity,lastY=0,lastZ=0,lastLow;
   stats.highCity='unloaded';
   function install(model,asset,rows){
     const far=hero.has(model),moving=model==='aerostat';
     const parts=[0,1,2].map(i=>asset.getObjectByName('GEO-'+model+'-'+i));
+    if(parts.some(part=>!part?.isMesh))throw Error('Incomplete model '+model);
     const material=parts[0].material;
     if(material.map)material.map.anisotropy=4;
     else material.side=T.DoubleSide;
@@ -117,6 +108,7 @@ export function createHighCity(scene,daylight,stone){
     if(model==='bridge')material.defines={...material.defines,STONE_BRIDGE:1};
     const meshes=parts.map(({geometry},i)=>{
       const m=new T.InstancedMesh(geometry,material,rows.length);
+      m.visible=false;
       m.name='highcity-'+model+'-'+i;
       m.instanceMatrix.setUsage(T.DynamicDrawUsage);
       m.layers.set(i===0 && !far?1:0);
@@ -131,47 +123,40 @@ export function createHighCity(scene,daylight,stone){
       p.radius=Math.hypot(p.w,p.d,p.h)*.52;
     }
     batches.push({rows,meshes,moving});
+    // The camera can stay still in the carriage while more models arrive.
+    lastX=Infinity;
   }
   function release(){
-    epoch++;
     for(const {meshes} of batches){
       daylight?.unbind(meshes[0].material);
       for(const m of meshes)m.dispose();
     }
     if(falls){falls.geometry.dispose();falls.material.dispose();falls=null;}
-    for(const asset of assets)releaseAsset(asset);
-    batches.length=assets.length=0;
+    stream?.dispose();
+    stream=null;
+    wardReady=false;
+    batches.length=0;
     root.removeFromParent();
     root.clear();
     lastX=Infinity;
-    stats.highCity='unloaded';
   }
-  async function load(){
-    const start=epoch;
-    stats.highCity='loading';
-    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const groups=new Map();
-    for(const p of [...highCity,...lowerWard().map(p=>({...p,lower:true}))]){
+  function load(){
+    // Start with the skyline and the frequently repeated homes. Only the
+    // replacement lots need an atomic swap with the original town and walls.
+    const groups=new Map([['citadel',[]],['bridge',[]]]);
+    const lower=lowerWard().map(p=>({...p,lower:true}));
+    const missing=new Set(lower.map(p=>p.model));
+    for(const p of [...lower,...highCity]){
       if(!groups.has(p.model))groups.set(p.model,[]);
       groups.get(p.model).push({...p});
     }
-    try {
-      await Promise.all([...groups].map(async ([name,rows])=>{
-        const {scene:asset}=await loader.loadAsync(new URL(`./${name}.glb`,import.meta.url).href);
-        if(epoch!==start){releaseAsset(asset);return;}
-        assets.push(asset);
-        install(name,asset,rows);
-      }));
-      if(epoch!==start)return;
-      falls=cascades();
-      root.add(falls);
-      stats.highCity='ready';
-    } catch(err){
-      if(epoch!==start)return;
-      release();
-      stats.highCity='failed';
-      console.error('王都山城加载失败',err);
-    }
+    falls=cascades();
+    root.add(falls);
+    stream=streamModels(groups,stats,(name,asset,rows)=>{
+      install(name,asset,rows);
+      missing.delete(name);
+      wardReady=!missing.size;
+    });
   }
   return {
     update(x,z,ox,oz,time,night,low,height,camera){
@@ -182,7 +167,8 @@ export function createHighCity(scene,daylight,stone){
         return false;
       }
       if(stats.highCity==='unloaded' && (range<3560 || annex) && typeof window!=='undefined')load();
-      if(stats.highCity!=='ready')return false;
+      if(!stream)return false;
+      stream.pump();
       if(!root.parent)scene.add(root);
       root.position.set(-ox,0,-oz);
       sun.value=night;
@@ -204,6 +190,7 @@ export function createHighCity(scene,daylight,stone){
         if(!moved && !moving)continue;
         for(const m of meshes)m.count=0;
         for(const p of rows){
+          if(p.lower && !wardReady)continue;
           const dist=Math.hypot(x-p.x,z-p.z,Math.max(0,Math.abs(height-p.y-p.h/2)-p.h/2));
           const i=distanceLevel(p,dist,low);
           if(i<0)continue;
@@ -227,7 +214,7 @@ export function createHighCity(scene,daylight,stone){
           m.computeBoundingSphere();
         }
       }
-      return true;
+      return wardReady;
     },
     dispose:release
   };

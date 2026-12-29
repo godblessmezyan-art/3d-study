@@ -27,6 +27,9 @@ importers:
       marked:
         specifier: ^18.1.0
         version: 18.1.0
+      meshoptimizer:
+        specifier: 0.23.0
+        version: 0.23.0
       three:
         specifier: 0.180.0
         version: 0.180.0
@@ -479,6 +482,9 @@ packages:
 
   marks-pane@1.0.9:
     resolution: {integrity: sha512-Ahs4oeG90tbdPWwAJkAAoHg2lRR8lAs9mZXETNPO9hYg3AkjUJBKi1NQ4aaIQZVGrig7c/3NUV1jANl8rFTeMg==}
+
+  meshoptimizer@0.23.0:
+    resolution: {integrity: sha512-zAZcfhHE3wBbwEN8MfCMI9PKRyOpz8491wcR2dxkv3IlNwDZrq2hEs5JZVtzfBrmjWhBZZtZZUO0OBSNFq5iUQ==}
 
   nanoid@3.3.19:
     resolution: {integrity: sha512-Y2tUNy4ouw6tq5oDSKeQYGOyhkUBhNOcGV/02KC+6kd9eDGqdZd++mjMiIDilrBYvjEnCYvVtsuHCuP+okSfug==}
@@ -946,6 +952,8 @@ snapshots:
   marked@18.1.0: {}
 
   marks-pane@1.0.9: {}
+
+  meshoptimizer@0.23.0: {}
 
   nanoid@3.3.19: {}
 

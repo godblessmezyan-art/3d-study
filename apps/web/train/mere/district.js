@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {loadDistrict} from '../district-loader.js';
 import {finish,joinery,primitives,homeWindows} from '../district-materials.js';
 import {ground,hash} from '../land.js';
 import {parts,district,bridge,jetty} from './plan.js';
@@ -148,8 +147,7 @@ export function createMere(scene,palette,light,prepare) {
       if(!requested){
         requested=true;
         stats.mere='loading';
-        new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-          .loadAsync(new URL('./silvermere.jpg',import.meta.url).href).then(install).catch(e=>{
+        loadDistrict(new URL('./silvermere.jpg',import.meta.url).href).then(install).catch(e=>{
             if(!dead){stats.mere='failed';console.error('银镜湖资产加载失败',e);}
           });
       }
