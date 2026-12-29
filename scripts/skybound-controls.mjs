@@ -5,6 +5,15 @@ export async function menuTool(page,selector,touch=false) {
   await press('#travel-menu '+selector);
 }
 
+export async function summonAndBoard(page,touch=false) {
+  const press=selector=>touch?page.tap(selector):page.click(selector);
+  await press('#pack-open');
+  await press('#fleet-tab');
+  await press('#pack-summon');
+  await press('#context-action[data-action=board]');
+  await page.waitForFunction(()=>journey.motion.body.mode==='walk'&&!journey.motion.transitioning);
+}
+
 // The second slot always represents the sole weapon selected in the pack.
 export async function equipFromPack(page,key,touch=false){
   const click=s=>touch?page.tap(s):page.click(s);

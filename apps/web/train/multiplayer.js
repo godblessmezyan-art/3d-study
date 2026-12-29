@@ -45,7 +45,7 @@ function endpoint(room) {
   return protocol + '//' + location.host + '/train-multiplayer?room=' + encodeURIComponent(room)+'&world='+WORLD_ID;
 }
 
-export function createMultiplayer({ onEvent = () => {} } = {}) {
+export function createMultiplayer({ onEvent = () => {}, startAtBell } = {}) {
   let socket = null;
   let room = localRoom();
   let id = '';
@@ -92,7 +92,7 @@ export function createMultiplayer({ onEvent = () => {} } = {}) {
       const mage=localStorage.getItem(profileKey);
       if(/^[0-9a-f-]{36}$/.test(mage))protocols.push('mage.'+mage);
     } catch {}
-    const next = new WebSocket(endpoint(key),protocols);
+    const next = new WebSocket(endpoint(key)+(startAtBell?.()?'&start=bell':''),protocols);
     socket = next;
     lastReply=performance.now();
     heartbeat=setInterval(()=>{

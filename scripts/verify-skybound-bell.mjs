@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {bell,lane,relief,start,summit,vista} from '../apps/web/train/bell/grade.js';
+import {bell,bellDock,lane,relief,start,summit,vista} from '../apps/web/train/bell/grade.js';
 import {plots,fountain,vineRows,bellRoof,cloister,marketPose} from '../apps/web/train/bell/plan.js';
 import {layoutCity,cityBlocked} from '../apps/web/train/city-plan.js';
 import {createMovement} from '../apps/web/train/movement.js';
@@ -27,11 +27,26 @@ for(let t=0;t<260;t+=2)for(let i=0;i<32;i++){
   assert.ok(!cityBlocked(grid,px,pz,.25),`blocked market resident ${i} at ${t}`);
 }
 
-const train={...bell.port,yaw:Math.PI/2,landed:true,speed:0};
+const train={...bellDock,speed:0,stowed:true};
 const motion=createMovement(train,{obstacles:[]},{blocked,keyboard:true});
 globalThis.innerWidth=900;
 globalThis.innerHeight=1600;
 motion.go('field',true);
+// The empty apron has neither a hidden door nor a hull on either client or relay.
+const dock=battlefield({flight:train});
+const center={...bell.port,y:bell.port.y+1.65,mode:'field',grounded:true};
+assert.ok(!motion.canBoard && dock.footing(center,'field'));
+motion.body.yaw=Math.PI/2;
+motion.keys.add('KeyW');
+for(let i=0;i<60;i++)motion.update(1/60,{close:0},false);
+assert.ok(motion.body.x<0);
+train.stowed=false;
+motion.go('field',true);
+assert.ok(motion.canBoard && !dock.footing(center,'field'));
+motion.body.yaw=Math.PI/2;
+motion.keys.add('KeyW');
+for(let i=0;i<60;i++)motion.update(1/60,{close:0},false);
+assert.ok(motion.body.x>=2.08);
 motion.restore(vista);
 motion.keys.add('KeyW');
 motion.body.armed=true;

@@ -51,7 +51,7 @@ export function createMovement(t, coach, terrain) {
   };
   let diversion=null, autoPitch=false;
   function hitsCoach(x,z) {
-    if(!t.landed && body.y<-.5)return false;
+    if(t.stowed || (!t.landed && body.y<-.5))return false;
     return coachBlocks(x,z);
   }
   function rideClear(x,z,v) {
@@ -483,7 +483,7 @@ export function createMovement(t, coach, terrain) {
       return dx*Math.cos(body.yaw)+dz*Math.sin(body.yaw);
     },
     get canExit(){return body.mode==='door' && !path.length && Math.abs(eye.z-3)<.5 && coach.entranceOpen;},
-    get canBoard(){return this.onFoot && t.landed && this.distance<3.55;},
+    get canBoard(){return !t.stowed && this.onFoot && t.landed && this.distance<3.55;},
     get crossing(){return !!crossing;},
     get boatX(){
       if(!crossing && body.mode==='field') {

@@ -75,7 +75,7 @@ export function createGroundView(scene,train,blocked,options) {
     let reach=0;
     for(let i=1;i<=16;i++) {
       const d=length*i/16,x=p.x+d*s,z=p.z+d*c,y=focus+d*Math.tan(tilt);
-      if(blocked(x,z,.08,y) || (y<train.y+4.25 && y>train.y-.3 &&
+      if(blocked(x,z,.08,y) || (!train.stowed && y<train.y+4.25 && y>train.y-.3 &&
         coachBlocks(b.x+d*Math.sin(motion.eye.yaw),b.z+d*Math.cos(motion.eye.yaw))))break;
       reach=d;
     }

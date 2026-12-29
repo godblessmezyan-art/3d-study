@@ -15,7 +15,7 @@ import { createChart } from './chart.js';
 import {createPack} from './adventure/pack.js';
 import {createHotbar} from './adventure/hotbar.js';
 import {createBook} from './adventure/book.js';
-import {bell,vista} from './bell/grade.js';
+import {bell,bellDock} from './bell/grade.js';
 import {currentMarket} from './adventure/ledger.js';
 import { overlook as frostView } from './frost/plan.js';
 import { overlook } from './mere/plan.js';
@@ -61,7 +61,7 @@ const music = createMusic({
   volume:+pref('musicVolume',.56), saveVolume:v=>save('musicVolume',v),
   send:state=>{if(multiplayer.connected) multiplayer.sendMusic(state);},notice,releaseInput,
 });
-const online=createOnline({scene:()=>world,music,notice,releaseInput,meet:()=>act('lounge'),onLife:event=>life.handle(event),
+const online=createOnline({scene:()=>world,startAtBell:()=>train.stowed,music,notice,releaseInput,meet:()=>act('lounge'),onLife:event=>life.handle(event),
   onCombat:event=>combat.handle(event),onAir:event=>air.handle(event),onWar:event=>war.handle(event)});
 const multiplayer=online.client;
 const life=createCabinLife({client:multiplayer,world:()=>world,move,drive,audio,pose,settings,notice,releaseInput});
@@ -89,19 +89,19 @@ let leverDrag=null, surveyPointer=null, surveyTimer=0, hoverAt=0, surveyBackdrop
 const stopped = () => train.landed;
 // A real arrival on the public apron. No camera lock or world clock
 // override. In a shared room only the current pilot can move the train.
-function visitBell(){
-  if(multiplayer.room){
+function visitBell(start=false){
+  if(!start && multiplayer.room){
     drive.navigate(bell);
     return notice('已设航线至洛铃堡东港，停靠后下车向西步行至花街');
   }
-  drive.overlook({...bell.port,yaw:Math.PI/2});
-  Object.assign(train,bell.port,{landed:true});
+  // Outdoor movement uses train-relative coordinates even before summoning.
+  drive.overlook(bellDock);
+  Object.assign(train,bellDock,{stowed:start});
   drive.stop();
   life.leave();
   move('field',true);
-  motion.restore(vista);
-  motion.eye.fov=motion.body.fov=vista.fov;
-  notice('洛铃堡 · 白崖花都　沿花藤长街向西，过石桥登上圣殿');
+  life.faceMarket();
+  if(!start)notice('洛铃堡 · 白崖花都　沿花藤长街向西，过石桥登上圣殿');
 }
 const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking || combat.active) return;
@@ -361,6 +361,7 @@ function resume() {
 }
 function go(next) {
   if(life.rest||combat.active)return;
+  if(train.stowed && next!=='field')return notice('请先在背包的「载具收藏」中召唤列车');
   const id=life.choose(next);
   if(motion && id)return life.visit(id,next);
   life.leave();
@@ -487,13 +488,13 @@ $('menu-open').onclick=()=>{
       if(context==='restInn')names.push('quick');
       if(currentMarket(p) && context!=='market')names.push('market');
       if(book.context(p) && !['errand','relic','innBoard'].includes(context))names.push('errand');
-      if(!motion.canBoard)names.push('return');
+      if(!train.stowed && !motion.canBoard)names.push('return');
     }
   }
   $('situational').replaceChildren(...names.map(actionButton));
   $('library').disabled=!!motion && (!motion.body.grounded || motion.crossing || motion.transitioning || life.pending);
   $('travel-hint').textContent=!motion?'三维场景暂不可用，仍可打开随行书架。':
-    field?(multiplayer.connected?'':'单人也可建房，开启职业成长。')+'在背包的载具收藏中选择摩托或机甲，户外按 3 或点第 3 格上下车。':
+    field?'在背包的「载具收藏」中召唤列车、摩托或机甲。骑乘时点第 3 格即可收起。':
     mode==='cab'?'点控制栏右端展开方向与速度控制。离座后可在车内走动。':
     '车头是驾驶座，书桌与卧室之间有侧门。点门打开，向外走或跳跃即可离车。';
   travelMenu.showModal();
@@ -547,7 +548,7 @@ function act(name) {
   if(Object.hasOwn(places,name))return life.visit(name);
   if(name==='sleep'||name==='quick')return life.command(name,mode==='field'?'inn':undefined);
   if(name==='return') {
-    if(!motion.onFoot)return;
+    if(train.stowed || !motion.onFoot)return;
     if(!stopped()) {
       move('walk',true);
       life.sendState(true);
@@ -792,7 +793,7 @@ function keyboard(e) {
     return act('combat');
   }
   if(combat.key(e))return;
-  if(code==='KeyZ' && mode==='field' && !e.repeat)return pack.ride();
+  if(code==='KeyZ' && mode==='field' && !e.repeat)return hotbar.select(3);
   if(code==='KeyN'&&!e.repeat&&!air.ship)return war.open();
   if(code==='KeyY'&&!e.repeat&&mode!=='field')return air.open();
   if((code==='KeyI'||code==='KeyK') && !e.repeat) {
@@ -977,7 +978,7 @@ function hud() {
   const region=chart.update();
   book.update();
   update('place',mode==='field'?world.rooms.inside(motion.location())?.name??region.name:region.name);
-  update('speed',mode==='field'? Math.ceil(motion.distance)+' m · '+(stopped()?'车门':'悬停列车') : '世界航图  ·  '+(train.landed?'停泊':speed+' km/h'));
+  update('speed',train.stowed?'背包 · 召唤载具':mode==='field'? Math.ceil(motion.distance)+' m · '+(stopped()?'车门':'悬停列车') : '世界航图  ·  '+(train.landed?'停泊':speed+' km/h'));
   if(train.governor) {
     const still=!speed;
     update('throttle',train.target<-.01?'倒车':Math.abs(train.target)<.01?(still?'悬停':'制动'):'巡航');
@@ -1081,6 +1082,7 @@ function tick(now) {
       if(!firstFrame) {
         firstFrame=true;
         root.classList.add('rendered');
+        if(train.stowed)notice('洛铃堡花街 · 在背包「载具收藏」中召车');
       }
     }
     life.sendState();
@@ -1096,7 +1098,7 @@ async function boot() {
     drive.blocked=world.blocked;
     world.setTitle(title);
     mode=root.dataset.view='seat';
-    if(!multiplayer.room && new URLSearchParams(location.search).get('view')==='bell')visitBell();
+    visitBell(true);
     $('message').textContent='正在绘制艾瑟兰的星图…';
     controls();
     firstFrame=false;

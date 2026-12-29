@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import {localBookFixture} from './skybound-fixture.mjs';
+import {summonAndBoard} from './skybound-controls.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const url=process.env.SKYBOUND_URL||'http://127.0.0.1:5188/train-3D-2/';
@@ -33,6 +34,9 @@ try{
       });
       await page.goto(url,{waitUntil:'domcontentloaded'});
       await page.waitForSelector('#hotbar:not([hidden])');
+      await summonAndBoard(page,touch);
+      await page.keyboard.press('Shift+1');
+      await wait(()=>journey.motion.body.mode==='seat'&&!journey.motion.transitioning);
       assert.equal(await page.locator('#hotbar button').count(),5);
       await current(1);
       await shot('empty');
@@ -76,6 +80,7 @@ try{
       await current(1);
       await page.reload({waitUntil:'domcontentloaded'});
       await page.waitForSelector('#hotbar:not([hidden])');
+      await summonAndBoard(page,touch);
       await current(1);
       assert.equal(await page.locator('#slot-custom span').textContent(),'提灯');
       await slot(2);
@@ -106,6 +111,9 @@ try{
       await slot(2);
       await wait(()=>journey.combat.visible);
       await slot(3);
+      await page.waitForSelector('#pack[open] #ride-vehicle');
+      assert.equal(await page.evaluate(()=>journey.motion.body.mount),null);
+      await click('#ride-vehicle');
       await wait(()=>journey.motion.body.mount==='mech'&&!journey.combat.armed);
       await current(3);
       await shot('vehicle');

@@ -23,7 +23,7 @@ export function createHotbar({world,pack,combat,life,act,notice,available}){
   function refresh(inventory,vehicle){
     const weapon=weaponFor(inventory.weapon),tool=inventory.shortcut;
     tile(2,weapon?itemArt(weapon.key):vacant,weapon?.short||'武器',weapon?.name||'在背包装备武器');
-    tile(3,vehicleArt(vehicle.id),vehicle.id==='bike'?'摩托':'机甲',vehicle.name+' · 在户外骑乘或收起');
+    tile(3,vehicleArt(vehicle.id),vehicle.id==='bike'?'摩托':'机甲',vehicle.name+' · 打开背包召唤，骑乘时收起');
     tile(4,tool?itemArt(tool.key):vacant,tool?.key==='lantern'?'提灯':tool?.name||'自定义',
       tool?.name||'在背包中指定装备');
   }
@@ -56,7 +56,7 @@ export function createHotbar({world,pack,combat,life,act,notice,available}){
     combat.setDrawn(n===2);
     if(n===1||n===2)return;
     // A room may acknowledge sheathing only after the current animation.
-    // Queue just the latest selection, so an earlier tap cannot mount later.
+    // Queue just the latest selection while waiting for the weapon to stow.
     pending=n;
   }
   function update(){
@@ -76,7 +76,7 @@ export function createHotbar({world,pack,combat,life,act,notice,available}){
     if(pending&&visible&&!life.pending&&!combat.armed&&!document.querySelector('dialog[open]')){
       const n=pending;
       pending=0;
-      if(n===3&&motion.onFoot)pack.ride();
+      if(n===3&&motion.onFoot)pack.open('fleet','ground');
       if(n===4&&inventory.data.shortcut){
         custom=inventory.data.shortcut;
         pack.use(custom);

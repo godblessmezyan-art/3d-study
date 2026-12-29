@@ -285,7 +285,7 @@ export function createScene(canvas, train, audio, options, music) {
     lantern.position.y-=.36;
     lantern.intensity=T.MathUtils.damp(lantern.intensity,inventory.data.lantern && !pose.quiet && body.mode!=='view'?4:0,10,dt);
     const dist = Math.hypot(p.x-train.x,p.z-train.z);
-    car.visible = dist < (low?790:1120);
+    car.visible = !train.stowed && dist < (low?790:1120);
     const {capital:region,weights}=territory(p.x,p.z);
     const climate={kind:region.kind,weights};
     // Apply the limestone bounce only to the two surveyed cities.

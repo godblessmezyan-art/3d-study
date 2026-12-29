@@ -63,7 +63,7 @@ function fleetPage(fleet,model,paint,canSwitch,motion,train) {
   const current=trainPaint(train.paint)||trainPaint(fleet.data.paint);
   const choices=vehicles.map(v=>{
     const status=v.id===motion.body.mount?'驾驶中':v.id===fleet.data.ground?'已选用':
-      v.id===active?'当前列车':fleet.owns(v)?'已收藏':icon('lock')+'未解锁';
+      v.id===active?(train.stowed?'待召唤':'当前列车'):fleet.owns(v)?'已收藏':icon('lock')+'未解锁';
     return `<button data-model="${v.id}" id="vehicle-${v.id}" aria-pressed="${model===v}">
       ${vehicleArt(v.id,current?.swatch)}<strong>${v.name}</strong><small>${status}</small></button>`;
   }).join('');
@@ -82,15 +82,19 @@ function fleetPage(fleet,model,paint,canSwitch,motion,train) {
   if(model.ground) {
     const field=motion.body.mode==='field',riding=motion.body.mount===model.id;
     const selected=model.id===fleet.data.ground;
-    const label=field?riding?'收起载具':motion.body.mount?'换乘'+model.name:'驾驶'+model.name:
+    const label=field?riding?'收起载具':motion.body.mount?'换乘'+model.name:'召唤'+model.name:
       selected?'已设为快捷载具':'设为快捷载具';
     return list+`<section class="fleet-detail">${preview}
       <div class="ride-stats"><span>巡航 <b>${model.speed}</b> m/s</span><span>加速 <b>${model.boost}</b> m/s</span>
         <span>跳高 <b>${(model.jump**2/33).toFixed(1)}</b> m</span></div>
       <p>${model.description}可在水面通行，不消耗精力。</p>
-      <small>户外按 3 或点物品栏第 3 格上下车。按住 Shift 或将摇杆推至外圈加速。</small>
+      <small>按 3 或点第 3 格打开背包，骑乘时可直接收起。按住 Shift 或将摇杆推至外圈加速。</small>
       <div class="pack-actions">${button('ride-vehicle',label,field?!motion.onFoot: selected,'primary')}</div></section>`;
   }
+  if(train.stowed)return list+`<section class="fleet-detail">${preview}
+    <p>列车将停靠洛铃堡东港。召唤后，你会来到车门旁。</p>
+    <div class="pack-actions">${button('pack-summon',motion.body.mount?'请先收起载具':'召唤列车',!motion.onFoot||!!motion.body.mount,'primary')}</div>
+  </section>`;
   const paints=(model.paints||[]).map(p=>`<button data-paint="${p.id}" id="paint-${p.id}" aria-pressed="${paint===p}">
     <i style="background:${p.swatch}"></i>${p.name}
     <small>${!fleet.unlocked(model,p)?formatDistance(p.metres):p.id===fleet.data.paint?(canSwitch?'已装备':'个人选择'):'已解锁'}</small></button>`).join('');
@@ -149,17 +153,16 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
   }
   function ride(id) {
     const {motion,adventure:{fleet,inventory}}=world();
-    const v=groundVehicle(id??motion.body.mount??fleet.data.ground);
-    const feedback=text=>panel.open?render(text):notice(text);
+    const v=groundVehicle(id);
     if(!v||!fleet.owns(v))return;
     if(motion.body.mode!=='field') {
       if(fleet.equip(v.id))render('已选用'+v.name+'，下车落地后即可召唤');
       return;
     }
-    if(life.rest||life.pending||!motion.onFoot)return feedback('请在户外站稳后使用载具');
-    if(combat.armed)return feedback('请先结束战斗并收起武器');
+    if(life.rest||life.pending||!motion.onFoot)return render('请在户外站稳后使用载具');
+    if(combat.armed||combat.active)return render('请先结束战斗并收起武器');
     const stow=motion.body.mount===v.id;
-    if(!motion.mount(stow?null:v.id))return feedback('请到户外开阔处召唤载具');
+    if(!motion.mount(stow?null:v.id))return render('请到户外开阔处召唤载具');
     if(!stow && inventory.zoom)inventory.use('glass');
     if(!stow && fleet.data.ground!==v.id)fleet.equip(v.id);
     if(panel.open)panel.close();
@@ -203,7 +206,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
   status.onclick=()=>world().adventure.inventory.zoom?use('glass'):open();
   body.onclick=e=>{
     const target=e.target.closest('button');
-    if(!target || target.disabled)return;
+    if(!panel.open || !target || target.disabled)return;
     const {id,dataset}=target,{inventory,fleet}=world().adventure;
     if(dataset.item)item=dataset.item;
     else if(dataset.group)filter=Number(dataset.group);
@@ -222,6 +225,15 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     }
     else if(id==='use-item')return use(item);
     else if(id==='ride-vehicle')return ride(model.id);
+    else if(id==='pack-summon'){
+      const {motion,rooms}=world();
+      if(!train.stowed || !motion.onFoot || motion.body.mount || rooms.inside(motion.location()))
+        return render('请先收起载具并在户外站稳');
+      if(combat.armed || combat.active)return render('请先结束战斗并收起武器');
+      if(inventory.zoom)inventory.use('glass');
+      panel.close();
+      return life.summon();
+    }
     else if(id==='equip-vehicle') {
       if(canSwitch() && fleet.equip(model.id,paint?.id)) {
         audio.effect('lamp',true);
@@ -246,7 +258,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     const {fleet,inventory}=adventure,{data}=inventory;
     const pilot=canSwitch();
     const b=motion.body;
-    if(pilot)train.paint=fleet.data.paint;
+    if(pilot || (train.stowed && !life.shared))train.paint=fleet.data.paint;
     const source=life.shared?client.room+'/'+life.cabin.pilot:'solo';
     const earned=fleet.record(train.odometer,source,!life.me.vehicleId&&motion.body.mode!=='field' && (!life.shared||client.connected));
     if(earned) {
@@ -270,7 +282,7 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
     if(life.rest) {panel.close();return;}
     if(viewedWeapon!==inventory.weapon && page==='items')render(inventory.weapon?'已装备「'+weaponFor(inventory.weapon).name+'」':'武器已卸下');
     if(page==='fleet') {
-      const control=[pilot,train.paint,train.landed,motion.body.mode,motion.onFoot,motion.canBoard,b.mount].join('/');
+      const control=[pilot,train.paint,train.stowed,train.landed,motion.body.mode,motion.onFoot,motion.canBoard,b.mount].join('/');
       if(lastControl!==control){lastControl=control;render(message.textContent);}
       const log=$('flight-metres'),distance=formatDistance(fleet.data.metres);
       if(log.textContent!==distance) {
@@ -280,5 +292,5 @@ export function createPack({world,train,life,client,release,notice,book,act,audi
       }
     }
   }
-  return {open,update,ride,use,stow(){if(world().adventure.inventory.zoom){use('glass');return true;}}};
+  return {open,update,use,stow(){if(world().adventure.inventory.zoom){use('glass');return true;}}};
 }

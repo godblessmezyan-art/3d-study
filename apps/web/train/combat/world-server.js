@@ -60,7 +60,7 @@ export function battlefield(room,sceneBlocked) {
   function blocked(x,z,y,space,ray=false) {
     if(sceneBlocked)return sceneBlocked(x,z,ray?y:undefined);
     const t=room.flight;
-    if(t && Math.abs(y-t.y)<4.5) {
+    if(t && !t.stowed && Math.abs(y-t.y)<4.5) {
       const dx=x-t.x,dz=z-t.z,c=Math.cos(t.yaw),s=Math.sin(t.yaw);
       if(coachBlocks(dx*c-dz*s,dx*s+dz*c))return true;
     }

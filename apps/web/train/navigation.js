@@ -10,7 +10,7 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const heading=yaw=>Math.round(360-yaw*180/Math.PI)%360;
 
 export function createFlightControl(notify) {
-  const t={x:0,y:80,z:0,yaw:0,speed:0,climb:0,roll:0,pitch:0,drift:0,landed:false,
+  const t={x:0,y:80,z:0,yaw:0,speed:0,climb:0,roll:0,pitch:0,drift:0,landed:false,stowed:false,
     destination:null,landing:false,site:null,heading:0,altitude:0,odometer:0,steer:0,lift:0,stoppingDistance:0};
   const traction=createTraction(t);
   let yawRate=0,stage='',requested=t.y, survey=0,budget=0,slide=0;

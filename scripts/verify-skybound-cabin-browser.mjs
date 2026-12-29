@@ -3,7 +3,8 @@ import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import {saveKey} from '../apps/web/train/adventure/ledger.js';
 import {localBookFixture} from './skybound-fixture.mjs';
-import {menuTool,openSideDoor} from './skybound-controls.mjs';
+import {menuTool,openSideDoor,summonAndBoard} from './skybound-controls.mjs';
+import {vista} from '../apps/web/train/bell/grade.js';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const address=process.env.SKYBOUND_URL||'http://127.0.0.1:5188/train-3D-2/';
@@ -73,7 +74,20 @@ try {
   const a=await open(false),b=await open(true);
   assert.notEqual(a.context(),b.context());
   await wait(a,()=>journey.life.cabin.people.length===2 && journey.world.peer().target);
+  for(const p of pages){
+    assert.ok(await p.evaluate(v=>journey.train.stowed && journey.motion.onFoot && !journey.world.coach.group.visible &&
+      Math.abs(journey.motion.location().x-v.x)<.01 && !journey.life.me.place,vista));
+  }
+  await summonAndBoard(b,true);
+  await wait(a,()=>!journey.train.stowed && journey.world.coach.group.visible);
+  assert.ok(await a.evaluate(v=>Math.abs(journey.motion.location().x-v.x)<.01,vista));
+  await menuTool(a,'[data-action=return]');
+  await a.keyboard.press('e');
+  await mode(a,'walk');
+  await a.keyboard.press('Shift+1');
   await place(a,'desk');
+  await mode(a,'seat');
+  step('Both players start in the market, one shared train summoned from the touch backpack, boarding OK');
   await Promise.all(pages.map(p=>wait(p,()=>journey.world.peer().visible)));
   // At the radio-side edge of the doorway the relay must accept the same
   // reach as the touch client, even though the centre is farther away.
@@ -133,8 +147,9 @@ try {
   await mode(a,'cab');
   await a.locator('#power').click();
   await wait(b,()=>journey.train.speed>2);
+  const heading=await b.evaluate(()=>journey.train.yaw);
   await a.keyboard.down('a');
-  await wait(b,()=>Math.abs(journey.train.yaw)>.12);
+  await wait(b,yaw=>Math.abs(journey.train.yaw-yaw)>.12,heading);
   await a.keyboard.up('a');
   await aisle(b,.35,5.25,Math.PI);
   await pushStick();
@@ -268,6 +283,7 @@ try {
   await wait(a,()=>journey.motion.body.stamina===100 && journey.motion.body.health>40);
   await wait(b,()=>journey.motion.onFoot);
   await a.keyboard.press('z');
+  await a.click('#ride-vehicle');
   await wait(a,()=>journey.world.rides().local==='bike');
   await wait(b,()=>journey.world.rides().peer==='bike');
   await a.keyboard.down('Shift');

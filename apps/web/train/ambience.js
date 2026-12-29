@@ -262,7 +262,7 @@ function engine() {
     const moving = Math.min(v/2,1);
     hornGain = outside ? 1 : .6;
     smooth(motor.pitch, (nearby[0]?.hz??46) + 30*load + 11*effort);
-    smooth(motor.amp,.007 + .012*load + .017*effort);
+    smooth(motor.amp,train.stowed&&!nearby.length?0:.007 + .012*load + .017*effort);
     smooth(gears.pitch, 105 + 140*load);
     smooth(gears.amp,.005*moving + .008*effort);
     smooth(rolling.pitch, 164 + 160*load);

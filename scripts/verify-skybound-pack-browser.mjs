@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import {localBookFixture} from './skybound-fixture.mjs';
-import {openSideDoor} from './skybound-controls.mjs';
+import {openSideDoor,summonAndBoard} from './skybound-controls.mjs';
 import {saveKey} from '../apps/web/train/adventure/ledger.js';
 
 const {chromium}=createRequire(import.meta.url)('playwright');
@@ -23,6 +23,7 @@ async function visit(mobile=false) {
   await localBookFixture(p,address);
   await p.goto(address,{waitUntil:'domcontentloaded'});
   await p.waitForSelector('#train.rendered');
+  await summonAndBoard(p,mobile);
   return p;
 }
 async function shot(p,id) {
@@ -56,11 +57,16 @@ async function movingJumps(p) {
     const stick=await point('#joystick',1,.22),jump=await point('#jump',2);
     await touch('touchStart',stick);
     await p.waitForFunction(()=>journey.motion.body.speed>0);
-    const before=await p.evaluate(()=>journey.motion.body.z);
+    // The Bell dock faces west. Cabin Z is local, outdoor travel uses world Z.
+    const before=await p.evaluate(()=>journey.motion.body.mode==='field'?journey.motion.location().z:journey.motion.body.z);
     await touch('touchStart',stick,jump);
     await p.waitForFunction(()=>!journey.motion.body.grounded && journey.motion.body.verticalVelocity>0,null,{timeout:2500});
     await touch('touchEnd',jump);
-    await p.waitForFunction(z=>journey.motion.body.z<z && journey.motion.stick.y<0 && !journey.motion.body.grounded,before,{timeout:2500});
+    await p.waitForFunction(z=>{
+      const {motion}=journey;
+      const current=motion.body.mode==='field'?motion.location().z:motion.body.z;
+      return current<z && motion.stick.y<0 && !motion.body.grounded;
+    },before,{timeout:2500});
     await touch('touchEnd');
     await p.waitForFunction(()=>journey.motion.body.grounded && !journey.motion.stick.y);
   }
@@ -138,6 +144,7 @@ try {
   await p.screenshot({path:'.shots/pack-coach.jpg',quality:92});
   await p.reload({waitUntil:'domcontentloaded'});
   await p.waitForSelector('#train.rendered');
+  await summonAndBoard(p);
   await p.waitForFunction(()=>journey.world.coach.paint===0x922f35);
   assert.deepEqual(await p.evaluate(()=>{const a=journey.world.adventure;
     return [a.inventory.data.claimed,a.inventory.data.lantern,a.inventory.zoom,a.state.bag.pear,a.fleet.data.active];
@@ -147,6 +154,8 @@ try {
   await click('equip-vehicle');
   await p.waitForFunction(()=>journey.world.coach.paint===0x0a3935);
   await click('pack-view');
+  await key('l');
+  await p.waitForFunction(()=>!journey.train.landed && journey.train.altitude>5);
   await key('l');
   // Run the stock landing controller at a fixed step to shorten the descent.
   assert.ok(await p.evaluate(()=>{
@@ -164,6 +173,7 @@ try {
   await key('i');
   await readHere(p);
   await key('z');
+  await click('ride-vehicle');
   await p.waitForFunction(()=>journey.motion.body.mount==='bike');
   await key('k');
   await click('vehicle-mech');
@@ -176,6 +186,7 @@ try {
   await key('z');
   assert.equal(await p.evaluate(()=>journey.motion.body.mount),null);
   await key('z');
+  await click('ride-vehicle');
   assert.equal(await p.evaluate(()=>journey.motion.body.mount),'mech');
   await key('k');
   await click('vehicle-train');
@@ -189,6 +200,7 @@ try {
     journey.motion.restore({x:315,z:46,y:80,yaw:1.2,pitch:0});
   });
   await key('z');
+  await click('ride-vehicle');
   await p.waitForFunction(()=>journey.world.rides().local==='mech');
   await p.waitForTimeout(700);
   await shot(p,'mech-field');
@@ -256,6 +268,7 @@ try {
   assert.equal(await m.innerText('.tr-body article h1'),'最后一张车票');
   await m.tap('.tr-reader [data-leave]:visible');
   await m.waitForFunction(()=>!document.querySelector('#train').inert&&!journey.pose.page);
+  await summonAndBoard(m,true);
   await movingJumps(m);
   assert.deepEqual(errors,[]);
   console.log('Mobile touch controls, tea, zoom, locked livery and UFO preview, 320px layout OK');

@@ -67,6 +67,7 @@ try{
   await game.screenshot({path:'.shots/hero-town.jpg',quality:92});
   await game.evaluate(()=>journey.motion.restore({x:315,z:46,y:80,yaw:1.2,pitch:0}));
   await game.keyboard.press('z');
+  await game.click('#ride-vehicle');
   await wait(game,()=>journey.world.rides().local==='bike');
   await game.screenshot({path:'.shots/hero-bike.jpg',quality:92});
   for(const id of heroes.filter(id=>!['female-knight','hooded-rogue'].includes(id)))await choose(id);

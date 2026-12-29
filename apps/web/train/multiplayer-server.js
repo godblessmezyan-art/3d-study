@@ -11,6 +11,9 @@ import {createAirRoom} from './vehicle/room.js';
 import {flightSnapshot,hoverFlight} from './snapshots.js';
 import {sprintSpeed,teaMultiplier} from './vitals.js';
 import {groundVehicle} from './adventure/fleet.js';
+import {bellDock} from './bell/grade.js';
+import {createFlightControl} from './navigation.js';
+import {coachBlocks} from './combat/collision.js';
 
 const DEFAULT_ENDPOINT = '/train-multiplayer';
 
@@ -142,7 +145,7 @@ function receive(room,peer,message) {
       break;
     case 'state': {
       const state=sanitizeState(message.state,me);
-      if (!state) return;
+      if (!state || (room.flight?.stowed && state.mode!=='field')) return;
       if(me.place==='innBed' && peer.state)Object.assign(state,peer.state,{place:me.place,rest:me.rest});
       if(!room.combat.move(peer,state,message.state.revision))return;
       if(cabin.pilot===me.id && message.flight && !cabin.people.some(p=>p.field||p.vehicleId)) {
@@ -173,6 +176,17 @@ function receive(room,peer,message) {
     }
     case 'interact': {
       if(room.combat.engaged(peer)&&!room.combat.canOpen(peer,message))return;
+      if(message.action==='summon'){
+        if(!room.flight?.stowed || !me.field || me.rest || !peer.state?.grounded || peer.state.mount)
+          return send(peer,{type:'denied',reason:'请先下车并在户外站稳'});
+        // The east dock faces west. Keep the other traveller clear of the hull.
+        const p=other?.state;
+        if(p && coachBlocks(bellDock.z-p.z,p.x-bellDock.x))
+          return send(peer,{type:'denied',reason:'请等旅伴离开东港停靠区再召唤'});
+        room.flight.stowed=false;
+        sync(room,{actor:me.id,action:'summon'});
+        break;
+      }
       const now=performance.now();
       let error;
       if(message.action==='request' && now-peer.lastWake<4000)error='已发送唤醒请求';
@@ -239,7 +253,8 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
   },50);
   timer.unref();
   wss.on('connection',(socket,request,roomId)=>{
-    const version=new URL(request.url,'http://localhost').searchParams.get('world');
+    const params=new URL(request.url,'http://localhost').searchParams;
+    const version=params.get('world');
     if(version!==WORLD_ID || socket.protocol!=='skybound-v2'){
       send({socket},{type:'incompatible',world:WORLD_ID});
       socket.close(1008,'world-version');
@@ -247,6 +262,9 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     }
     const now=performance.now();
     const room=rooms.get(roomId)||{players:new Set(),round:1,music:null,cabin:newCabin(),at:now,synced:now};
+    if(!rooms.has(roomId) && params.get('start')==='bell'){
+      room.flight={...flightSnapshot({...createFlightControl().train,...bellDock}),stowed:true};
+    }
     if(!room.fallen) {
       room.fallen=new Map();
       for(const [key,end] of dormant.get(roomId)||[])if(end>now)room.fallen.set(key,end-now);
@@ -273,7 +291,8 @@ export function attachMultiplayer(httpServer, path = DEFAULT_ENDPOINT, graceMs=3
     const other=[...players].find(p=>p!==peer);
     if(!peer) {
       const id=randomUUID();
-      const rider=newRider(id,cabin.people.some(p=>p.place==='desk')?null:'desk');
+      const rider=newRider(id,room.flight?.stowed || cabin.people.some(p=>p.place==='desk')?null:'desk');
+      rider.field=!!room.flight?.stowed;
       peer={id,token:randomUUID(),rider,name:'旅人',slot:other?1-other.slot:0,
         wins:0,hand:null,invite:0,lastAction:-Infinity,lastSync:now,lastWake:-Infinity};
       const mage=request.headers['sec-websocket-protocol']?.split(',').map(s=>s.trim()).find(s=>s.startsWith('mage.'));

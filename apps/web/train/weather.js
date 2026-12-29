@@ -109,7 +109,7 @@ export function createWeather(scene) {
       const k=1-Math.exp(-T.MathUtils.clamp(t-prev,0,1)*2);
       prev=t;
       v.origin.value.set(p.x+ox,p.y,p.z+oz);
-      v.car.value.set(train.x-ox,train.y,train.z-oz); v.dir.value=train.yaw;
+      v.car.value.set(train.x-ox,train.stowed?-10000:train.y,train.z-oz); v.dir.value=train.yaw;
       v.snow.value=snow/Math.max(.001,snow+rain);
       v.amount.value+=(snow+rain-v.amount.value)*k;
       precipitation.visible=v.amount.value>.01;

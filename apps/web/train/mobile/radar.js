@@ -54,8 +54,10 @@ export function createRadar(canvas,squad){
     }else if(combat.training)line(arena.x,arena.z,arena.radius);
     else{
       elevation(p);
-      ctx.save();ctx.translate(train.x,train.z);ctx.rotate(-train.yaw);
-      ctx.strokeRect(-1.7,-9,3.4,18.6);ctx.restore();
+      if(!train.stowed){
+        ctx.save();ctx.translate(train.x,train.z);ctx.rotate(-train.yaw);
+        ctx.strokeRect(-1.7,-9,3.4,18.6);ctx.restore();
+      }
       if(combat.state?.center)line(combat.state.center.x,combat.state.center.z,2);
     }
     ctx.restore();

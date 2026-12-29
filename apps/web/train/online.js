@@ -2,12 +2,12 @@ import { gestures, hands, inviteSeconds } from './companions.js';
 import { createMultiplayer } from './multiplayer.js';
 
 const $=id=>document.getElementById(id);
-export function createOnline({scene,music,notice,releaseInput,meet,onLife,onCombat,onAir,onWar}) {
+export function createOnline({scene,startAtBell,music,notice,releaseInput,meet,onLife,onCombat,onAir,onWar}) {
   const panel=$('online'),status=$('online-status'),hint=$('coop-hint'),game=$('game-hint');
   const invite=$('invitation'),name=$('online-name'),room=$('online-room');
   const highfive=panel.querySelector('[data-coop-action="highfive"]');
   const choices=panel.querySelectorAll('[data-hand]');
-  const client=createMultiplayer({onEvent});
+  const client=createMultiplayer({onEvent,startAtBell});
   let paired=false,peer='旅伴',round=1,pending=false,waiting=false;
   let incoming=false,expiry,atLounge=false;
   const canMeet=()=>scene() && !['field','lounge'].includes(scene().motion.body.mode);

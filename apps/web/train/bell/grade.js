@@ -5,6 +5,7 @@ export const bell=site(-2,0);
 // Distance s from the flower market looking west, +z to the left.
 export const start=136, summit=226;
 export const vista={x:bell.x+start,z:bell.z,yaw:Math.PI/2,pitch:.16,fov:50};
+export const bellDock={...bell.port,yaw:Math.PI/2,landed:true};
 export const localS=x=>bell.x+start-x;
 export const within=(x,z,extra=0)=>Math.abs(x-bell.x+174)<528+extra && Math.abs(z-bell.z)<330+extra;
 export const reservedBell=(x,z,m)=>within(x,z,m)&&localS(x)>-40-m&&localS(x)<601+m&&Math.abs(z-bell.z)<(localS(x)>245?174:102)+m;

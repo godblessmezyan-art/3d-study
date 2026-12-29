@@ -1,5 +1,6 @@
 import {places,fixtures,inRange,occupied,interactCabin,newCabin,newRider,advanceClock,dawn} from './cabin.js';
 import {snapshotBuffer,flightKeys,flightSnapshot,hoverFlight,playerSnapshot} from './snapshots.js';
+import {vista} from './bell/grade.js';
 
 const $=id=>document.getElementById(id);
 const ease=x=>x*x*(3-2*x);
@@ -96,6 +97,24 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
     move('field');
     sendState(true);
   }
+  function faceMarket(slot=0) {
+    const {motion}=world();
+    motion.restore({...vista,z:vista.z+slot*1.5});
+    motion.eye.fov=motion.body.fov=vista.fov;
+  }
+  function meetTrain() {
+    drive.train.stowed=false;
+    move('field',true);
+    const {motion}=world();
+    motion.eye.yaw=motion.body.yaw=Math.PI/2;
+    sendState(true);
+    notice('列车已停靠洛铃堡东港 · 点「上车」或按 E');
+  }
+  function summon() {
+    if(!drive.train.stowed || !world().motion.onFoot || me.rest || pending)return;
+    if(shared)return command('summon');
+    meetTrain();
+  }
   function visit(id,mode=places[id].mode,done) {
     if(me.rest || (shared && !active()))return;
     if(taken(id))return notice(places[id].label+'已被占用');
@@ -145,6 +164,12 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
     cabin=event.cabin;
     me=cabin.people.find(p=>p.id===client.id);
     lastClock=performance.now();
+    if(welcome)drive.train.stowed=!!event.flight?.stowed;
+    if(event.action==='summon'){
+      drive.train.stowed=false;
+      if(event.actor===me.id)meetTrain();
+      else notice('旅伴已召唤列车 · 可从旅途菜单回车旁');
+    }
     applyFixtures(welcome?{}:old.fixtures,welcome?{}:old.entrances);
     if(welcome || wasPilot!==pilot() || event.action==='disembark'||event.action==='sortie') {
       flights.reset();
@@ -163,6 +188,7 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
       pending=null;
       const mode=places[me.place]?.mode || (me.field?'field':event.state?.mode==='door'?'door':'walk');
       move(mode,true,me.place,mode==='walk' && !event.resumed?{z:1.7,yaw:.14}:null);
+      if(mode==='field' && drive.train.stowed)faceMarket(event.slot);
       if(event.resumed && event.state)world().motion.restore(event.state);
       if(wakePending && me.rest)command('stand');
       wakePending=false;
@@ -231,7 +257,7 @@ export function createCabinLife({client,world,move,drive,audio,pose,settings,not
       $('eyelids').hidden=true;
     }
   }
-  return {handle,update,sendState,command,visit,choose,leave,disembark,taken,canDrive,resetScene,
+  return {handle,update,sendState,command,visit,choose,leave,disembark,taken,canDrive,resetScene,faceMarket,summon,
     get rest(){return me.rest;},get companionRest(){return other()?.rest;},
     get shared(){return shared;},get cabin(){return cabin;},get me(){return me;},
     get pending(){return !!pending;}};
