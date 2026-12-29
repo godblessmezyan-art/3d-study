@@ -1,13 +1,14 @@
 """Blender background bake. Run prepare-skybound-highcity.mjs first."""
 from pathlib import Path
 from mathutils import Matrix, Vector
-import bpy, bmesh, json, subprocess
+import bpy, bmesh, json, subprocess, sys
 import numpy as np
 
 cache = Path('.tmp/regalia').resolve()
-out = Path('apps/web/train/heritage/highcity')
+bell = '--bell' in sys.argv
+out = Path('apps/web/train/bell' if bell else 'apps/web/train/heritage/highcity')
 out.mkdir(exist_ok=True)
-assets = json.loads(Path('docs/highcity-sources.json').read_text())['assets']
+assets = json.loads(Path('docs/bell-sources.json' if bell else 'docs/highcity-sources.json').read_text())['assets']
 palette = dict(stone='c1b9ac', dressed='f5e7c7', dark='362d28', wood='674439',
                glow='ffb94b', iron='926536', lead='396079', slate='274d69',
                oak='906247', plank='aa7d57', daub='efd9ac', granite_ashlar='cbb399',
@@ -62,6 +63,8 @@ def load_asset(key, url, level=0):
         nodes = mat.node_tree.nodes
         shader = next(n for n in nodes if n.type=='BSDF_PRINCIPLED')
         cap = 2048 if key in ('citadel','duomo','choir','palace','basilica','chateau','senate') else 1024 if key in budgets else 768
+        if bell:
+            cap = 1536 if key in ('gables','tavern','tudor') else 1024
         for attr in ('Metallic','Roughness') + (() if cap>1024 else ('Normal',)):
             for link in list(shader.inputs[attr].links):
                 mat.node_tree.links.remove(link)

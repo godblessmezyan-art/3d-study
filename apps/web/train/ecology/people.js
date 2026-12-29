@@ -1,3 +1,5 @@
+import {bell} from '../bell/grade.js';
+import {marketPose} from '../bell/plan.js';
 import {sentries} from '../war/atlas.js';
 import {closest,site} from '../atlas.js';
 import {bazaar,planFor,processionalWalk} from '../heritage/plan.js';
@@ -25,6 +27,7 @@ function paving(kind,x,z) {
 }
 
 export function capitalPose(s,t,i,route){
+  if(s.id===bell.id)return marketPose(t,i);
   const royal=s.id==='0,0',kind=s.kind;
   const u=t*.086+i*5.18, r=i<6?0:49+Math.floor(i%4)*21;
   const x=i<6?162-i*4+sin(u)*5:r*cos(u*.5), z=i<6?((i%2?-1:1)*(6+i*.73)):r*sin(u*.5);
@@ -58,8 +61,8 @@ export function residentsNear(p,t,hour,roads=[],war){
     const schedule=royal?(night?nightRoutes:dayRoutes):[],count=night?10:32;
     for(let j=0;j<count+schedule.length;j++){
       const r=schedule[j-count],i=r?.index??j;
-      const {px,pz,py,lift,vendor,yaw}=capitalPose(s,t,i,r);
-      add({id:s.id+'/'+i,x:s.x+px,z:s.z+pz,y:s.y+lift+py,yaw,vendor,role:r?.role??(i===1?'guard':undefined)});
+      const {px,pz,py,lift,vendor,yaw,guard}=capitalPose(s,t,i,r);
+      add({id:s.id+'/'+i,x:s.x+px,z:s.z+pz,y:s.y+lift+py,yaw,vendor,role:r?.role??(guard||i===1?'guard':undefined)});
     }
   }
   if(royal){

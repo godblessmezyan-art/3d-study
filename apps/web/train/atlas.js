@@ -45,6 +45,10 @@ export function site(i,j) {
     capital=root+['堡','港','庭','城','都','关','城','遗址'][kind];
     landmark=root+['礼拜堂','空港','圣树','冰宫','金殿','龙巢','灯塔','石像'][kind];
   }
+  if(id==='-2,0'){
+    landmark='白崖圣殿';
+    lore='洛铃堡的花市开在东港。沿花藤长街向西，越过石桥，山道通向白崖圣殿。';
+  }
   const x=i*SCALE-395+(i||j ? Math.round(420*randomAt(i,j,61)-210):0);
   const z=j*SCALE-48+(i||j ? Math.round(420*randomAt(i,j,57)-210):0);
   const ci=Math.floor((i+1)/3),cj=Math.floor((j+1)/3);

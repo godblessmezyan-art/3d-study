@@ -1,4 +1,5 @@
 // Seeded landscape field shared by the worker and pedestrian controller.
+import {bellGround} from './bell/grade.js';
 import { territory, PROVINCE } from './atlas.js';
 import {denGrade} from './ecology/sites.js';
 import {gradeArena} from './combat/grounds.js';
@@ -194,7 +195,7 @@ const landscape=createLandscape(seed);
 export const {landformsAt,caves,reliefChange,naturalGround,surveyGround}=landscape;
 const countryHeight=(x,z)=>{
   const terrain=mountain(x,z,landscape.settledHeight(x,z));
-  return denGrade(x,z,gradeArena(x,z,country(x,z,estateGround(x,z,terrain))));
+  return bellGround(x,z,denGrade(x,z,gradeArena(x,z,country(x,z,estateGround(x,z,terrain)))));
 };
 export const ground=(x,z)=>interpolate(x,z,countryHeight);
 settleTrees(ground);

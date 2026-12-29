@@ -62,7 +62,7 @@ const finish=`
   uniform vec2 pixel, clip;
   uniform mat4 fromClip, eyeWorld;
   uniform vec3 solar, cloudEye, haze;
-  uniform float night, amber, storm, basin, highland;
+  uniform float night, amber, storm, basin, highland, bellSky;
 
   float distanceAt(vec2 uv) {
     float raw=texture2D(zMap,uv).r;
@@ -120,10 +120,16 @@ const finish=`
     depth+=(1.-basin)*grazing*smoothstep(255.,890.,d)
       *(.21+.28*base)*(1.-.7*night)*(1.-.65*storm);
     depth*=1.-highland*(.28+.34*smoothstep(10.,130.,world.y))*(1.-storm);
+    depth+=bellSky*(.00031*max(0.,d-22.)+.127*base*smoothstep(36.,235.,d))*(1.-night*.7);
     vec3 extinction=1.-exp(-vec3(.83,.97,1.08)*depth);
     vec3 light=haze*mix(vec3(.53,.74,.96),vec3(1.,.74,.56),amber*.7);
     light+=vec3(1.,.71,.4)*shaft*(.24+.32*amber);
     vec3 aerial=mix(c,light,extinction);
+    if(bellSky>0.){
+      // Slight cool fill in occluded shop fronts and the wooded scarp.
+      float shade=1.-smoothstep(.02,.48,dot(c,vec3(.21,.72,.07)));
+      aerial+=bellSky*(1.-night)*shade*vec3(.005,.016,.014);
+    }
     // The last few hundred metres of the view cross bands of damp air
     // in the valley. Integrate the density along the segment, so looking
     // down onto the town stays clear and peaks rise above the mist.

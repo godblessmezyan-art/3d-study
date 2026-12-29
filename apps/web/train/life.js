@@ -5,6 +5,7 @@ import { foil, whaleSkin } from './wildlife/whale.js';
 import { sunfalcon } from './wildlife/falcon.js';
 import { createFlora } from './flora.js';
 import { royalTrees } from './heritage/plan.js';
+import {bell} from './bell/grade.js';
 import {capitalPose,citizen,dayRoutes,nightRoutes} from './ecology/people.js';
 import {nightAt} from './ecology/frontier.js';
 import { riseAt } from './heritage/hill.js';
@@ -475,15 +476,19 @@ function residents(kind,additional) {
     people.length=0;
     for(let j=0;j<count+schedule.length;j++){
       const route=j<count?null:schedule[j-count], i=route?.index??j;
-      const {px,pz,py,yaw,step,stride,lift,vendor}=capitalPose(s,t,i,route);
-      const line=route?(night>.6?route.nightLine:route.line):vendor?marketLines[(i-10)/4]:
+      const {px,pz,py,yaw,step,stride,lift,vendor,guard}=capitalPose(s,t,i,route);
+      const line=s.id===bell.id?
+        (vendor?'今日的蔷薇刚从山麓采回来。':i===1?'穿过西门和石桥，沿左边的山道上去就到圣殿了。':s.lore):
+        route?(night>.6?route.nightLine:route.line):vendor?marketLines[(i-10)/4]:
         royal && i===0?'欢迎来到曙光王都。打开航图可以找到王宫和各处集市。':i%3===1?s.lore:lines[kind];
       const person={id:s.id+'/'+i,x:px+s.x,z:pz+s.z,y:s.y+lift+py,yaw,line,
-        role:route?.role??(i===1?'guard':undefined),vendor:!!vendor || route?.role==='vendor'};
+        role:route?.role??(guard||i===1?'guard':undefined),vendor:!!vendor || route?.role==='vendor'};
       if(wild?.resident?.(citizen(person)))continue;
       people.push(person);
-      const walking=royal && i>=6 && !vendor && stride>0;
-      if(wild?.dressResident?.(person,walking))continue;
+      const walking=(s.id===bell.id || royal && i>=6) && !vendor && stride>0;
+      if(s.id===bell.id && vendor){
+        if(wild?.portray?.('npc/'+person.id,'traveler',{...person,yaw:yaw+pi},'rest'))continue;
+      }else if(wild?.dressResident?.(person,walking))continue;
       const swing=walking?sin(step)*stride:vendor||route||i===0?0:sin(t*4.7+i);
       const reach=route?(low?11:Math.hypot(px-172,pz)<30?14:27):vendor?(low?12:22):low?23:41;
       const limit=route?(low?54:92):low?165:275;
@@ -541,7 +546,7 @@ function residents(kind,additional) {
           // Follow the grade under each boot, including on the steepest
           // section. Lift the swinging foot and keep the support foot down.
           const advance=-.65*sin(tmp.rotation.x)*person.scale.y;
-          const foot=visitor?(d<32 && !visitor.room?surface(visitor.x+advance*sin(yaw),visitor.z+advance*cos(yaw))-s.y:lift)
+          const foot=s.id===bell.id?lift:visitor?(d<32 && !visitor.room?surface(visitor.x+advance*sin(yaw),visitor.z+advance*cos(yaw))-s.y:lift)
             :riseAt(px+advance*sin(yaw),pz+advance*cos(yaw));
           const liftFoot=.046*Math.max(0,cos(step)*(l===1?1:-1))*stride;
           tmp.position.y=.65*cos(tmp.rotation.x)+(foot-lift+liftFoot)/person.scale.y;
@@ -664,7 +669,7 @@ export function createLife(scene,network,adventure,rooms) {
       floating.update(x,z,ox,oz,time,night,low);
       const dx=s.x-ox,dz=s.z-oz;
       const len=Math.hypot(x-s.x,z-s.z);
-      avenue.visible=s.kind===0 && len<775;
+      avenue.visible=s.kind===0 && s.id!==bell.id && len<775;
       if(avenue.visible) {
         const economical=low || len>(gardenLow?290:335);
         if(s.id!==gardenSite || gardenLow!==economical) {

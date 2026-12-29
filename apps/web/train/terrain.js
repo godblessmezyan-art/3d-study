@@ -1,3 +1,4 @@
+import {bell} from './bell/grade.js';
 import * as T from 'three';
 import { SIZE, hash, region, caves } from './land.js';
 import {grotto} from './geology/grotto.js';
@@ -176,6 +177,7 @@ export function createTerrain(scene) {
       if(distance<680 && (detailedTile(cx,cz)||marchTile(cx,cz)||countryTile(cx,cz))) lod=Math.min(lod,distance<280?0:1);
       // A 4 m grid cuts through the stepped plots. Keep their 2 m lattice
       // until even the chapel disappears, without increasing foliage density.
+      if(distance<780 && Math.abs((cx+.5)*SIZE-bell.x+138)<388 && Math.abs((cz+.5)*SIZE-bell.z)<170)lod=0;
       if(distance<910 && terraceTile(cx,cz))lod=0;
       // Keep the two junctions, abutments and terraces on the surveyed mesh.
       if(cx>=0 && cx<=5 && cz>=-1 && cz<=3 && distance<820 &&

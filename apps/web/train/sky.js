@@ -31,7 +31,7 @@ const fragmentShader = `
   precision highp sampler3D;
   uniform sampler3D lattice;
   uniform vec3 solar, horizon, cloudEye;
-  uniform float t, night, amber, aurora, storm, cloudSea, basin;
+  uniform float t, night, amber, aurora, storm, cloudSea, basin, bellSky;
   uniform bool low;
   varying vec3 ray;
 
@@ -49,6 +49,27 @@ const fragmentShader = `
     // their height so cloud tops don't all terminate on the same plane.
     float layer=smoothstep(0.,.13,h)*(1.-smoothstep(.3,1.,h+.26*(.5-cell)));
     float mass=coverage-.545+.185*storm-(1.-layer)*.26-.026*basin*(1.-storm);
+    if(bellSky>0.){
+      // Sunlit summer cloud banks north and south of the summit.
+      // Anchor broad updrafts in the valley. The fine density field drifts
+      // through them, so the entire cloud bank can't blow away on a long trip.
+      vec2 ground=p.xz-t*vec2(.33,.18)/1100.;
+      vec3 v=vec3(ground.x+18.38,(h-.56)*.31,ground.y+.104);
+      float dome=length(v*vec3(10.2,9.6,13.1));
+      dome=min(dome,length((v-vec3(-.082,-.019,.078))*vec3(7.1,10.4,13.)));
+      dome=min(dome,length((v-vec3(-.031,-.057,-.095))*vec3(7.9,9.4,10.)));
+      dome=min(dome,length((v-vec3(.035,-.054,.059))*vec3(16.,14.,18.)));
+      dome=min(dome,length((v-vec3(.09,-.117,-.011))*vec3(22.,17.,17.)));
+      dome=min(dome,length((v-vec3(-.23,-.081,-.065))*vec3(4.1,10.,4.85)));
+      dome=min(dome,length((v-vec3(-.415,-.064,.053))*vec3(5.1,11.,9.7)));
+      vec3 west=vec3(ground.x+18.4,(h-.53)*.31,ground.y-.423);
+      dome=min(dome,length(west*vec3(6.2,7.,8.2)));
+      dome=min(dome,length((west+vec3(.136,.08,.108))*vec3(6.9,9.6,12.5)));
+      vec3 vapor=p*vec3(28.,29.,27.);
+      float folds=noise3(vapor)+.49*noise3(vapor*2.4)+.24*noise3(vapor*5.7);
+      float shape=.95-dome+.56*(folds-.84);
+      mass=mix(mass,.97*shape+.34*storm,bellSky);
+    }
     if(fine && mass>-.12){
       float rough=.52*noise3(q*5.13+.7*filaments)+.25*noise3(q*12.5-3.33)
                  +.15*noise3(q*26.1+.011*t)+.08*noise3(q*53.9);
@@ -65,25 +86,32 @@ const fragmentShader = `
     float entry=cloudRange(.65,d.y);
     float exitD=cloudRange(.96,d.y);
     if(exitD<=entry) return vec4(0.);
-    int count=low?7:24;
+    int count=low?7:(bellSky>.5?36:24);
     float ds=(exitD-entry)/float(count);
     vec3 ambient=mix(vec3(.139,.185,.271),vec3(.187,.099,.128),amber);
     vec3 lit=mix(vec3(1.69,1.6,1.43),vec3(2.36,.89,.36),amber);
     float silver=.21/pow(max(.067,1.49-1.4*cosine),1.28);
+    ambient=mix(ambient,vec3(.24,.37,.59),bellSky*(1.-amber));
     vec4 vapor=vec4(0.);
-    for(int i=0;i<24;++i){
+    // Break up the visible horizontal steps along the sunlit cloud base.
+    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+    float sampleOffset=mix(.5,jitter,bellSky*(low?.11:.18));
+    for(int i=0;i<36;++i){
       if(i>=count||vapor.a>.994) break;
-      float r=entry+(float(i)+.5)*ds;
+      float r=entry+(float(i)+sampleOffset)*ds;
       vec3 p=cloudEye+d*r;
       float h=(p.y+.0165*r*r-.65)/.31;
       float f=puff(p,h,!low);
       if(f<.002) continue;
-      float sunlight=puff(p+.067*light,h+.22*light.y,false);
-      if(!low) sunlight+=.85*puff(p+.153*light,h+.49*light.y,false);
-      float trans=exp(-1.72*sunlight);
+      float penumbra=1.-.63*bellSky;
+      float sunlight=puff(p+.067*penumbra*light,h+.22*penumbra*light.y,false);
+      if(!low) sunlight+=.85*puff(p+.153*penumbra*light,h+.49*penumbra*light.y,false);
+      float trans=exp((-1.72-.2*bellSky)*sunlight);
       vec3 color=ambient*(.66+h*.7)+lit*(.067+.92*trans)*(.74+silver);
+      vec3 shade=mix(vec3(.184,.289,.42),vec3(.64,.77,.89),smoothstep(.09,.92,h));
+      color=mix(color,shade+lit*trans*(.36+.55*h),bellSky*(1.-amber));
       color=mix(color,vec3(.012,.021,.047)*(.74+trans*1.7),night);
-      float alpha=(1.-vapor.a)*(1.-exp(-f*ds*17.));
+      float alpha=(1.-vapor.a)*(1.-exp(-f*ds*(17.+26.*bellSky)));
       vapor+=alpha*vec4(color,1.);
     }
     return vapor*smoothstep(.04,.34,d.y);
@@ -125,6 +153,7 @@ const fragmentShader = `
     vec3 air = daylight(h,mu);
     // A clear blue upper atmosphere, grading to peach along the horizon.
     air*=mix(vec3(1.),vec3(.69,.87,1.045),basin*(1.-storm)*smoothstep(.09,.63,h));
+    air=mix(air,vec3(.106,.249,.459),bellSky*smoothstep(.11,.54,h)*.54*(1.-storm));
     vec3 dusk = mix(vec3(2.1,.59,.19),vec3(.067,.12,.32),smoothstep(.03,.84,height));
     air = mix(air, dusk, amber*.89);
     air = mix(air, mix(vec3(.018,.036,.096),vec3(.002,.005,.019),height), night);
@@ -141,7 +170,7 @@ const fragmentShader = `
       vec3 high=cloudEye+d*(1.51-cloudEye.y)/sqrt(.03+d.y*d.y);
       vec3 wisp=high*vec3(2.3,1.,9.75);
       float streak=noise3(wisp)*.51+.29*noise3(wisp*2.61)+.2*noise3(wisp*6.41);
-      air+=vec3(.078,.081,.085)*smoothstep(.46,.81,streak)*(1.-night);
+      air+=vec3(.078,.081,.085)*smoothstep(.46,.81,streak)*(1.-night)*(1.-.83*bellSky);
       vec4 clouds = cumulus(d, mu);
       clouds *= 1.-.73*smoothstep(.998,1.,mu);
       air = (1.-clouds.a)*air + clouds.rgb;
@@ -250,7 +279,7 @@ export function createSky(scene) {
   const solar = new T.Vector3(), light = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3();
   scene.userData.sunDirection = light;
   const uniforms = {
-    highland:{value:0},
+    highland:{value:0},bellSky:{value:0},
     solar:{value:solar}, horizon:{value:haze.color}, cloudEye:{value:new T.Vector3()},
     t:{value:0}, night:{value:0}, amber:{value:0}, low:{value:false},
     lattice:{value:atmosphereNoise()}, aurora:{value:0}, storm:{value:0}, cloudSea:{value:0}, basin:{value:0},
@@ -269,6 +298,9 @@ export function createSky(scene) {
   function update(camera,time,hour,low,originX=0,originZ=0,arena=false) {
     const a = (hour-6)*Math.PI/12;
     solar.set(Math.cos(a),.84*Math.sin(a),-.64-.29*Math.sin(a)).normalize();
+    const market=scene.userData.bell||0;
+    uniforms.bellSky.value=market;
+    if(market){solar.z*=1-.56*market;solar.normalize();}
     const night = 1-smoothstep(solar.y,-.22,.045);
     const amber = 1-smoothstep(Math.abs(solar.y-.02),0,.32);
     uniforms.t.value = time;
@@ -277,6 +309,8 @@ export function createSky(scene) {
     uniforms.low.value = low;
     const eye = camera.position;
     uniforms.cloudEye.value.set((eye.x+originX+time*4)/1100, eye.y/1100, (eye.z+originZ+time*1.6)/1100);
+    uniforms.cloudEye.value.x-=time*3.67/1100*market;
+    uniforms.cloudEye.value.z-=time*1.42/1100*market;
     haze.density = (scene.userData.filmActive ? .00054 : .00138) * (1 + .33*night);
     haze.color.setHex(0xb6cfe2).lerp(tint.setHex(0xffb581),amber).lerp(tint.setHex(0x233755),night);
     hemi.color.setHex(0xc8dfff).lerp(tint.setHex(0xffbd9c),amber).lerp(tint.setHex(0xa7c5ff),night);
@@ -285,7 +319,7 @@ export function createSky(scene) {
     sun.color.setHex(0xffe1b7).lerp(tint.setHex(0xff9d4d),amber).lerp(tint.setHex(0xabcaff),night);
     sun.intensity = 3.65*smoothstep(solar.y,-.015,.24) + .59*smoothstep(-solar.y,.04,.34);
     const basin=uniforms.basin.value;
-    const highland=1-smoothstep(Math.hypot(eye.x+originX+1235,eye.z+originZ+48),2460,3280);
+    const highland=Math.max(market,1-smoothstep(Math.hypot(eye.x+originX+1235,eye.z+originZ+48),2460,3280));
     uniforms.highland.value=highland;
     haze.density*=1-highland*(scene.userData.filmActive?.65:.67);
     if(basin>0){
@@ -297,9 +331,11 @@ export function createSky(scene) {
       // Sunlit limestone supplies warm ground bounce under the arcades.
       hemi.color.lerp(tint.setHex(0xbad9ff),day*(1-amber));
       hemi.groundColor.lerp(tint.setHex(0xc8a789),day*.82);
-      hemi.intensity*=1+.23*basin;
+      hemi.intensity*=1+.23*basin+.12*market;
+      hemi.groundColor.lerp(tint.setHex(0xb8c7ae),market*day*.56);
       sun.color.lerp(tint.setHex(0xffdfaa),day*(1-amber)*.73);
-      sun.intensity*=1+day*.32;
+      sun.intensity*=1+day*(.32-.095*market);
+      sun.color.lerp(tint.setHex(0xffedc5),market*day*.59);
     }
     light.copy(solar).multiplyScalar(solar.y < -.03 ? -1 : 1);
     light.y = Math.max(.05,light.y);
@@ -314,7 +350,7 @@ export function createSky(scene) {
     const street=scene.userData.onStreet && altitude<16;
     // A whole duel fits in the central courtyard. Keep detailed moving
     // shadows on the fighters and arches without casting the distant town.
-    const radius=inside?22:arena?50:street?104:altitude<28?154:altitude<130?328:512;
+    const radius=inside?22:arena?50:street?104-market*64:altitude<28?154:altitude<130?328:512;
     const sc=sun.shadow.camera;
     if(sc.right!==radius) {
       Object.assign(sc,{left:-radius,right:radius,top:radius,bottom:-radius});

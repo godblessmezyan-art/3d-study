@@ -1,0 +1,62 @@
+{
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "assets": {
+    "gables": {
+      "page": "https://mint.gg/free-3d-models/german-half-timbered-house",
+      "source": "https://mint.gg/free-3d-models/download/german-half-timbered-house",
+      "sha256": "b1f7997995a8f632907fd37200109a299667cee8ad3d5cf8ba5a1b76a328fdbf"
+    },
+    "tavern": {
+      "page": "https://mint.gg/free-3d-models/medieval-timber-tavern",
+      "source": "https://mint.gg/free-3d-models/download/medieval-timber-tavern",
+      "sha256": "976efcefa0ccb43109a05082851b43028bdaf33731332f8cdecec788d74d886b"
+    },
+    "tudor": {
+      "page": "https://mint.gg/free-3d-models/tudor-style-house",
+      "source": "https://mint.gg/free-3d-models/download/tudor-style-house",
+      "sha256": "6418429446bd4afcc8b233c00d7a084707a35980a7fbda3f292542c95ce58092"
+    },
+    "cottage": {
+      "page": "https://mint.gg/free-3d-models/fantasy-house",
+      "source": "https://mint.gg/free-3d-models/download/fantasy-house",
+      "sha256": "699def9bb72a9929a17750dd77f63005cfdf53d40af8346e78ebb21ac054d0d9"
+    },
+    "sails": {
+      "page": "https://mint.gg/free-3d-models/medieval-windmill",
+      "source": "https://mint.gg/free-3d-models/download/medieval-windmill",
+      "sha256": "ca60ddbe2df15d1632aa8c96e0846178b6a65b7c4d66a8e24c6070e32a984d6d"
+    },
+    "carriage": {
+      "page": "https://mint.gg/free-3d-models/horse-drawn-carriage",
+      "source": "https://mint.gg/free-3d-models/download/horse-drawn-carriage",
+      "sha256": "4f5508954772c3ad0ab74ae8004da9eb3cf207841fd6bb50e4c36cb4fa96c7d3"
+    },
+    "stall": {
+      "page": "https://mint.gg/free-3d-models/wooden-market-stall",
+      "source": "https://mint.gg/free-3d-models/download/wooden-market-stall",
+      "sha256": "6d9d7de9fb2bf0620e21b2f50005067a51edd0c1242ddd3ac766bf8747f156d5"
+    },
+    "cart": {
+      "page": "https://mint.gg/free-3d-models/horse-cart",
+      "source": "https://mint.gg/free-3d-models/download/horse-cart",
+      "sha256": "52285878188a4b9d17c04814fb7b2620f370c02bcbf75af784e46101a5bbb16e"
+    }
+  },
+  "textures": {
+    "cobble-diff.jpg": {
+      "page": "https://polyhaven.com/a/cobblestone_floor_08",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_08/cobblestone_floor_08_diff_1k.jpg",
+      "sha256": "ec131f7a99a1e7f9df25d4725609c55a6dad1df487630685e9a66ecbf41ec33a"
+    },
+    "cobble-nor_gl.jpg": {
+      "page": "https://polyhaven.com/a/cobblestone_floor_08",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_08/cobblestone_floor_08_nor_gl_1k.jpg",
+      "sha256": "26bfff70b266a4e86983814c7e56a9b48daf93cd34dcdc16a5db13e4fabcfbb6"
+    },
+    "cobble-rough.jpg": {
+      "page": "https://polyhaven.com/a/cobblestone_floor_08",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_08/cobblestone_floor_08_rough_1k.jpg",
+      "sha256": "f92bcaf897cd98bc3cf11e6409b3e42145e7d0f659eaaad8807dfb0c5d16afc6"
+    }
+  }
+}

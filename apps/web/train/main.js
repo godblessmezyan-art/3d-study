@@ -15,6 +15,7 @@ import { createChart } from './chart.js';
 import {createPack} from './adventure/pack.js';
 import {createHotbar} from './adventure/hotbar.js';
 import {createBook} from './adventure/book.js';
+import {bell,vista} from './bell/grade.js';
 import {currentMarket} from './adventure/ledger.js';
 import { overlook as frostView } from './frost/plan.js';
 import { overlook } from './mere/plan.js';
@@ -86,9 +87,26 @@ let peeking=false, busy=false, feedback, menu='', pendingExit=false;
 let time=0, prev=performance.now(), lastDraw=0, costly=0, firstFrame=false;
 let leverDrag=null, surveyPointer=null, surveyTimer=0, hoverAt=0, surveyBackdrop=null, surveyBackdropKey='';
 const stopped = () => train.landed;
+// A real arrival on the public apron. No camera lock or world clock
+// override. In a shared room only the current pilot can move the train.
+function visitBell(){
+  if(multiplayer.room){
+    drive.navigate(bell);
+    return notice('已设航线至洛铃堡东港，停靠后下车向西步行至花街');
+  }
+  drive.overlook({...bell.port,yaw:Math.PI/2});
+  Object.assign(train,bell.port,{landed:true});
+  drive.stop();
+  life.leave();
+  move('field',true);
+  motion.restore(vista);
+  motion.eye.fov=motion.body.fov=vista.fov;
+  notice('洛铃堡 · 白崖花都　沿花藤长街向西，过石桥登上圣殿');
+}
 const chart=createChart(drive,()=>motion?.location()||train, (region,warp,view)=>{
   if(!motion || mode==='field' || peeking || combat.active) return;
   if(!life.canDrive())return notice('请先坐到驾驶座，并等旅伴上车');
+  if(view==='bell')return air.ship?notice('请先返回列车再前往洛铃堡'):visitBell();
   if(view==='landform'){
     drive.overlook(region);
     if(mode==='view')motion.go('view',true);
@@ -1078,6 +1096,7 @@ async function boot() {
     drive.blocked=world.blocked;
     world.setTitle(title);
     mode=root.dataset.view='seat';
+    if(!multiplayer.room && new URLSearchParams(location.search).get('view')==='bell')visitBell();
     $('message').textContent='正在绘制艾瑟兰的星图…';
     controls();
     firstFrame=false;

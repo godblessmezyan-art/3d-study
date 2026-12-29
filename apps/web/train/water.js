@@ -263,7 +263,9 @@ export function createWater(scene,detail,riverbed) {
     const dx=center.x+this.parent.position.x-camera.position.x;
     const dz=center.z+this.parent.position.z-camera.position.z;
     if(dx*dx+dz*dz>340*340) return;
-    const visible=!this.userData.dawn || visibleWater(this,renderer,camera);
+    // The hidden river below Bell's market also intersects the frustum.
+    // Reuse the capital's depth probe before rendering a second city.
+    const visible=!(this.userData.dawn || scene.userData.bell) || visibleWater(this,renderer,camera);
     if(visible) {
       captured=true;
       const now=uniforms.clock.value, travel=camera.position.distanceToSquared(lastEye);

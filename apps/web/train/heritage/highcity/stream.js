@@ -11,7 +11,7 @@ function releaseAsset(root){
   for(const item of resources)item.dispose();
 }
 
-export function streamModels(groups,stats,install){
+export function streamModels(groups,stats,install,resolve){
   const queue=Array.from(groups,([name,rows])=>({name,rows,attempt:0,after:0}));
   const active=new Set(),assets=[],failed=new Set();
   let loader,limit,disposed=false;
@@ -40,7 +40,7 @@ export function streamModels(groups,stats,install){
     try{
       // Each GLB is self-contained. Limit the download, including its body,
       // so a stalled connection cannot occupy a slot for the entire visit.
-      const url=new URL(`./${name}.glb`,import.meta.url);
+      const url=resolve?.(name)??new URL(`./${name}.glb`,import.meta.url);
       const response=await fetch(url,{signal:request.signal,cache:job.attempt?'reload':'default'});
       if(!response.ok)throw Error('HTTP '+response.status);
       const bytes=await response.arrayBuffer();

@@ -4,6 +4,7 @@ import {layoutCity,cityBlocked} from './city-plan.js';
 import {riseAt} from './heritage/hill.js';
 import { landmarkGeometry, rod, harbour } from './landmarks.js';
 import {nearby} from './atlas.js';
+import {createBell} from './bell/view.js';
 import {createHighCity,replaceFront} from './heritage/highcity/view.js';
 
 const TAU=Math.PI*2;
@@ -96,6 +97,7 @@ export function createCivilization(scene,daylight){
     ring:new T.TorusGeometry(1,.033,6,48), spike:new T.ConeGeometry(1,1,8),
     gable:new T.CylinderGeometry(.009,.83,1,4,1,false,Math.PI*.25)
   };
+  const flowers=createBell(scene,shapes,heritage.materials);
   function city(s,far){
     const group=new T.Group(), batches={}, details=[], adaptive=[],hands=[];
     const o=new T.Object3D(),c=new T.Color();
@@ -190,6 +192,7 @@ export function createCivilization(scene,daylight){
       return standby.group;
     },
     update(x,z,ox,oz,time,night,low,height=0,hour=9,camera){
+      flowers.update(x,z,ox,oz,time,night,low,height);
       const ready=mountain.update(x,z,ox,oz,time,night,low,height,camera);
       if(ready!==imported){
         imported=ready;
@@ -249,6 +252,7 @@ export function createCivilization(scene,daylight){
       return false;
     },
     dispose(){
+      flowers.dispose();
       mountain.dispose();
       for(const record of active.values()) remove(record);
       heritage.dispose();

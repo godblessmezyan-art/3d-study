@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {MeshoptDecoder} from '../apps/web/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js';
 const dir='.tmp/regalia/';
 fs.mkdirSync(dir,{recursive:true});
-const {assets}=JSON.parse(fs.readFileSync('docs/highcity-sources.json'));
+const {assets}=JSON.parse(fs.readFileSync(process.argv.includes('--bell')?'docs/bell-sources.json':'docs/highcity-sources.json'));
 await MeshoptDecoder.ready;
 for(const [id,{source,page,sha256,lodHashes=[]}] of Object.entries(assets)){
   [sha256,...lodHashes].forEach((hash,level)=>prepare(id,page,source.replace('lod0','lod'+level),hash,level));

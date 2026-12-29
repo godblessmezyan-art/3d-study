@@ -1,3 +1,4 @@
+import {reservedBell,within as bellTerrain} from './bell/grade.js';
 import { caves, ground, hash, landformsAt, mix, noise, SIZE, smooth, region, reliefChange, WATER, woodland } from './land.js';
 import { blended, influence } from './atlas.js';
 import { farmVerge } from './geology/verges.js';
@@ -17,7 +18,7 @@ import {reserved as arenaReserved} from './combat/grounds.js';
 import {frontier,highlights} from './ecology/frontier.js';
 import {denClearing} from './ecology/sites.js';
 import {musterGround} from './war/outposts.js';
-const reserved=(x,z,margin=0,grass=false)=>avenue(x,z)<margin||riverBank(x,z)<margin+2||highDeck(x,z)!==null||highBlocked(x,z,margin)||
+const reserved=(x,z,margin=0,grass=false)=>reservedBell(x,z,margin)||avenue(x,z)<margin||riverBank(x,z)<margin+2||highDeck(x,z)!==null||highBlocked(x,z,margin)||
   musterGround(x,z,margin)||onDeck(x,z,margin)||denClearing(x,z,margin)||arenaReserved(x,z,margin)||reservedMere(x,z,margin)||reservedFrost(x,z,margin)||
   valley.reserved(x,z,margin)||sacred(x,z,margin)||marches.reserved(x,z,margin)||country.reserved(x,z,margin,grass)||caves.reserved(x,z,margin);
 
@@ -120,7 +121,7 @@ export function generate(cx,cz,lod,seams=0,coverLod=lod) {
       const cut=smooth(0,4,-transport), gravel=smooth(0,3,transport);
       const stone=smooth(.92,.58,ny+variation*.5-.17*cut) * smooth(0,10,h+4);
       const shore=1-smooth(WATER+.12,WATER+1.75,h+variation);
-      const snowline=province.dawn&&inRange(province.u,province.v)?272:blended(province,snowlines);
+      const snowline=bellTerrain(x,z)?330:province.dawn&&inRange(province.u,province.v)?272:blended(province,snowlines);
       const ice=smooth(snowline-13,snowline+31,h+variation*67+noise(x,z,58,77)*22)*smooth(.24,.76,ny);
       const concavity=(west+east+north+south-4*h)/step;
       // Match the larger masses of foliage even beyond individual tree

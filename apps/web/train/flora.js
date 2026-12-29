@@ -17,7 +17,7 @@ function groveTint(color,name,hue) {
 
 // Shared, indexed Blender reductions. No change to the worker's scatter,
 // transforms, collision radii or the number of batches per tile.
-function boulder(lod,variant) {
+export function boulder(lod,variant) {
   const [positions,tint,indices]=boulders[variant][lod];
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(positions.map(v=>v/10000),3));

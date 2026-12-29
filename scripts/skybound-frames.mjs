@@ -1,5 +1,6 @@
 // Reproducible in-engine art review. Uses the Vite-only journey handle and
 // the unmodified game renderer. No camera controls are shipped to players.
+import {bell,vista} from '../apps/web/train/bell/grade.js';
 import {cx as frostX,cz as frostZ} from '../apps/web/train/frost/plan.js';
 import { createRequire } from 'node:module';
 import { localBookFixture } from './skybound-fixture.mjs';
@@ -20,7 +21,21 @@ const mere=(x,y,z,a,b,c,fov=52,hour=15.3)=>[395+x,y-14,48+z,395+a,b-14,48+c,fov,
 const [fx,fz]=process.env.FRAME_OLD_ATLAS==='1'?[-2189,-2261]:[frostX,frostZ];
 const frost=(x,y,z,a,b,c,fov=52,hour=9.6)=>mere(x+fx,y,z+fz,a+fx,b,c+fz,fov,hour);
 const east=offset=>[offset,221,0,offset+250,12,0,57,9.6];
+const flowers=(s,y,z,a,b,c,fov=54,hour=10.3)=>mere(vista.x-s,14+y,vista.z+z,vista.x-a,14+b,vista.z+c,fov,hour);
 const cameras={
+  bridgeBell:flowers(267,31,-.55,338,48,9,61),
+  courtBell:flowers(491,228,61,507,234,77,63),
+  arcadesBell:flowers(504.42,227.65,62,504.9,229.5,74,65),
+  poolBell:flowers(12,1.62,1.31,16.7,1.02,-.95,51),
+  nightBell:flowers(0,1.65,0,100,1.65+100*Math.tan(vista.pitch),0,vista.fov,20.2),
+  gateBell:flowers(209,13.7,0,245,21,0,51),
+  midBell:flowers(111,6.4,1,162,11,0,53),
+  bell:flowers(0,1.65,0,100,1.65+100*Math.tan(vista.pitch),0,vista.fov),
+  florist:flowers(1,1.71,-.6,12,2.9,5.7,55),
+  tavern:flowers(3,1.7,.88,14,3.92,-6,58),
+  foothill:flowers(185,87,85,379,113,36,57),
+  shrine:flowers(389,266,-63,533,277,33,55),
+  airBell:[...flowers(-112,184,-130,168,116,10,58),22,{x:vista.x+84,y:179,z:vista.z-106,yaw:1.65}],
   imperial:[915,315,-130,-604,138,0,51,8.6],
   highBridge:[-1049,148,175,-1030,79,562,52,9.1],
   forum:[-758,154,538,-1360,156,568,59,8.3],
@@ -185,7 +200,7 @@ const width=Number(process.env.FRAME_WIDTH)||1280;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,
   args:process.env.SOFTWARE_GL ? ['--enable-unsafe-swiftshader','--use-angle=swiftshader'] : ['--enable-gpu']});
 try {
-  const page=await browser.newPage({viewport:{width,height:Math.round(width*9/16)}});
+  const page=await browser.newPage({viewport:{width,height:Number(process.env.FRAME_HEIGHT)||Math.round(width*9/16)}});
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text().slice(0,2600));}});
@@ -212,7 +227,10 @@ try {
     document.querySelector('#reveal').style.display='none';
     document.querySelector('#train').classList.add('clean','rendered');
     motion.body.mode='field';
-    window.frameAt=([u,h,v,tx,ty,tz,fov,hour,time=22],render)=>{
+    const originalTrain={...journey.train};
+    window.frameAt=([u,h,v,tx,ty,tz,fov,hour,time=22,train],render)=>{
+      if(train||window.surveyTrain)Object.assign(journey.train,train||originalTrain);
+      window.surveyTrain=!!train;
       const yaw=Math.atan2(u-tx,v-tz);
       const pitch=Math.atan2(ty-h,Math.hypot(u-tx,v-tz));
       const y=h<3 && Math.hypot(u,v)<136?surface(-395+u,-48+v)+h:14+h;
@@ -267,6 +285,7 @@ try {
   for(const name of selected.length?selected:Object.keys(cameras)){
     const data=cameras[name];assert.ok(data,name);
     await page.evaluate(args=>frameAt(args,false),data);
+    if(Math.abs(data[0]+395-bell.x)<1800)await page.waitForFunction(args=>frameAt(args,false).bell==='ready',data);
     await page.waitForFunction(()=>journey.world.stats().pending===0 && journey.world.stats().ready && journey.world.stats().highCity!=='loading' && journey.world.stats().mere!=='loading' && journey.world.stats().frost!=='loading' && journey.world.stats().saints!=='loading' && journey.world.stats().marches!=='loading' && journey.world.stats().crossings!=='loading');
     await page.evaluate(args=>frameAt(args,true),data);
     await page.waitForTimeout(450);

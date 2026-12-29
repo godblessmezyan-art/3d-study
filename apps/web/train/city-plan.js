@@ -1,3 +1,5 @@
+import {bell} from './bell/grade.js';
+import {bellBlocks} from './bell/plan.js';
 import {randomAt} from './atlas.js';
 import {buildDawn} from './heritage/dawn.js';
 
@@ -64,7 +66,7 @@ export function layoutCity(s,far=false,part=noop,{shade,rod=noop,harbour,substit
     const rand=()=>randomAt(++iter,s.i,s.j+541);
     const block=(x,z,w,d=w,a=0,counter=false)=>{
       obstacles.push([x,z,w+.25,d+.25,Math.sin(a),Math.cos(a),counter]);
-      shade?.(x,z,w,d,a);
+      if(s.id!==bell.id)shade?.(x,z,w,d,a);
     };
     function tower(x,z,r,h,base=0,hero=false){
       const spire=h*([.46,.54,.61,.6,.33,.74,.33,.3][s.kind]);
@@ -114,7 +116,8 @@ export function layoutCity(s,far=false,part=noop,{shade,rod=noop,harbour,substit
       }
       block(x,z,4.6);
     }
-    if(s.kind===0) buildDawn(s,part,block,far,substitute);
+    if(s.id===bell.id)bellBlocks(block);
+    else if(s.kind===0) buildDawn(s,part,block,far,substitute);
     else legacyDistricts();
     function legacyDistricts(){
       // The port opens onto a processional street. Neighbourhoods occupy

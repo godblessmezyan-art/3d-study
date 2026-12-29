@@ -1,3 +1,5 @@
+import {bellDeck} from './bell/grade.js';
+import {bellRoof} from './bell/plan.js';
 import {academy,onDeck} from './magic/campus.js';
 import {closest, randomAt} from './atlas.js';
 import {ground, WATER, caves} from './land.js';
@@ -12,7 +14,7 @@ import {rooftop as countryRoof,deck as countryDeck} from './country/terrain.js';
 
 import {arenaRoof} from './combat/grounds.js';
 import {outpostRoof} from './war/outposts.js';
-export const rooftop=(x,z)=>Math.max(highRoof(x,z),outpostRoof(x,z)?ground(x,z)+13:-Infinity,Math.abs(x-academy.x)<28&&Math.abs(z-academy.z)<22?academy.y+academy.height:-Infinity,arenaRoof(x,z),lakeRoof(x,z),snowRoof(x,z),valleyRoof(x,z),roof(x,z),eastRoof(x,z),countryRoof(x,z),caves.roof(x,z));
+export const rooftop=(x,z)=>Math.max(bellRoof(x,z),highRoof(x,z),outpostRoof(x,z)?ground(x,z)+13:-Infinity,Math.abs(x-academy.x)<28&&Math.abs(z-academy.z)<22?academy.y+academy.height:-Infinity,arenaRoof(x,z),lakeRoof(x,z),snowRoof(x,z),valleyRoof(x,z),roof(x,z),eastRoof(x,z),countryRoof(x,z),caves.roof(x,z));
 export const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -69,7 +71,7 @@ export function islandHeight(a,dx,dz) {
 }
 export function surface(x,z,s=closest(x,z)) {
   if(onDeck(x,z))return academy.y;
-  const built=highDeck(x,z)??bridgeDeck(x,z)??valleyDeck(x,z)??lakeDeck(x,z)??snowDeck(x,z)??countryDeck(x,z);
+  const built=bellDeck(x,z)??highDeck(x,z)??bridgeDeck(x,z)??valleyDeck(x,z)??lakeDeck(x,z)??snowDeck(x,z)??countryDeck(x,z);
   if(built!==null) return built;
   if(s.kind===1) for(const a of islands(s)) {
     const y=islandHeight(a,x-a.x,z-a.z);

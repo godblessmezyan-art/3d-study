@@ -16,6 +16,7 @@ import {createMarches} from './marches/district.js';
 import {createRooms} from './rooms/district.js';
 import {createNetwork} from './valley/network.js';
 import {createFrost} from './frost/district.js';
+import {bell} from './bell/grade.js';
 import { createCivilization } from './civilization.js';
 import { createLife,artist } from './life.js';
 import {storyBlocked} from './ecology/frontier.js';
@@ -287,8 +288,7 @@ export function createScene(canvas, train, audio, options, music) {
     car.visible = dist < (low?790:1120);
     const {capital:region,weights}=territory(p.x,p.z);
     const climate={kind:region.kind,weights};
-    // Keep this light rig local to the original capital, including at the
-    // world origin seam. Distant provinces can share its culture and seed.
+    // Apply the limestone bounce only to the two surveyed cities.
     const outside=!!cockpit||body.mode==='field'||body.mode==='view';
     if(air.state)air.draw(dt,time,air.state,camera,ox,oz);
     const mountedPeer=drawPeer(dt,body,p,ox,oz);
@@ -298,7 +298,8 @@ export function createScene(canvas, train, audio, options, music) {
     wild.draw(dt,p,ox,oz,hour,body.mode==='field'?{...motion.location(),mode:'field'}:train,low);
     war.draw(dt,time,p,camera,ox,oz,low,wild);
     arena.update(p,ox,oz);
-    const basin=region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
+    const basin=region.id===bell.id?1-T.MathUtils.smoothstep(Math.hypot(p.x-bell.x+165,p.z-bell.z),620,940):region.id==='0,0'?1-T.MathUtils.smoothstep(Math.hypot(p.x-region.x,p.z-region.z),610,840):0;
+    scene.userData.bell=region.id===bell.id?basin:0;
     scene.userData.atmosphere.basin.value=basin*(outside?1:body.mode==='cab'?.35:0);
     scene.userData.inCoach=!cockpit&&(['bed','lounge','walk','door'].includes(body.mode)||pose.page>.2);
     scene.userData.onStreet=body.mode==='field' && basin>0;

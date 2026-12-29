@@ -1,3 +1,4 @@
+import {bell} from './bell/grade.js';
 import {places,posts,nations} from './war/atlas.js';
 import {sites} from './ecology/sites.js';
 import {highlights} from './ecology/frontier.js';
@@ -82,6 +83,7 @@ export function createChart(drive, player, onDepart, notify, network, war) {
     $('districts').hidden=!city;
     toggleCity(city);
     $('depart').hidden=$('warp').hidden=player().walking;
+    $('bell-view').hidden=player().walking;
     $('abort').hidden=!t.destination;
     chart.showModal();
     update();
@@ -90,6 +92,7 @@ export function createChart(drive, player, onDepart, notify, network, war) {
   $('warp').onclick=()=>{chart.close();onDepart(selected,true);};
   $('academy-view').onclick=()=>{chart.close();onDepart(academy,true,'landmark');};
   $('arena-view').onclick=()=>{chart.close();onDepart(arena,true,'landmark');};
+  $('bell-view').onclick=()=>{chart.close();onDepart(bell,true,'bell');};
   $('mere-view').onclick=()=>{chart.close();onDepart(capitals[0],true,'mere');};
   $('valley-view').onclick=()=>{chart.close();onDepart(capitals[0],true,'valley');};
   $('frost-view').onclick=()=>{chart.close();onDepart(capitals[3],true,'frost');};
