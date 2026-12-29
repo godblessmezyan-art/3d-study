@@ -22,10 +22,9 @@ for(const [inner,outer,step] of [[-1,64,5],[64,landingRange,14]]) {
 }
 landingSites.sort((a,b)=>a.r-b.r);
 
-// Coach space, in metres. Check the stair and its walk-off, the two engine
-// nacelles, the pilot and both sides of the hull between the four skids.
-const footprint=[[0,-13],[0,10],[3.75,3],[2.65,3],[4.8,3],[4,8],[-4,8],
-  [5.7,9],[-5.7,9],[0,-3],[0,4]];
+// Check the main car, clearance ahead of the pilot and the stair walk-off.
+// No outboard engines extend beyond the rear bogie.
+const footprint=[[0,-13],[0,10],[3.75,3],[2.65,3],[4.8,3],[0,-3],[0,4]];
 for(let z=-10;z<=10;z+=2) for(const x of [-1.4,1.4]) footprint.push([x,z]);
 
 export function surveySite(x,z,yaw,blocked) {

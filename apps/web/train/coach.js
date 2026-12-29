@@ -1,5 +1,5 @@
 import { doors,cabinObstacles } from './cabin.js';
-import { flightEngine } from './flight-engine.js';
+import { flightEngine, distantEngine } from './flight-engine.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -365,43 +365,26 @@ function body(parts, ties, rearTies) {
 function outside({box,orb,cylinder,add}) {
   box('metal',black,0,.75,0,3.27,.39,19.18,.085);
   box('metal',iron,0,.48,0,2.46,.43,10.54,.069);
+  // Observation end. The pair of thrust outlets sits below the buffer beam.
+  box('metal',gold,0,1.651,10.273,3.07,.038,.04);
+  box('paint',0x8b3024,0,.95,10.044,3.57,.246,.412,.096);
+  cylinder('metal',gold,0,1.58,10.318,.242,.06,half,0,.242,32);
+  cylinder('livery',white,0,1.58,10.352,.207,.019,half,0,.207,32);
+  for (const rot of [0,pi/4]) box('metal',gold,0,1.58,10.369,.221,.221,.014,0,0,0,rot);
   for (const s of sides) {
-    // The long boiler prow attaches directly below the windscreen.
     box('livery',white,0,1.59,9.986*s,3.52,.985,.58,.267);
-    box('metal',gold,0,1.651,10.273*s,3.07,.038,.04,.018);
-    box('paint',0x8b3024,0,.95,s*10.044,3.57,.246,.412,.096);
-    box('metal',iron,0,.616,s*9.97,3.13,.476,.226,.067);
-    for (let u=-7; u<=7; u++) box('metal',black,u*.19,.612,10.096*s,.069,.412,.031,0,0,0,u*.02);
-    for (const p of sides) {
-      for (const [x,y,r] of [[1.12,1.66,.214],[1.48,1.357,.081]]) {
-        cylinder('metal',gold,p*x,y,s*10.29,r,.117,half,0,r,24);
-        cylinder('metal',iron,p*x,y,s*10.341,r*.87,.056,half,0,r*.87,24);
-        orb(s < 0 ? 'bulb' : 'paint',s < 0 ? ivory : 0xd52a16,p*x,y,s*10.36,r*.76,r*.76,r*.34);
-      }
-      for (let j=0; j<3; j++) {
-        box('metal',gold,p*(.52-.055*j),1.58-j*.085,10.292*s,.68-.11*j,.027,.021,0,0,0,p*.09);
-      }
-      if (s < 0) {
-        box('metal',black,p*.87,2.262,10.018*s,.027,.816,.026,0,0,0,-p*1.36);
-        box('metal',iron,p*.702,2.173,10.042*s,.019,.541,.034,0,0,0,p*1.17);
-      }
+    for (const [x,y,r] of [[1.12,1.66,.214],[1.48,1.357,.081]]) {
+      cylinder('metal',gold,s*x,y,10.29,r,.117,half,0,r,24);
+      cylinder('metal',iron,s*x,y,10.341,r*.87,.056,half,0,r*.87,24);
+      orb('paint',0xd52a16,s*x,y,10.36,r*.76,r*.76,r*.34);
     }
-    cylinder('metal',gold,0,1.58,s*10.318,.242,.06,half,0,.242,32);
-    cylinder('paint',teal,0,1.58,s*10.352,.207,.019,half,0,.207,32);
-    for (const rot of [0,pi/4]) box('metal',gold,0,1.58,s*10.369,.221,.221,.014,0,0,0,rot);
+    for (let j=0; j<3; j++) {
+      box('metal',gold,s*(.52-.055*j),1.58-j*.085,10.292,.68-.11*j,.027,.021,0,0,0,s*.09);
+    }
+    box('metal',black,s*.87,2.262,-10.018,.027,.816,.026,0,0,0,-s*1.36);
+    box('metal',iron,s*.702,2.173,-10.042,.019,.541,.034,0,0,0,s*1.17);
     cylinder('metal',bronze,0,3.784,s*10.069,.245,.244,half);
     orb('bulb',ivory,0,3.784,s*10.19,.176,.176,.094);
-
-    box('metal',iron,0,4.25,s*6.31,2.01,.18,3.3,.079);
-    for (let i=0; i<17; i++) box('metal',black,0,4.345,s*6.31-1.36+i*.17,1.82,.039,.074);
-    for (const p of sides) {
-      box('metal',bronze,p*1.208,4.268,s*5.23,.065,.057,8.41);
-    }
-    for (let i=0; i<18; i++) box('metal',iron,s*1.706,.822,-4.3+i*.245,.031,.133,.119);
-    for (let i=0; i<9; i++) {
-      const badge = i === 4;
-      box('metal',gold,s*1.816,1.485,-4.29+(i-4)*.067,.015,.036,badge ? .153 : .036,0,pi/4,0);
-    }
     add('badge',white,new T.PlaneGeometry(2.17,.344),s*1.812,1.49,0,0,s*half);
   }
 }
@@ -780,10 +763,8 @@ function distantCoach(materials) {
   box('paint',0x362b22,0,2.766,0,3.38,1.66,19.69);
   box('paint',ivory,0,3.573,0,3.6,.201,19.99);
   box('livery',white,0,3.945,0,3.66,.571,20.02,.256);
+  distantEngine(proxy);
   for (const s of sides) {
-    box('paint',black,0,.41,s*7.315,2.72,.27,3.516);
-    box('paint',iron,0,4.254,s*6.312,2.01,.202,3.31);
-    box('paint',0x8b3024,0,.95,s*10.044,3.57,.246,.412);
     for (const x of [-1.72,-1.13,1.13,1.72]) {
       box('paint',ivory,x,2.77,s*9.92,.105,1.318,.15);
     }
@@ -792,12 +773,12 @@ function distantCoach(materials) {
     }
     const bays = s < 0 ? [-6.07,-2.55,1.85,4.04,6.48] : [-6.07,-2.55,2.29,3.71,6.48];
     for (const z of bays) {
-      box('paint',teal,s*1.714,2.76,z,.135,1.6,.583);
+      box('livery',white,s*1.714,2.76,z,.135,1.6,.583);
       box('paint',ivory,s*1.788,2.76,z,.046,1.6,.183);
     }
-    for (const p of sides) box('bulb',ivory,p*1.12,1.66,s*10.24,.348,.348,.185);
-    box('paint',bronze,0,1.58,s*10.23,.48,.48,.19);
+    box('paint',0xd52a16,s*1.12,1.66,10.24,.348,.348,.185);
   }
+  box('paint',bronze,0,1.58,10.23,.48,.48,.19);
   proxy.finish();
   shell.visible = false;
   return shell;

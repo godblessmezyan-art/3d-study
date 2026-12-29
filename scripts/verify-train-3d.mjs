@@ -4,10 +4,19 @@ import { site, capitals, nearby, closest } from '../apps/web/train/atlas.js';
 import { ground, SIZE } from '../apps/web/train/land.js';
 import { createIslands } from '../apps/web/train/levitation.js';
 import { createMovement } from '../apps/web/train/movement.js';
+import { coachBlocks } from '../apps/web/train/combat/collision.js';
+import { surveySite } from '../apps/web/train/landing.js';
 import { playerSnapshot } from '../apps/web/train/snapshots.js';
 const d=createFlightControl(()=>{}),t=d.train;
 Object.assign(globalThis,{innerWidth:1360,innerHeight:800});
 const m=createMovement(t,{obstacles:[]},{blocked:()=>false});
+// The pilot and tail buffers block passage, but both sides of the rear bogie are clear.
+assert.ok(coachBlocks(0,-12.1) && coachBlocks(1.1,10.4));
+assert.ok(!coachBlocks(0,-13) && !coachBlocks(0,11));
+for(const s of [-1,1]) {
+  assert.ok(coachBlocks(s*1.8,7));
+  assert.ok(!coachBlocks(s*2.3,7) && !coachBlocks(s*4,8) && !coachBlocks(s*6,10));
+}
 function run(n) { for(let i=0;i<n;i++) d.update(.08); }
 function visit(dest) {
   d.navigate(dest);
@@ -46,6 +55,12 @@ m.go('door',true);m.update(.02,{close:0},false);assert.ok(m.body.door && !t.land
 // A level outer island is a deterministic wild landing pad. Obstructing
 // its centre exercises the search, sideways approach and final checks.
 const sky=capitals[1], island=islands(sky)[1];
+const obstructionAt=(u,v)=>surveySite(island.x,island.z,0,
+  (x,z,r)=>Math.hypot(x-island.x-u,z-island.z-v)<r).issue;
+assert.equal(obstructionAt(4,8),undefined);
+assert.equal(obstructionAt(-5.7,9),undefined);
+assert.equal(obstructionAt(1.4,8),'地面有障碍');
+assert.equal(obstructionAt(3.75,3),'车门外有障碍');
 // A free fall is independent of camera transitions, including reduced motion.
 for(const reduced of [false,true]) {
   const hover={x:island.x,y:island.y+60,z:island.z,yaw:0,landed:false,speed:0};

@@ -24,10 +24,8 @@ export function settlementsBlock(x,z,margin=0,overCounter=false) {
 }
 
 export function coachBlocks(x,z) {
-  const side=Math.abs(x);
-  return (side<2.08 && z>-13.89 && z<10.52) ||
-    (side<5.06 && z>5.24 && z<10.19) ||
-    (side<7.25 && z>6.27 && z<11 && side<4.3+.76*(z-6.27));
+  // The pilot, wheelsets and tail buffers all sit within the car's width.
+  return Math.abs(x)<2.08 && z>-12.45 && z<10.7;
 }
 
 export function vegetation(tile,ox,oz) {
